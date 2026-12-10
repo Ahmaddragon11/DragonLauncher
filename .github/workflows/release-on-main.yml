@@ -56,7 +56,7 @@ jobs:
           if [ -s dist-windows/dragon_installer.exe ]; then
             cp -f dist-windows/dragon_installer.exe "release-assets/DragonInstaller-${TAG}-windows-x64.exe"
           fi
-          (cd dist-windows && zip -9 "../../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe dragon_installer.exe 2>/dev/null || zip -9 "../../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe)
+          (cd dist-windows && zip -9 "../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe dragon_installer.exe 2>/dev/null || zip -9 "../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe)
           ls -lh release-assets/
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
