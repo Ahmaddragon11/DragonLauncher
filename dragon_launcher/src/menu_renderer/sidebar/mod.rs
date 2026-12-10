@@ -182,9 +182,8 @@ impl Launcher {
             .into();
         // Leading accent bar: always rendered (tone reserved at the same
         // width) so the selected row pops in `Mid` without shifting text.
-        let accent_bar = widget::vertical_rule(3)
-            .height(18)
-            .style(move |t: &LauncherTheme| {
+        let accent_bar = widget::container(
+            widget::vertical_rule(3).style(move |t: &LauncherTheme| {
                 t.style_rule(
                     if is_selected {
                         Color::Mid
@@ -193,7 +192,9 @@ impl Launcher {
                     },
                     3,
                 )
-            });
+            }),
+        )
+        .height(18);
 
         let view = widget::stack!(underline_maybe(
             row![accent_bar, icon_tile, text]

@@ -116,11 +116,11 @@ fn view_info_message(
     view_info_message_lang(message, close, "en")
 }
 
-fn view_info_message_lang(
-    message: &InfoMessage,
+fn view_info_message_lang<'a>(
+    message: &'a InfoMessage,
     close: Message,
-    lang: &str,
-) -> widget::Container<'_, Message, LauncherTheme> {
+    lang: &'a str,
+) -> widget::Container<'a, Message, LauncherTheme> {
     let (icon, color) = match &message.kind {
         InfoMessageKind::Success | InfoMessageKind::AtPath(_) => {
             (icons::checkmark(), Color::SecondLight)
@@ -673,7 +673,7 @@ pub fn view_account_login<'a>(lang: &str) -> Element<'a> {
     .into()
 }
 
-pub fn view_error(error: &'_ str, lang: &str) -> Element<'_> {
+pub fn view_error<'a>(error: &'a str, lang: &'a str) -> Element<'a> {
     // `error` itself is a dynamic message from elsewhere; only the prefix is localized here.
     let error_text = if lang == "ar" {
         format!("خطأ: {error}")
@@ -712,7 +712,7 @@ pub fn view_error(error: &'_ str, lang: &str) -> Element<'_> {
     .into()
 }
 
-pub fn view_log_upload_result(url: &'_ str, lang: &str) -> Element<'_> {
+pub fn view_log_upload_result<'a>(url: &'a str, lang: &'a str) -> Element<'a> {
     column![
         back_button_lang(lang).on_press(back_to_launch_screen(None)),
         column![
