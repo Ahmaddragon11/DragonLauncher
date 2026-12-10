@@ -1,4 +1,4 @@
-use crate::alt::{AccountResponse, AccountResponseError};
+use crate::alt::AccountResponse;
 
 fn unsupported_account_type() -> Error {
     Error::Response(AccountResponseError {
