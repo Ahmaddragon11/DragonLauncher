@@ -72,7 +72,7 @@ static GLASS_SCREENSHOTS: LazyLock<widget::image::Handle> = LazyLock::new(|| {
 });
 
 fn glass_img(handle: &'static LazyLock<widget::image::Handle>, height: u16) -> Element<'static> {
-    widget::image(handle.clone()).height(height).into()
+    widget::image((*handle).clone()).height(height).into()
 }
 
 fn glass_button<'a>(
