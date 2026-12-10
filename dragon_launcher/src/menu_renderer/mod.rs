@@ -84,9 +84,14 @@ fn ctx_button_empty(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
     });
 
     widget::button(
-        row![icon, widget::text(e).size(13)]
-            .align_y(Alignment::Center)
-            .spacing(10),
+        row![
+            icon,
+            widget::text(e)
+                .size(13)
+                .shaping(widget::text::Shaping::Advanced)
+        ]
+        .align_y(Alignment::Center)
+        .spacing(10),
     )
     .width(Length::Fill)
     .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
@@ -94,7 +99,11 @@ fn ctx_button_empty(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
 }
 
 fn ctx_button(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
-    widget::button(widget::text(e).size(13))
+    widget::button(
+        widget::text(e)
+            .size(13)
+            .shaping(widget::text::Shaping::Advanced),
+    )
         .width(Length::Fill)
         .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
         .padding(2)
@@ -103,6 +112,14 @@ fn ctx_button(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
 fn view_info_message(
     message: &InfoMessage,
     close: Message,
+) -> widget::Container<'_, Message, LauncherTheme> {
+    view_info_message_lang(message, close, "en")
+}
+
+fn view_info_message_lang(
+    message: &InfoMessage,
+    close: Message,
+    lang: &str,
 ) -> widget::Container<'_, Message, LauncherTheme> {
     let (icon, color) = match &message.kind {
         InfoMessageKind::Success | InfoMessageKind::AtPath(_) => {
@@ -115,12 +132,15 @@ fn view_info_message(
         row![
             icon.style(move |t: &LauncherTheme| t.style_text(color))
                 .size(12),
-            widget::text(&message.text).size(12).style(tsubtitle),
+            widget::text(&message.text)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
             widget::horizontal_space(),
         ]
         .push_maybe(if let InfoMessageKind::AtPath(path) = &message.kind {
             Some(
-                button_with_icon(icons::folder_s(10), "Open", 12)
+                button_with_icon(icons::folder_s(10), tr(lang, "Open", "فتح"), 12)
                     .padding([2, 8])
                     .on_press_with(|| Message::CoreOpenPath(path.clone())),
             )
@@ -235,7 +255,11 @@ pub fn tooltip<'a>(
 }
 
 pub fn back_button<'a>() -> widget::Button<'a, Message, LauncherTheme> {
-    button_with_icon(icons::back_s(13), "Back", 14)
+    back_button_lang("en")
+}
+
+pub fn back_button_lang<'a>(lang: &str) -> widget::Button<'a, Message, LauncherTheme> {
+    button_with_icon(icons::back_s(13), tr(lang, "Back", "رجوع"), 14)
 }
 
 pub fn ctxbox<'a>(inner: impl Into<Element<'a>>) -> widget::Container<'a, Message, LauncherTheme> {
@@ -299,9 +323,15 @@ pub fn button_with_icon<'a>(
 #[allow(unreachable_code)]
 pub fn shortcut_ctrl<'a>(key: &str) -> Element<'a> {
     #[cfg(target_os = "macos")]
-    return widget::text!("Command + {key}").size(12).into();
+    return widget::text!("Command + {key}")
+        .size(12)
+        .shaping(widget::text::Shaping::Advanced)
+        .into();
 
-    widget::text!("Control + {key}").size(12).into()
+    widget::text!("Control + {key}")
+        .size(12)
+        .shaping(widget::text::Shaping::Advanced)
+        .into()
 }
 
 fn sidebar_button<'a, A: PartialEq>(
@@ -363,29 +393,48 @@ fn dots(tick_timer: usize) -> String {
 
 #[cfg(feature = "auto_update")]
 impl crate::state::MenuLauncherUpdate {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, lang: &str) -> Element<'_> {
         if let Some(progress) = &self.progress {
-            return column!["Updating DragonLauncher...", progress.view()]
-                .padding(10)
-                .into();
+            return column![
+                widget::text(tr(lang, "Updating DragonLauncher...", "جارٍ تحديث DragonLauncher..."))
+                    .shaping(widget::text::Shaping::Advanced),
+                progress.view()
+            ]
+            .padding(10)
+            .into();
         }
         column![
-            "A new launcher update has been found! Do you want to download it?",
+            widget::text(tr(
+                lang,
+                "A new launcher update has been found! Do you want to download it?",
+                "وجدت تحديثًا جديدًا للانشر! هل تريد تنزيله؟"
+            ))
+            .shaping(widget::text::Shaping::Advanced),
             widget::Row::new()
             .push_maybe((!cfg!(target_os = "macos")).then_some(
-                button_with_icon(icons::download(), "Download", 16)
+                button_with_icon(icons::download(), tr(lang, "Download", "تنزيل"), 16)
                     .on_press(Message::UpdateDownloadStart))
             )
-            .push(back_button().on_press(back_to_launch_screen(None)))
-            .push(button_with_icon(icons::globe(), "Open Website", 16)
+            .push(back_button_lang(lang).on_press(back_to_launch_screen(None)))
+            .push(button_with_icon(icons::globe(), tr(lang, "Open Website", "فتح الموقع"), 16)
                 .on_press(Message::CoreOpenLink(ql_core::WEBSITE.to_owned())))
             .spacing(5).wrap(),
         ]
         // WARN: Auto update configurations
         .push_maybe(cfg!(target_os = "linux").then_some(
             column![
-                "If you installed this launcher from a package manager/store (flatpak/apt/dnf/pacman/..) then update from there",
-                "If you downloaded it from website then it's fine."
+                widget::text(tr(
+                    lang,
+                    "If you installed this launcher from a package manager/store (flatpak/apt/dnf/pacman/..) then update from there",
+                    "إذا ثبّتت هذا الانشر من مدير حزم/متجر (flatpak/apt/dnf/pacman/..) فحدّث من هناك"
+                ))
+                .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "If you downloaded it from website then it's fine.",
+                    "إذا نزّلته من الموقع فلا بأس."
+                ))
+                .shaping(widget::text::Shaping::Advanced),
             ]
         ))
         .padding(10)
@@ -446,20 +495,32 @@ impl<T: Progress> ProgressBar<T> {
     pub fn view(&'_ self) -> Column<'_> {
         let total = T::total();
         column![widget::progress_bar(0.0..=total, self.num)]
-            .push_maybe(self.message.as_deref().map(widget::text))
+            .push_maybe(self.message.as_deref().map(|m| {
+                widget::text(m).shaping(widget::text::Shaping::Advanced)
+            }))
             .spacing(10)
     }
 }
 
 impl MenuCurseforgeManualDownload {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, lang: &str) -> Element<'_> {
         column![
-            "Some Curseforge mods have blocked this launcher!\nYou need to manually download the files and add them to your mods",
+            widget::text(tr(
+                lang,
+                "Some Curseforge mods have blocked this launcher!\nYou need to manually download the files and add them to your mods",
+                "بعض مودات Curseforge منعت هذا الانشر!\nتحتاج لتنزيل الملفات يدويًا وإضافتها إلى المودات"
+            ))
+            .shaping(widget::text::Shaping::Advanced),
 
             widget::scrollable(
                 widget::column(self.not_allowed.iter().map(|entry| {
                     row![
-                        widget::button(widget::text("Open link").size(14)).on_press_with(|| Message::CoreOpenLink(format!(
+                        widget::button(
+                            widget::text(tr(lang, "Open link", "فتح الرابط"))
+                                .size(14)
+                                .shaping(widget::text::Shaping::Advanced)
+                        )
+                        .on_press_with(|| Message::CoreOpenLink(format!(
                             "https://www.curseforge.com/minecraft/{}/{}/download/{}",
                             entry.project_type.to_curseforge_str(),
                             entry.slug,
@@ -477,11 +538,30 @@ impl MenuCurseforgeManualDownload {
             .height(Length::Fill)
             .style(LauncherTheme::style_scrollable_flat_extra_dark),
 
-            "Warning: Ignoring this may lead to crashes!",
+            widget::text(tr(
+                lang,
+                "Warning: Ignoring this may lead to crashes!",
+                "تحذير: تجاهل هذا قد يؤدي إلى أعطال!"
+            ))
+            .shaping(widget::text::Shaping::Advanced),
             row![
-                widget::button(widget::text("+ Select above downloaded files").size(14)).on_press(ManageModsMessage::AddFile(self.delete_mods, ql_mod_manager::store::QueryType::ModPacks).into()),
-                widget::button(widget::text("Continue").size(14)).on_press(InstallModsMessage::Open.into()),
-                widget::checkbox("Delete files when done", self.delete_mods)
+                widget::button(
+                    widget::text(tr(
+                        lang,
+                        "+ Select above downloaded files",
+                        "+ اختر الملفات المنزّلة أعلاه"
+                    ))
+                    .size(14)
+                    .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(ManageModsMessage::AddFile(self.delete_mods, ql_mod_manager::store::QueryType::ModPacks).into()),
+                widget::button(
+                    widget::text(tr(lang, "Continue", "متابعة"))
+                        .size(14)
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(InstallModsMessage::Open.into()),
+                widget::checkbox(tr(lang, "Delete files when done", "حذف الملفات عند الانتهاء"), self.delete_mods)
                     .text_size(14)
                     .on_toggle(|t| ManageModsMessage::CurseforgeManualToggleDelete(t).into())
             ].spacing(5).align_y(Alignment::Center).wrap()
@@ -493,17 +573,32 @@ impl MenuCurseforgeManualDownload {
 }
 
 impl MenuLicense {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, lang: &str) -> Element<'_> {
         row![
             sidebar(
                 "MenuLicense:sidebar",
                 Some(
-                    back_button()
+                    back_button_lang(lang)
                         .on_press(LauncherSettingsMessage::Open(LauncherSettingsTab::About).into())
                         .into()
                 ),
                 LicenseTab::ALL.iter().map(|tab| {
-                    let text = widget::text(tab.to_string());
+                    // Display names mirror LicenseTab's Display impl (state/menu.rs, out of scope);
+                    // proper names/acronyms (DragonLauncher, LWJGL) stay unchanged in Arabic.
+                    let text = widget::text(match tab {
+                        LicenseTab::Gpl3 => tr(lang, "DragonLauncher", "DragonLauncher"),
+                        LicenseTab::OpenFontLicense => {
+                            tr(lang, "Fonts (Inter/Jetbrains Mono)", "الخطوط (Inter/Jetbrains Mono)")
+                        }
+                        LicenseTab::PasswordAsterisks => {
+                            tr(lang, "Password Asterisks Font", "خط Password Asterisks")
+                        }
+                        LicenseTab::ForgeInstallerApache => {
+                            tr(lang, "Forge Installer", "مثبّت Forge")
+                        }
+                        LicenseTab::Lwjgl => tr(lang, "LWJGL", "LWJGL"),
+                    })
+                    .shaping(widget::text::Shaping::Advanced);
                     sidebar_button(
                         tab,
                         &self.selected_tab,
@@ -524,32 +619,48 @@ impl MenuLicense {
     }
 }
 
-pub fn view_account_login<'a>() -> Element<'a> {
+pub fn view_account_login<'a>(lang: &str) -> Element<'a> {
     column![
-        back_button().on_press(back_to_launch_screen(None)),
+        back_button_lang(lang).on_press(back_to_launch_screen(None)),
         widget::vertical_space(),
         row![
             widget::horizontal_space(),
             column![
-                widget::text("Login").size(20),
-                widget::button("Login with Microsoft").on_press(Message::Account(
-                    AccountMessage::OpenMenu {
-                        is_from_welcome_screen: false,
-                        kind: AccountType::Microsoft
-                    }
-                )),
-                widget::button("Login with ely.by").on_press(Message::Account(
-                    AccountMessage::OpenMenu {
-                        is_from_welcome_screen: false,
-                        kind: AccountType::ElyBy
-                    }
-                )),
-                widget::button("Login with littleskin").on_press(Message::Account(
-                    AccountMessage::OpenMenu {
-                        is_from_welcome_screen: false,
-                        kind: AccountType::LittleSkin
-                    }
-                )),
+                widget::text(tr(lang, "Login", "تسجيل الدخول"))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::button(
+                    widget::text(tr(
+                        lang,
+                        "Login with Microsoft",
+                        "تسجيل الدخول عبر Microsoft"
+                    ))
+                    .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(Message::Account(AccountMessage::OpenMenu {
+                    is_from_welcome_screen: false,
+                    kind: AccountType::Microsoft
+                })),
+                widget::button(
+                    widget::text(tr(lang, "Login with ely.by", "تسجيل الدخول عبر ely.by"))
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(Message::Account(AccountMessage::OpenMenu {
+                    is_from_welcome_screen: false,
+                    kind: AccountType::ElyBy
+                })),
+                widget::button(
+                    widget::text(tr(
+                        lang,
+                        "Login with littleskin",
+                        "تسجيل الدخول عبر littleskin"
+                    ))
+                    .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(Message::Account(AccountMessage::OpenMenu {
+                    is_from_welcome_screen: false,
+                    kind: AccountType::LittleSkin
+                })),
             ]
             .align_x(Alignment::Center)
             .spacing(5),
@@ -562,14 +673,32 @@ pub fn view_account_login<'a>() -> Element<'a> {
     .into()
 }
 
-pub fn view_error(error: &'_ str) -> Element<'_> {
+pub fn view_error(error: &'_ str, lang: &str) -> Element<'_> {
+    // `error` itself is a dynamic message from elsewhere; only the prefix is localized here.
+    let error_text = if lang == "ar" {
+        format!("خطأ: {error}")
+    } else {
+        format!("Error: {error}")
+    };
     widget::scrollable(
         column![
-            widget::text!("Error: {error}"),
+            widget::text(error_text).shaping(widget::text::Shaping::Advanced),
             row![
-                widget::button("Back").on_press(back_to_launch_screen(None)),
-                widget::button("Copy Error").on_press(Message::CoreCopyError),
-                widget::button("Copy Error + Log").on_press(Message::CoreCopyLog),
+                widget::button(
+                    widget::text(tr(lang, "Back", "رجوع"))
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(back_to_launch_screen(None)),
+                widget::button(
+                    widget::text(tr(lang, "Copy Error", "نسخ الخطأ"))
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(Message::CoreCopyError),
+                widget::button(
+                    widget::text(tr(lang, "Copy Error + Log", "نسخ الخطأ + السجل"))
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .on_press(Message::CoreCopyLog),
             ]
             .spacing(5)
             .wrap()
@@ -583,19 +712,34 @@ pub fn view_error(error: &'_ str) -> Element<'_> {
     .into()
 }
 
-pub fn view_log_upload_result(url: &'_ str) -> Element<'_> {
+pub fn view_log_upload_result(url: &'_ str, lang: &str) -> Element<'_> {
     column![
-        back_button().on_press(back_to_launch_screen(None)),
+        back_button_lang(lang).on_press(back_to_launch_screen(None)),
         column![
             widget::vertical_space(),
-            widget::text("Log uploaded successfully!").size(20),
-            widget::text("Your log has been uploaded to mclo.gs. You can share the link below:")
-                .size(14),
+            widget::text(tr(lang, "Log uploaded successfully!", "رُفع السجل بنجاح!"))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(
+                lang,
+                "Your log has been uploaded to mclo.gs. You can share the link below:",
+                "رُفع سجلك إلى mclo.gs. يمكنك مشاركة الرابط أدناه:"
+            ))
+            .size(14)
+            .shaping(widget::text::Shaping::Advanced),
             widget::container(
                 row![
                     widget::text(url).font(FONT_MONO),
-                    widget::button("Copy").on_press(Message::CoreCopyText(url.to_string())),
-                    widget::button("Open").on_press(Message::CoreOpenLink(url.to_string()))
+                    widget::button(
+                        widget::text(tr(lang, "Copy", "نسخ"))
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .on_press(Message::CoreCopyText(url.to_string())),
+                    widget::button(
+                        widget::text(tr(lang, "Open", "فتح"))
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .on_press(Message::CoreOpenLink(url.to_string()))
                 ]
                 .spacing(10)
                 .align_y(Alignment::Center)
@@ -617,20 +761,32 @@ pub fn view_confirm<'a>(
     msg2: &'a str,
     yes: &'a Message,
     no: &'a Message,
+    lang: &str,
 ) -> Element<'a> {
     let t_white = |_: &LauncherTheme| widget::text::Style {
         color: Some(iced::Color::WHITE),
     };
 
+    // `msg1`/`msg2` are dynamic fragments supplied by callers (other files); only the frame + Yes/No are localized here.
+    let prompt = if lang == "ar" {
+        format!("هل أنت متأكد أنك تريد {msg1}؟")
+    } else {
+        format!("Are you sure you want to {msg1}?")
+    };
+
     column![
         widget::vertical_space(),
-        widget::text!("Are you sure you want to {msg1}?").size(20),
-        msg2,
+        widget::text(prompt)
+            .size(20)
+            .shaping(widget::text::Shaping::Advanced),
+        widget::text(msg2).shaping(widget::text::Shaping::Advanced),
         row![
             widget::button(
                 row![
                     icons::cross().style(t_white),
-                    widget::text("No").style(t_white)
+                    widget::text(tr(lang, "No", "لا"))
+                        .style(t_white)
+                        .shaping(widget::text::Shaping::Advanced)
                 ]
                 .align_y(Alignment::Center)
                 .spacing(10)
@@ -643,7 +799,9 @@ pub fn view_confirm<'a>(
             widget::button(
                 row![
                     icons::deselectall().style(t_white),
-                    widget::text("Yes").style(t_white)
+                    widget::text(tr(lang, "Yes", "نعم"))
+                        .style(t_white)
+                        .shaping(widget::text::Shaping::Advanced)
                 ]
                 .align_y(Alignment::Center)
                 .spacing(10)
@@ -691,15 +849,16 @@ fn style_button_color(
 }
 
 pub fn view_changelog(config: &LauncherConfig) -> Element<'static> {
+    let lang = config.c_language();
     let back_msg = Message::MScreenOpen {
         message: None,
         clear_selection: true,
     };
     widget::scrollable(
         column![
-            button_with_icon(icons::back(), "Skip", 16).on_press(back_msg.clone()),
+            button_with_icon(icons::back(), tr(lang, "Skip", "تخطي"), 16).on_press(back_msg.clone()),
             changelog(config),
-            button_with_icon(icons::back(), "Continue", 16).on_press(back_msg),
+            button_with_icon(icons::back(), tr(lang, "Continue", "متابعة"), 16).on_press(back_msg),
         ]
         .padding(10)
         .spacing(10),

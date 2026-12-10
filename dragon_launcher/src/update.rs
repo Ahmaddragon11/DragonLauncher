@@ -306,6 +306,7 @@ impl Launcher {
 
             Message::ExportInstanceOpen => {
                 self.state = State::ExportInstance(MenuExportInstance {
+                    ui_lang: self.config.c_language().to_owned(),
                     entries: None,
                     progress: None,
                 });
@@ -370,6 +371,7 @@ impl Launcher {
                 if let State::ExportInstance(MenuExportInstance {
                     entries: Some(entries),
                     progress,
+                    ..
                 }) = &mut self.state
                 {
                     let (send, recv) = std::sync::mpsc::channel();

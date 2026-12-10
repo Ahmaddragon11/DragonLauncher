@@ -8,7 +8,7 @@ use ql_mod_manager::store::SelectedMod;
 
 use crate::{
     icons,
-    menu_renderer::{Element, back_button, button_with_icon, tsubtitle},
+    menu_renderer::{Element, back_button_lang, button_with_icon, tr, tsubtitle},
     state::{
         EditPresetsMessage, ManageModsMessage, MenuEditPresets, MenuRecommendedMods, Message,
         ModListEntry, RecommendedModMessage, SelectedState,
@@ -18,11 +18,20 @@ use crate::{
 
 impl MenuEditPresets {
     pub fn view(&'_ self) -> Element<'_> {
+        let lang = &self.ui_lang;
         if let Some(progress) = &self.progress {
             return column![
-                widget::text("Installing mods").size(20),
+                widget::text(tr(lang, "Installing mods", "جارٍ تثبيت المودات"))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
                 progress.view(),
-                widget::text("Check debug log (at the bottom) for more info").size(12),
+                widget::text(tr(
+                    lang,
+                    "Check debug log (at the bottom) for more info",
+                    "راجع سجل التصحيح (في الأسفل) لمزيد من المعلومات"
+                ))
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
             ]
             .padding(10)
             .spacing(10)
@@ -30,37 +39,52 @@ impl MenuEditPresets {
         }
 
         if self.is_building {
-            return column![widget::text("Building Preset").size(20)]
-                .padding(10)
-                .spacing(10)
-                .into();
+            return column![
+                widget::text(tr(lang, "Building Preset", "جارٍ بناء البريسيت"))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced)
+            ]
+            .padding(10)
+            .spacing(10)
+            .into();
         }
 
         let p_main = row![
             column![
-                back_button().on_press(ManageModsMessage::Open.into()),
-                widget::text("Mod Presets").size(18),
-                widget::text(
-                    r"Mod Presets (.qmp files) are a
-simple way to share
-your mods/configuration with
-other DragonLauncher users"
-                )
-                .size(13),
+                back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
+                widget::text(tr(lang, "Mod Presets", "بريسيتات المودات"))
+                    .size(18)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "Mod Presets (.qmp files) are a\nsimple way to share\nyour mods/configuration with\nother DragonLauncher users",
+                    "بريسيتات المودات (ملفات ‎.qmp‎) طريقة بسيطة لمشاركة موداتك/إعداداتك مع مستخدمي DragonLauncher الآخرين"
+                ))
+                .size(13)
+                .shaping(widget::text::Shaping::Advanced),
                 // TODO: Add modrinth/curseforge modpack export
-                widget::text(
-                    r"In the future, you'll also get
-the option to export as
-Modrinth/Curseforge modpack"
-                )
+                widget::text(tr(
+                    lang,
+                    "In the future, you'll also get\nthe option to export as\nModrinth/Curseforge modpack",
+                    "لاحقًا، ستتمكن أيضًا من التصدير كمجموعة مودات Modrinth/Curseforge"
+                ))
                 .style(tsubtitle)
-                .size(12),
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
                 widget::checkbox(
-                    "Include mod settings/configuration (config folder)",
+                    tr(
+                        lang,
+                        "Include mod settings/configuration (config folder)",
+                        "تضمين إعدادات/تكوين المودات (مجلد config)"
+                    ),
                     self.include_config
                 )
                 .on_toggle(|t| EditPresetsMessage::ToggleIncludeConfig(t).into()),
-                button_with_icon(icons::floppydisk(), "Build Preset", 16)
+                button_with_icon(
+                    icons::floppydisk(),
+                    tr(lang, "Build Preset", "بناء البريسيت"),
+                    16
+                )
                     .on_press(EditPresetsMessage::BuildYourOwn.into()),
             ]
             .padding(10)
@@ -68,11 +92,12 @@ Modrinth/Curseforge modpack"
             widget::container(
                 column![
                     column![
-                        widget::button(if let SelectedState::All = self.selected_state {
-                            "Unselect All"
+                        widget::button(widget::text(if let SelectedState::All = self.selected_state {
+                            tr(lang, "Unselect All", "إلغاء تحديد الكل")
                         } else {
-                            "Select All"
+                            tr(lang, "Select All", "تحديد الكل")
                         })
+                        .shaping(widget::text::Shaping::Advanced))
                         .on_press(EditPresetsMessage::SelectAll.into())
                     ]
                     .padding({
@@ -92,7 +117,13 @@ Modrinth/Curseforge modpack"
             widget::stack!(
                 p_main,
                 widget::center(widget::button(
-                    widget::text("Drag and drop mod files to add them").size(20)
+                    widget::text(tr(
+                        lang,
+                        "Drag and drop mod files to add them",
+                        "اسحب ملفات المودات وأفلتها هنا لإضافتها"
+                    ))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced)
                 ))
             )
             .into()
@@ -105,6 +136,7 @@ Modrinth/Curseforge modpack"
         &'a self,
         selected_mods: &'a HashSet<SelectedMod>,
     ) -> widget::Column<'a, Message, LauncherTheme, iced::Renderer> {
+        let lang = &self.ui_lang;
         widget::column(self.sorted_mods_list.iter().map(|entry| {
             if entry.is_manually_installed() {
                 widget::checkbox(entry.name(), selected_mods.contains(&entry.clone().into()))
@@ -119,7 +151,12 @@ Modrinth/Curseforge modpack"
                     })
                     .into()
             } else {
-                widget::text!(" - (DEPENDENCY) {}", entry.name())
+                let label = if lang == "ar" {
+                    format!(" - (تبعية) {}", entry.name())
+                } else {
+                    format!(" - (DEPENDENCY) {}", entry.name())
+                };
+                widget::text(label)
                     .shaping(widget::text::Shaping::Advanced)
                     .into()
             }
@@ -130,31 +167,58 @@ Modrinth/Curseforge modpack"
 
 impl MenuRecommendedMods {
     pub fn view(&'_ self) -> Element<'_> {
-        let back_button = back_button().on_press(ManageModsMessage::Open.into());
+        // `ui_lang` is stored on every variant.
+        let lang: &str = match self {
+            MenuRecommendedMods::Loading { ui_lang, .. }
+            | MenuRecommendedMods::Loaded { ui_lang, .. }
+            | MenuRecommendedMods::InstallALoader { ui_lang }
+            | MenuRecommendedMods::NotSupported { ui_lang } => ui_lang,
+        };
+        let back_button = back_button_lang(lang).on_press(ManageModsMessage::Open.into());
 
         match self {
             MenuRecommendedMods::Loading { progress, .. } => progress.view().padding(10).into(),
-            MenuRecommendedMods::InstallALoader => {
+            MenuRecommendedMods::InstallALoader { .. } => {
                 column![
                     back_button,
-                    "Install a mod loader (like Fabric/Forge/NeoForge/Quilt/etc, whichever is compatible)",
-                    "You need one before you can install mods"
+                    widget::text(tr(
+                        lang,
+                        "Install a mod loader (like Fabric/Forge/NeoForge/Quilt/etc, whichever is compatible)",
+                        "ثبّت محمّل مودات (مثل Fabric/Forge/NeoForge/Quilt/إلخ، أيّها كان متوافقًا)"
+                    ))
+                    .shaping(widget::text::Shaping::Advanced),
+                    widget::text(tr(
+                        lang,
+                        "You need one before you can install mods",
+                        "تحتاج إلى واحد قبل أن تتمكن من تثبيت المودات"
+                    ))
+                    .shaping(widget::text::Shaping::Advanced)
                 ].padding(10).spacing(5).into()
             }
-            MenuRecommendedMods::NotSupported => {
+            MenuRecommendedMods::NotSupported { .. } => {
                 column![
                     back_button,
-                    "No recommended mods found :)"
+                    widget::text(tr(
+                        lang,
+                        "No recommended mods found :)",
+                        "لا توجد مودات موصى بها :)"
+                    ))
+                    .shaping(widget::text::Shaping::Advanced)
                 ].padding(10).spacing(5).into()
             }
             MenuRecommendedMods::Loaded { mods, filters, .. } => {
                 let content = column![
                     row![
                         back_button,
-                        button_with_icon(icons::download(), "Download Recommended Mods", 16)
+                        button_with_icon(
+                            icons::download(),
+                            tr(lang, "Download Recommended Mods", "تنزيل المودات الموصى بها"),
+                            16
+                        )
                             .on_press(RecommendedModMessage::Download.into()),
                     ].spacing(10),
-                    row!["Filter:"]
+                    row![widget::text(tr(lang, "Filter:", "التصفية:"))
+                        .shaping(widget::text::Shaping::Advanced)]
                         .extend(ql_mod_manager::store::recommended::Category::ALL.iter().map(|n| {
                             widget::checkbox(n.to_string(), filters.contains(n))
                                 .size(14)
@@ -164,7 +228,11 @@ impl MenuRecommendedMods {
                         .spacing(5),
                     widget::horizontal_rule(1),
                     mods_list(mods, filters),
-                    widget::text("Credit to Void98 (https://github.com/void90user) for many of these :D").size(12).style(tsubtitle)
+                    widget::text(tr(
+                        lang,
+                        "Credit to Void98 (https://github.com/void90user) for many of these :D",
+                        "فضل Void98 (https://github.com/void90user) لكثير من هذه المودات :D"
+                    )).size(12).style(tsubtitle).shaping(widget::text::Shaping::Advanced)
                 ].padding(10).spacing(10);
 
                 widget::scrollable(content)

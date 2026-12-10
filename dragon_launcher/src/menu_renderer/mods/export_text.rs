@@ -6,7 +6,7 @@ use ql_mod_manager::store::{LocalMod, ModId, QueryType, SelectedMod};
 
 use crate::{
     icons,
-    menu_renderer::{Column, Element, back_button, tsubtitle, underline},
+    menu_renderer::{Column, Element, back_button_lang, tr, tsubtitle, underline},
     state::{ExportModsTextMessage, ManageModsMessage, MenuExportModsText, Message},
     stylesheet::{
         color::Color,
@@ -17,6 +17,7 @@ use crate::{
 
 impl MenuExportModsText {
     pub fn view(&'_ self) -> Element<'_> {
+        let lang = &self.ui_lang;
         if self.selected_mods.is_empty() {
             return self.get_top_section().padding(25).into();
         }
@@ -24,11 +25,12 @@ impl MenuExportModsText {
         widget::scrollable(
             column![
                 self.get_top_section(),
-                Self::get_controls(),
+                self.get_controls(),
                 column![
-                    widget::text("Preview:")
+                    widget::text(tr(lang, "Preview:", "المعاينة:"))
                         .size(18)
-                        .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) }),
+                        .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) })
+                        .shaping(widget::text::Shaping::Advanced),
                     widget::container(self.get_preview_content())
                         .style(|theme: &LauncherTheme| {
                             theme.style_container_round_box(0.0, Color::ExtraDark, BORDER_RADIUS)
@@ -45,24 +47,42 @@ impl MenuExportModsText {
         .into()
     }
 
-    fn get_controls<'a>() -> Column<'a> {
+    fn get_controls<'a>(&'a self) -> Column<'a> {
+        let lang = &self.ui_lang;
         column![
-            widget::text("Choose export format:").size(20),
+            widget::text(tr(lang, "Choose export format:", "اختر تنسيق التصدير:"))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
             row![
                 icons::file_info_s(28),
                 column![
-                    widget::text("Export as Plain Text").size(17),
-                    widget::text("Simple text file with mod names, one per line")
+                    widget::text(tr(lang, "Export as Plain Text", "تصدير كنص عادٍ"))
+                        .size(17)
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::text(tr(
+                        lang,
+                        "Simple text file with mod names, one per line",
+                        "ملف نصي بسيط بأسماء المودات، اسم في كل سطر"
+                    ))
                         .size(13)
-                        .style(tsubtitle),
+                        .style(tsubtitle)
+                        .shaping(widget::text::Shaping::Advanced),
                 ]
                 .spacing(4),
                 widget::horizontal_space(),
                 row![
-                    widget::button(widget::text("Copy").size(14))
+                    widget::button(
+                        widget::text(tr(lang, "Copy", "نسخ"))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
                         .padding([8, 16])
                         .on_press(ExportModsTextMessage::CopyPlainTextToClipboard.into()),
-                    widget::button(widget::text("Save").size(14))
+                    widget::button(
+                        widget::text(tr(lang, "Save", "حفظ"))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
                         .padding([8, 16])
                         .style(|theme: &LauncherTheme, status| {
                             theme.style_button(status, StyleButton::FlatDark)
@@ -77,20 +97,34 @@ impl MenuExportModsText {
             row![
                 icons::file_info_s(28),
                 column![
-                    widget::text("Export as Markdown")
+                    widget::text(tr(lang, "Export as Markdown", "تصدير كـ Markdown"))
                         .size(17)
-                        .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) }),
-                    widget::text("Markdown file with clickable mod links")
+                        .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) })
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::text(tr(
+                        lang,
+                        "Markdown file with clickable mod links",
+                        "ملف Markdown بروابط مودات قابلة للنقر"
+                    ))
                         .size(13)
-                        .style(tsubtitle),
+                        .style(tsubtitle)
+                        .shaping(widget::text::Shaping::Advanced),
                 ]
                 .spacing(4),
                 widget::horizontal_space(),
                 row![
-                    widget::button(widget::text("Copy").size(14))
+                    widget::button(
+                        widget::text(tr(lang, "Copy", "نسخ"))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
                         .padding([8, 16])
                         .on_press(ExportModsTextMessage::CopyMarkdownToClipboard.into()),
-                    widget::button(widget::text("Save").size(14))
+                    widget::button(
+                        widget::text(tr(lang, "Save", "حفظ"))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
                         .padding([8, 16])
                         .style(|theme: &LauncherTheme, status| {
                             use crate::stylesheet::widgets::StyleButton;
@@ -109,18 +143,31 @@ impl MenuExportModsText {
 
     fn get_top_section(&self) -> Column<'_> {
         let len = self.selected_mods.len();
+        let lang = &self.ui_lang;
 
         column![
             row![
-                back_button().on_press(ManageModsMessage::Open.into()),
-                widget::text("Export Mods List")
+                back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
+                widget::text(tr(lang, "Export Mods List", "تصدير قائمة المودات"))
                     .size(24)
-                    .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) }),
+                    .style(|theme: &LauncherTheme| { theme.style_text(Color::Light) })
+                    .shaping(widget::text::Shaping::Advanced),
             ]
             .spacing(15)
             .align_y(iced::Alignment::Center),
             widget::text(if len == 0 {
-                "No mods selected - please select some mods first".to_string()
+                tr(
+                    lang,
+                    "No mods selected - please select some mods first",
+                    "لم يتم تحديد مودات - يُرجى تحديد بعض المودات أولًا"
+                )
+                .to_string()
+            } else if lang == "ar" {
+                match len {
+                    1 => "تم تحديد مود واحد للتصدير".to_string(),
+                    2 => "تم تحديد مودين للتصدير".to_string(),
+                    _ => format!("{len} مود محدد للتصدير"),
+                }
             } else {
                 format!(
                     "{} mod{} selected for export",
@@ -134,13 +181,15 @@ impl MenuExportModsText {
                 } else {
                     theme.style_text(Color::SecondDark)
                 }
-            }),
+            })
+            .shaping(widget::text::Shaping::Advanced),
         ]
         .spacing(20)
     }
 
     fn get_preview_content(&'_ self) -> Element<'_> {
         const ELEM_HEIGHT: u16 = 26;
+        let lang = &self.ui_lang;
 
         let mut preview_elements = Vec::new();
 
@@ -197,9 +246,10 @@ impl MenuExportModsText {
                         widget::text(display_name)
                             .size(13)
                             .style(|theme: &LauncherTheme| theme.style_text(Color::Light)),
-                        widget::text("(local)")
+                        widget::text(tr(lang, "(local)", "(محلي)"))
                             .size(12)
                             .style(|theme: &LauncherTheme| theme.style_text(Color::Mid))
+                            .shaping(widget::text::Shaping::Advanced)
                     ]
                     .align_y(iced::Alignment::Center)
                     .height(ELEM_HEIGHT)
@@ -208,11 +258,6 @@ impl MenuExportModsText {
                     preview_elements.push(text_element.into());
                 }
             }
-            // preview_elements.push(
-            //     widget::horizontal_rule(1)
-            //         .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1))
-            //         .into(),
-            // );
         }
 
         widget::column(preview_elements).spacing(5).into()

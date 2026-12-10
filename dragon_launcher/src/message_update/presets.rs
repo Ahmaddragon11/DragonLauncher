@@ -140,6 +140,7 @@ impl Launcher {
             .collect::<HashSet<_>>();
 
         let menu = MenuEditPresets {
+            ui_lang: self.config.c_language().to_owned(),
             selected_mods,
             selected_state: SelectedState::All,
             is_building: false,

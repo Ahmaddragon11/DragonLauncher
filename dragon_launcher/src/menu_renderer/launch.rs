@@ -306,30 +306,47 @@ impl Launcher {
             }
         };
 
+        // Header hierarchy: tiled instance icon, larger mono name, and the
+        // running state as a single accent pill instead of loose icon+text.
+        let header_icon: Option<Element> = instance_icon_id(selected)
+            .and_then(|id| instance_icon_handle(&id))
+            .map(|handle| {
+                widget::container(widget::image(handle).width(28))
+                    .padding(4)
+                    .style(|t: &LauncherTheme| t.style_container_bg(8.0, Some(Color::Dark)))
+                    .into()
+            });
+        let running_pill: Option<Element> = is_running.then(|| {
+            widget::container(
+                row![
+                    icons::play_s(12),
+                    widget::text(tr(lang, "Running...", "تعمل..."))
+                        .size(13)
+                        .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                        .font(FONT_MONO)
+                        .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([3, 10])
+            .style(|t: &LauncherTheme| {
+                t.style_container_bg_semiround([true; 4], Some((Color::Dark, 1.0)))
+            })
+            .into()
+        });
+
         let mut content = column![
             row![]
-                .push_maybe(
-                    instance_icon_id(selected)
-                        .and_then(|id| instance_icon_handle(&id))
-                        .map(|handle| widget::image(handle).width(28)),
-                )
+                .push_maybe(header_icon)
                 .push_maybe({
                     let skin = instance_skin_path(&selected.get_instance_path());
                     skin.exists()
                         .then(|| widget::image(widget::image::Handle::from_path(skin)).height(36))
                 })
-                .push(widget::text(selected.get_name()).font(FONT_MONO).size(20))
-                .push_maybe(is_running.then_some(icons::play_s(20)))
-                .push_maybe(
-                    is_running.then_some(
-                        widget::text(tr(lang, "Running...", "تعمل..."))
-                            .size(16)
-                            .style(tsubtitle)
-                            .font(FONT_MONO)
-                            .shaping(widget::text::Shaping::Advanced)
-                    )
-                )
-                .spacing(16)
+                .push(widget::text(selected.get_name()).font(FONT_MONO).size(22))
+                .push_maybe(running_pill)
+                .spacing(12)
                 .align_y(Alignment::Center),
             main_buttons,
         ];
@@ -939,14 +956,6 @@ fn render_tab_button<'a>(
         left: 5.0,
     };
 
-    let txt = widget::text(tab.label(lang))
-        .shaping(widget::text::Shaping::Advanced)
-        .size(14)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(Alignment::Center)
-        .align_y(Alignment::End);
-
     let is_warn = if let LaunchTab::Log = tab {
         menu.message
             .as_ref()
@@ -954,6 +963,26 @@ fn render_tab_button<'a>(
     } else {
         false
     };
+
+    // Text hierarchy mirrors the button states: the active tab reads
+    // `Light`, the crash-warning tab takes the `Mid` accent, and the rest
+    // stay muted at `SecondLight`. Explicit text styles also keep the
+    // selected label readable in the button's disabled (selected) state.
+    let label_color = if is_warn {
+        Color::Mid
+    } else if menu.tab == tab {
+        Color::Light
+    } else {
+        Color::SecondLight
+    };
+    let txt = widget::text(tab.label(lang))
+        .shaping(widget::text::Shaping::Advanced)
+        .size(14)
+        .style(move |t: &LauncherTheme| t.style_text(label_color))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::End);
 
     widget::button(txt)
         .style(move |n: &LauncherTheme, status| {
@@ -1307,12 +1336,18 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
                     instance_icon_id(&Instance::new(name, *kind)).as_deref().unwrap_or(""),
                 )
                 .unwrap_or_else(|| instance_icon_handle("grass").unwrap());
+                // Uniform card: fixed width button (hoverable RoundDark),
+                // icon seated in an inner tile, name above the kind label.
                 row = row.push(
                     widget::button(
                         column![
-                            widget::image(icon).width(40),
+                            widget::container(widget::image(icon).width(36))
+                                .padding(4)
+                                .style(|t: &LauncherTheme| {
+                                    t.style_container_bg(8.0, Some(Color::SecondDark))
+                                }),
                             widget::text(name.to_string())
-                                .size(12)
+                                .size(13)
                                 .wrapping(widget::text::Wrapping::None)
                                 .shaping(widget::text::Shaping::Advanced),
                             widget::text(match kind {
@@ -1327,10 +1362,11 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
                             .size(10)
                             .style(tsubtitle),
                         ]
-                        .spacing(4)
+                        .spacing(6)
                         .align_x(Alignment::Center),
                     )
-                    .padding(10)
+                    .width(116)
+                    .padding([12, 10])
                     .style(|t: &LauncherTheme, s| {
                         t.style_button(s, StyleButton::RoundDark)
                     })
@@ -1351,6 +1387,7 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
                 "نسخك",
             ))
             .size(16)
+            .style(|t: &LauncherTheme| t.style_text(Color::Light))
             .shaping(widget::text::Shaping::Advanced),
             widget::scrollable(widget::column(rows).spacing(10).padding(5))
                 .height(Length::Fill)
@@ -1847,23 +1884,31 @@ fn get_footer_text(lang: &str) -> widget::Column<'static, Message, LauncherTheme
         }
     );
 
+    // Brand row: logo + name in `Light`, version in the `Mid` accent;
+    // the byline/subtext sits muted underneath via `tsubtitle`.
     column![
         row![
             horizontal_space(),
-            widget::image(IMG_LOGO.clone()).height(16),
+            widget::image(IMG_LOGO.clone()).height(18),
             widget::Space::with_width(6),
-            widget::text!("DragonLauncher v{LAUNCHER_VERSION_NAME}")
+            widget::text("DragonLauncher")
                 .size(12)
-                .style(|t: &LauncherTheme| t.style_text(Color::Mid))
-        ],
+                .style(|t: &LauncherTheme| t.style_text(Color::Light)),
+            widget::text(format!("v{LAUNCHER_VERSION_NAME}"))
+                .size(12)
+                .style(|t: &LauncherTheme| t.style_text(Color::Mid)),
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center),
         row![
             horizontal_space(),
             widget::text(subtext)
                 .shaping(widget::text::Shaping::Advanced)
                 .size(10)
-                .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                .style(tsubtitle)
         ],
     ]
+    .spacing(2)
 }
 
 fn get_sidebar_new_button(lang: &str) -> widget::Button<'static, Message, LauncherTheme> {

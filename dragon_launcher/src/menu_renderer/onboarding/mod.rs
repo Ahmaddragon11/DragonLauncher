@@ -7,7 +7,11 @@ mod welcome;
 
 pub use changelog::changelog;
 
-use crate::{menu_renderer::tsubtitle, state::Message, stylesheet::styles::LauncherTheme};
+use crate::{
+    menu_renderer::{tr, tsubtitle},
+    state::Message,
+    stylesheet::styles::LauncherTheme,
+};
 
 pub static IMG_LOGO: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(include_bytes!("../../../../assets/icon/dragon_logo.png").as_slice())
@@ -28,15 +32,25 @@ pub static IMG_MOD_MANAGE: LazyLock<Handle> = LazyLock::new(|| {
 });
 
 pub fn x86_warning() -> widget::Container<'static, Message, LauncherTheme> {
+    x86_warning_lang("en")
+}
+
+pub fn x86_warning_lang(lang: &str) -> widget::Container<'static, Message, LauncherTheme> {
     widget::container(
         column![
-            widget::text(
-                "You downloaded the 32-bit version!\nYou may want the 64-bit version (x86_64)"
-            )
+            widget::text(tr(
+                lang,
+                "You downloaded the 32-bit version!\nYou may want the 64-bit version (x86_64)",
+                "لقد نزّلت نسخة 32-بت!\nقد تريد نسخة 64-بت (x86_64)"
+            ))
             .style(tsubtitle)
-            .size(14),
-            widget::button("Open Website")
-                .on_press(Message::CoreOpenLink(ql_core::WEBSITE.to_owned()))
+            .size(14)
+            .shaping(widget::text::Shaping::Advanced),
+            widget::button(
+                widget::text(tr(lang, "Open Website", "فتح الموقع"))
+                    .shaping(widget::text::Shaping::Advanced)
+            )
+            .on_press(Message::CoreOpenLink(ql_core::WEBSITE.to_owned()))
         ]
         .align_x(iced::Alignment::Center)
         .padding(5)

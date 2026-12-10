@@ -111,7 +111,8 @@ impl Launcher {
                 }
             }
             State::InstallOptifine(menu) => match menu {
-                MenuInstallOptifine::Choosing { .. } | MenuInstallOptifine::InstallingB173 => {}
+                MenuInstallOptifine::Choosing { .. }
+                | MenuInstallOptifine::InstallingB173 { .. } => {}
                 MenuInstallOptifine::Installing {
                     optifine_install_progress,
                     java_install_progress,

@@ -100,6 +100,7 @@ impl Launcher {
 
     fn shortcut_open(&mut self) {
         self.state = State::CreateShortcut(MenuShortcut {
+            ui_lang: self.config.c_language().to_owned(),
             shortcut: Shortcut {
                 name: self.instance().get_name().to_owned(),
                 description: String::new(),

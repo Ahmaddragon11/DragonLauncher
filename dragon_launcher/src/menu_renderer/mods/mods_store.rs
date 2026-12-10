@@ -10,7 +10,8 @@ use ql_mod_manager::store::{Category, ModId, QueryType, SearchMod, StoreBackendT
 use crate::{
     icons,
     menu_renderer::{
-        Column, Element, barthin, button_with_icon, mods::description::view_project_description,
+        Column, Element, barthin, button_with_icon,
+        mods::description::view_project_description_lang,
         onboarding::IMG_LOGO, tooltip, tr, tsubtitle,
     },
     state::{
@@ -370,13 +371,14 @@ impl MenuModsDownload {
             return self.view_main(images, tick_timer);
         };
         // If a specific mod was selected, show the mod description page
-        view_project_description(
+        view_project_description_lang(
             Ok::<_, &str>(&self.description),
             self.backend,
             InstallModsMessage::BackToMainScreen,
             hit,
             images,
             tick_timer,
+            &self.ui_lang,
         )
     }
 }

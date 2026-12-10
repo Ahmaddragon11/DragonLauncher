@@ -28,9 +28,12 @@ impl Launcher {
                         }
                     };
                     self.state = State::RecommendedMods(if mods.is_empty() {
-                        MenuRecommendedMods::NotSupported
+                        MenuRecommendedMods::NotSupported {
+                            ui_lang: self.config.c_language().to_owned(),
+                        }
                     } else {
                         MenuRecommendedMods::Loaded {
+                            ui_lang: self.config.c_language().to_owned(),
                             mods: mods
                                 .into_iter()
                                 .map(|n| (n.enabled_by_default, n))
@@ -65,6 +68,7 @@ impl Launcher {
                 }
             }
             RecommendedModMessage::Download => {
+                let ui_lang = self.config.c_language().to_owned();
                 if let State::RecommendedMods(MenuRecommendedMods::Loaded {
                     mods, config, ..
                 }) = &mut self.state
@@ -78,6 +82,7 @@ impl Launcher {
                         .collect();
 
                     self.state = State::RecommendedMods(MenuRecommendedMods::Loading {
+                        ui_lang,
                         progress: ProgressBar::with_recv(receiver),
                         config: config.clone(),
                     });
@@ -123,12 +128,15 @@ impl Launcher {
         let (sender, recv) = std::sync::mpsc::channel();
         let progress = ProgressBar::with_recv(recv);
         self.state = State::RecommendedMods(MenuRecommendedMods::Loading {
+            ui_lang: self.config.c_language().to_owned(),
             progress,
             config: config.clone(),
         });
         let loader = config.mod_type;
         if loader.is_vanilla() {
-            self.state = State::RecommendedMods(MenuRecommendedMods::InstallALoader);
+            self.state = State::RecommendedMods(MenuRecommendedMods::InstallALoader {
+                ui_lang: self.config.c_language().to_owned(),
+            });
             return Task::none();
         }
         let ids = RECOMMENDED_MODS.to_owned();

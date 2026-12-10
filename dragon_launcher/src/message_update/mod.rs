@@ -47,19 +47,24 @@ impl Launcher {
             }
             InstallFabricMessage::VersionsLoaded(result) => match result {
                 Ok(list) => {
+                    let ui_lang = self.config.c_language().to_owned();
                     if let State::InstallFabric(menu) = &mut self.state {
                         let (regular_list, backend) = list.clone().just_get_one();
                         *menu = if !list.is_unsupported()
                             && let Some(first) = regular_list.first()
                         {
                             MenuInstallFabric::Loaded {
+                                ui_lang: ui_lang.clone(),
                                 backend,
                                 fabric_version: first.loader.version.clone(),
                                 fabric_versions: list,
                                 progress: None,
                             }
                         } else {
-                            MenuInstallFabric::Unsupported(menu.is_quilt())
+                            MenuInstallFabric::Unsupported {
+                                ui_lang,
+                                is_quilt: menu.is_quilt(),
+                            }
                         };
                     }
                 }
@@ -120,6 +125,7 @@ impl Launcher {
                 .abortable();
 
                 self.state = State::InstallFabric(MenuInstallFabric::Loading {
+                    ui_lang: self.config.c_language().to_owned(),
                     is_quilt,
                     _loading_handle: handle.abort_on_drop(),
                 });
@@ -145,7 +151,9 @@ impl Launcher {
                 };
 
                 if let Some(version @ OptifineUniqueVersion::B1_7_3) = optifine_unique_version {
-                    self.state = State::InstallOptifine(MenuInstallOptifine::InstallingB173);
+                    self.state = State::InstallOptifine(MenuInstallOptifine::InstallingB173 {
+                        ui_lang: self.config.c_language().to_owned(),
+                    });
 
                     let selected_instance = self.selected_instance.clone().unwrap();
                     let url = version.get_url().0;
@@ -156,6 +164,7 @@ impl Launcher {
                 }
 
                 self.state = State::InstallOptifine(MenuInstallOptifine::Choosing {
+                    ui_lang: self.config.c_language().to_owned(),
                     optifine_unique_version,
                     delete_installer: true,
                     drag_and_drop_hovered: false,
@@ -220,6 +229,7 @@ impl Launcher {
         };
 
         self.state = State::InstallOptifine(MenuInstallOptifine::Installing {
+            ui_lang: self.config.c_language().to_owned(),
             optifine_install_progress: ProgressBar::with_recv(p_recv),
             java_install_progress: Some(ProgressBar::with_recv(j_recv)),
             is_java_being_installed: false,
@@ -291,6 +301,7 @@ impl Launcher {
                         return Task::none();
                     };
                     self.state = State::InstallPaper(MenuInstallPaper::Loaded {
+                        ui_lang: self.config.c_language().to_owned(),
                         version,
                         versions: list,
                     });
@@ -307,6 +318,7 @@ impl Launcher {
                     )
                     .abortable();
                     self.state = State::InstallPaper(MenuInstallPaper::Loading {
+                        ui_lang: self.config.c_language().to_owned(),
                         _handle: handle.abort_on_drop(),
                     });
                     return task;
@@ -322,7 +334,9 @@ impl Launcher {
                     } else {
                         None
                     };
-                self.state = State::InstallPaper(MenuInstallPaper::Installing);
+                self.state = State::InstallPaper(MenuInstallPaper::Installing {
+                    ui_lang: self.config.c_language().to_owned(),
+                });
                 return Task::perform(
                     loaders::paper::install(instance_name, version.into()),
                     |n| Message::InstallPaper(InstallPaperMessage::End(n.strerr())),
@@ -498,6 +512,7 @@ impl Launcher {
                     .abortable();
 
                 self.state = State::ModDescription(MenuModDescription {
+                    ui_lang: self.config.c_language().to_owned(),
                     description: Ok(None),
                     details: None,
                     mod_id,

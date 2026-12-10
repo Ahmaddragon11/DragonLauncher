@@ -156,17 +156,50 @@ impl Launcher {
             .shaping(widget::text::Shaping::Advanced);
 
         let instance = Instance::new(&node.name, kind);
-        let icon = instance_icon_id(&instance)
+        // Icon tile: every instance gets the same tile slot (custom icon or a
+        // muted jar glyph) so names stay aligned; the selected instance's
+        // tile uses the deeper accent tone.
+        let icon_inner: Element = instance_icon_id(&instance)
             .and_then(|id| instance_icon_handle(&id))
-            .map(|handle| widget::image(handle).width(24));
+            .map(|handle| widget::image(handle).width(20).into())
+            .unwrap_or_else(|| {
+                icons::file_jar_s(18)
+                    .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                    .into()
+            });
+        let icon_tile: Element = widget::container(icon_inner)
+            .padding(3)
+            .style(move |t: &LauncherTheme| {
+                t.style_container_bg(
+                    6.0,
+                    Some(if is_selected {
+                        Color::SecondDark
+                    } else {
+                        Color::Dark
+                    }),
+                )
+            })
+            .into();
+        // Leading accent bar: always rendered (tone reserved at the same
+        // width) so the selected row pops in `Mid` without shifting text.
+        let accent_bar = widget::vertical_rule(3)
+            .height(18)
+            .style(move |t: &LauncherTheme| {
+                t.style_rule(
+                    if is_selected {
+                        Color::Mid
+                    } else {
+                        Color::SecondDark
+                    },
+                    3,
+                )
+            });
 
         let view = widget::stack!(underline_maybe(
-            row![]
-                .push_maybe(icon)
-                .push(text)
-                .spacing(6)
+            row![accent_bar, icon_tile, text]
+                .spacing(8)
                 .push_maybe(self.get_running_icon(&node.name, kind))
-                .padding([5, 14])
+                .padding([5, 12])
                 .width(Length::Fill)
                 .align_y(Alignment::Center),
             Color::Dark,
@@ -302,13 +335,22 @@ impl Launcher {
         node: &'a SidebarNode,
         folder: &SidebarFolder,
     ) -> widget::Stack<'a, Message, LauncherTheme> {
+        // Folder headings sit above instances in the hierarchy: expanded
+        // folders read `Light`, collapsed ones `SecondLight`, and the
+        // +/- sign carries the `Mid` accent -- keeping `Mid` text reserved
+        // for the selected instance below.
+        let name_color = if folder.is_expanded {
+            Color::Light
+        } else {
+            Color::SecondLight
+        };
         let text = if folder.is_expanded {
             widget::text(&*node.name)
         } else {
             widget::text!("{}...", node.name)
         }
         .size(15)
-        .style(move |t: &LauncherTheme| t.style_text(Color::Mid));
+        .style(move |t: &LauncherTheme| t.style_text(name_color));
 
         let bottom_bar =
             widget::horizontal_rule(0.5).style(|t: &LauncherTheme| widget::rule::Style {
@@ -321,14 +363,15 @@ impl Launcher {
         let expand_sign = widget::text(if folder.is_expanded { "- " } else { "+ " })
             .font(FONT_MONO)
             .size(14)
-            .style(move |t: &LauncherTheme| t.style_text(Color::Light));
+            .style(move |t: &LauncherTheme| t.style_text(Color::Mid));
 
         widget::stack!(
             underline(
                 row![widget::Space::with_width(2), expand_sign, text]
                     .width(Length::Fill)
                     .align_y(Alignment::Center)
-                    .padding([5, 10]),
+                    .spacing(4)
+                    .padding([6, 10]),
                 Color::Dark,
             ),
             bottom_bar

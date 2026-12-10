@@ -9,8 +9,8 @@ use crate::{
     config::UiWindowDecorations,
     icons,
     menu_renderer::{
-        Element, FONT_MONO, tooltip, view_account_login, view_changelog, view_confirm, view_error,
-        view_log_upload_result,
+        Element, FONT_MONO, tooltip, tr, view_account_login, view_changelog, view_confirm,
+        view_error, view_log_upload_result,
     },
     state::{
         Launcher, MenuCreateInstance, MenuCreateInstanceChoosing, Message, State, WindowMessage,
@@ -38,18 +38,31 @@ impl Launcher {
             })
             .on_press(Message::CoreLogToggle),
             widget::text(if self.is_log_open {
-                "Close launcher log"
+                tr(
+                    self.config.c_language(),
+                    "Close launcher log",
+                    "إغلاق سجل الانشر",
+                )
             } else {
-                "Open launcher debug log (troubleshooting)"
+                tr(
+                    self.config.c_language(),
+                    "Open launcher debug log (troubleshooting)",
+                    "فتح سجل تصحيح الانشر (استكشاف الأخطاء)",
+                )
             })
-            .size(12),
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
             widget::tooltip::Position::Top,
         );
 
         let view = column![
             column![self.view_menu()],
             row![toggler].push_maybe(self.is_log_open.then(|| {
-                widget::button(widget::text("Copy Log").size(10))
+                widget::button(
+                    widget::text(tr(self.config.c_language(), "Copy Log", "نسخ السجل"))
+                        .size(10)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
                     .padding(0)
                     .height(DEBUG_LOG_BUTTON_HEIGHT)
                     .style(|n: &LauncherTheme, status| {
@@ -96,14 +109,25 @@ impl Launcher {
         let menu = match &self.state {
             State::Launch(menu) => self.view_main_menu(menu),
             State::AccountLoginProgress(progress) => column![
-                widget::text("Logging into Microsoft account").size(20),
+                widget::text(tr(
+                    self.config.c_language(),
+                    "Logging into Microsoft account",
+                    "جارٍ تسجيل الدخول إلى حساب Microsoft"
+                ))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
                 progress.view()
             ]
             .spacing(10)
             .padding(10)
             .into(),
-            State::GenericMessage(msg) => column![widget::text(msg)].padding(10).into(),
-            State::AccountLogin => view_account_login(),
+            // `msg` is a dynamic message from elsewhere; shaping only, content unchanged.
+            State::GenericMessage(msg) => column![
+                widget::text(msg).shaping(widget::text::Shaping::Advanced)
+            ]
+            .padding(10)
+            .into(),
+            State::AccountLogin => view_account_login(self.config.c_language()),
             State::EditMods(menu) => menu.view(
                 self.instance(),
                 self.tick_timer,
@@ -133,10 +157,16 @@ impl Launcher {
                 msg2,
                 yes,
                 no,
-            } => view_confirm(msg1, msg2, yes, no),
-            State::Error { error } => view_error(error),
+            } => view_confirm(msg1, msg2, yes, no, self.config.c_language()),
+            State::Error { error } => view_error(error, self.config.c_language()),
             State::InstallFabric(menu) => menu.view(self.instance(), self.tick_timer),
-            State::InstallJava => column![widget::text("Downloading Java").size(20)]
+            State::InstallJava => column![widget::text(tr(
+                self.config.c_language(),
+                "Downloading Java",
+                "جارٍ تنزيل Java"
+            ))
+            .size(20)
+            .shaping(widget::text::Shaping::Advanced)]
                 .push_maybe(self.java_recv.as_ref().map(|n| n.view()))
                 .padding(10)
                 .spacing(10)
@@ -151,23 +181,35 @@ impl Launcher {
             State::Welcome(menu) => menu.view(&self.config),
             State::EditJarMods(menu) => menu.view(self.instance()),
             State::ImportModpack(progress) => {
-                column![widget::text("Installing mods..."), progress.view()]
-                    .padding(10)
-                    .spacing(10)
-                    .into()
+                column![
+                    widget::text(tr(
+                        self.config.c_language(),
+                        "Installing mods...",
+                        "جارٍ تثبيت المودات..."
+                    ))
+                    .shaping(widget::text::Shaping::Advanced),
+                    progress.view()
+                ]
+                .padding(10)
+                .spacing(10)
+                .into()
             }
-            State::LogUploadResult { url } => view_log_upload_result(url),
+            State::LogUploadResult { url } => {
+                view_log_upload_result(url, self.config.c_language())
+            }
             State::CreateShortcut(menu) => menu.view(self.accounts.ui_dropdown()),
-            State::LoginAlternate(menu) => menu.view(self.tick_timer),
+            State::LoginAlternate(menu) => {
+                menu.view(self.tick_timer, self.config.c_language())
+            }
             State::ExportInstance(menu) => menu.view(self.tick_timer),
 
-            State::LoginMS(menu) => menu.view(),
-            State::CurseforgeManualDownload(menu) => menu.view(),
-            State::License(menu) => menu.view(),
+            State::LoginMS(menu) => menu.view(self.config.c_language()),
+            State::CurseforgeManualDownload(menu) => menu.view(self.config.c_language()),
+            State::License(menu) => menu.view(self.config.c_language()),
             State::ExportModsText(menu) => menu.view(),
             State::InstallForge(menu) => menu.view(),
             #[cfg(feature = "auto_update")]
-            State::UpdateFound(menu) => menu.view(),
+            State::UpdateFound(menu) => menu.view(self.config.c_language()),
             State::InstallOptifine(menu) => menu.view(),
             State::ManagePresets(menu) => menu.view(),
             State::RecommendedMods(menu) => menu.view(),

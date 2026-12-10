@@ -34,10 +34,20 @@ pub async fn get(url: String) -> Result<Output, String> {
     Ok(Output { url, image, is_svg })
 }
 
-pub const ICON_SIZE: u32 = 40;
-pub const ICON_SIZE_F32: f32 = 40.0;
+/// Longest-edge cap (px) for downloaded icons.
+///
+/// Icons are rendered at most 32 logical px (store list), 20 px
+/// (description header) and 18 px (installed-mods list), so 128 px
+/// keeps them sharp at 2x HiDPI scaling (32 * 2 = 64 physical px)
+/// with headroom, while still avoiding multi-megapixel decodes /
+/// GPU uploads for the 512px-4K icons some backends serve. The old
+/// 40 px cap was *below* the physical size on any >=125% display,
+/// so the renderer had to upscale it — visibly blurry.
+pub const ICON_SIZE: u32 = 128;
+pub const ICON_SIZE_F32: f32 = 128.0;
 
-/// Downloads icons (cached), and scales them down to 64x64 for efficiency.
+/// Downloads an icon and scales it down to at most
+/// [`ICON_SIZE`] px on its longest edge (aspect ratio preserved).
 pub async fn get_icon(url: String) -> Result<Output, String> {
     if url.is_empty() {
         return Err("url is empty".to_owned());
@@ -62,16 +72,18 @@ pub async fn get_icon(url: String) -> Result<Output, String> {
 
 fn resize_to_icon(bytes: &[u8]) -> Option<Vec<u8>> {
     let img = image::load_from_memory(bytes).ok()?;
-    if img.width() <= ICON_SIZE && img.height() <= ICON_SIZE {
-        // Skip if already small enough
+    if img.width().max(img.height()) <= ICON_SIZE {
+        // Already small enough: keep the original bytes (no re-encode).
         return None;
     }
-    if img.width() != img.height() {
-        // Uneven
-        return None;
-    }
-
-    let resized = img.resize(ICON_SIZE, ICON_SIZE, FilterType::Triangle);
+    // NOTE: non-square icons used to bail out here, shipping the full
+    // multi-megapixel original to the renderer (slow decode/upload,
+    // and poor GPU downscale => pixelated). `resize` preserves the
+    // aspect ratio and fits within the ICON_SIZE x ICON_SIZE box,
+    // so any shape is handled. Lanczos3 (not Triangle) so a large
+    // downscale factor stays sharp instead of aliasing; this runs
+    // once per icon inside the download task, off the UI thread.
+    let resized = img.resize(ICON_SIZE, ICON_SIZE, FilterType::Lanczos3);
     let mut buf = Vec::with_capacity(ICON_SIZE as usize * ICON_SIZE as usize * 4);
     resized
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)

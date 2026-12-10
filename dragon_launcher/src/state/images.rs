@@ -35,6 +35,13 @@ pub struct ImageState {
 
 impl ImageState {
     pub fn insert_image(&mut self, image: image::Output) {
+        // This URL's download has finished. It was previously never
+        // removed from `downloads_in_progress`, so (a) the set grew
+        // unboundedly and (b) after the cache-clear below evicted
+        // the entry, `view()` re-queued it but
+        // `task_get_imgs_to_load` refused to start a new download
+        // (`insert` == false) — the icon stayed blank forever.
+        self.downloads_in_progress.remove(&image.url);
         // Bound the in-memory caches: browsing many store pages otherwise
         // accumulates every icon for the whole session. Clearing at the cap
         // is safe — missing images are simply re-queued by `view()`.
@@ -84,6 +91,11 @@ impl ImageState {
     }
 
     pub fn queue(&mut self, url: &str, is_icon: bool) {
+        // Already downloading: `task_get_imgs_to_load` would drop a
+        // duplicate request anyway, so don't churn the queue.
+        if self.downloads_in_progress.contains(url) {
+            return;
+        }
         let mut to_load = self.to_load.lock().unwrap();
         if !to_load.contains_key(url) {
             to_load.insert(url.to_owned(), is_icon);
@@ -95,20 +107,46 @@ impl ImageState {
             return sized!(widget::Column::new(), w, h);
         };
 
+        // "Small" == served by the downscaled icon path (<= the
+        // 128px decode cap in ql_mod_manager). All mod-icon call
+        // sites (32px store, 20px description, 18px manage list)
+        // fall under this; full-size gallery/markdown images
+        // (None or larger) still go through `image::get`.
         let is_small = |n| n <= image::ICON_SIZE_F32;
         let is_icon = w.is_some_and(is_small) && h.is_some_and(is_small);
 
         if let Some(handle) = self.bitmap.get(url) {
+            // `filter_method(Linear)`: request bilinear sampling
+            // explicitly (iced 0.13's default, stated here so the
+            // intent is obvious). The real sharpness fix is the
+            // decode-time Lanczos downscale to <=128px in
+            // `ql_mod_manager::store::image::get_icon`: the renderer
+            // then only shrinks ~128->18..32px (~4-7x) instead of
+            // e.g. 1024->32px (~32x), where point sampling aliases
+            // into a pixelated/mushy ("مشوشة") mess, and instead of
+            // upscaling the old 40px cap on >=125% HiDPI displays.
             sized!(
-                widget::image(handle.clone()).content_fit(iced::ContentFit::ScaleDown),
+                widget::image(handle.clone())
+                    .content_fit(iced::ContentFit::ScaleDown)
+                    .filter_method(widget::image::FilterMethod::Linear),
                 w,
                 h
             )
         } else if let Some(handle) = self.svg.get(url) {
+            // SVGs are vector: rasterised by the renderer at the
+            // drawn size, so no decode-time downscale/filter needed.
             sized!(widget::svg(handle.clone()), w, h)
         } else {
-            let mut to_load = self.to_load.lock().unwrap();
-            to_load.insert(url.to_owned(), is_icon);
+            // Cache miss. `view()` runs every frame for every visible
+            // icon, so avoid allocating/locking when this URL is
+            // already queued or in flight (previously this allocated
+            // a fresh `String` and lock+insert on every miss).
+            if !self.downloads_in_progress.contains(url) {
+                let mut to_load = self.to_load.lock().unwrap();
+                if !to_load.contains_key(url) {
+                    to_load.insert(url.to_owned(), is_icon);
+                }
+            }
             sized!(widget::Column::new(), w, h)
         }
     }

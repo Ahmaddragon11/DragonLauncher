@@ -212,6 +212,7 @@ impl Launcher {
         );
 
         self.state = State::InstallForge(MenuInstallForge {
+            ui_lang: self.config.c_language().to_owned(),
             forge_progress: ProgressBar::with_recv(f_receiver),
             java_progress: ProgressBar::with_recv(j_receiver),
             is_java_getting_installed: false,

@@ -8,7 +8,8 @@ use ql_mod_manager::store::{SearchMod, StoreBackendType};
 use crate::{
     icons,
     menu_renderer::{
-        Element, FONT_DEFAULT, FONT_MONO, barthin, button_with_icon, tooltip, tsubtitle, underline,
+        Element, FONT_DEFAULT, FONT_MONO, barthin, button_with_icon, tooltip, tr, tsubtitle,
+        underline,
     },
     state::{ImageState, InstallModsMessage, ManageModsMessage, MenuModDescription, Message},
     stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
@@ -16,23 +17,34 @@ use crate::{
 
 impl MenuModDescription {
     pub fn view<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Element<'a> {
+        let lang = &self.ui_lang;
         let Some(details) = &self.details else {
             let dots = ".".repeat((tick_timer % 3) + 1);
-            return column![widget::text!("Loading mod description{dots}")].padding(10).into();
+            let loading = if lang == "ar" {
+                format!("جارٍ تحميل وصف المود{dots}")
+            } else {
+                format!("Loading mod description{dots}")
+            };
+            return column![
+                widget::text(loading).shaping(widget::text::Shaping::Advanced)
+            ]
+            .padding(10)
+            .into();
         };
 
-        view_project_description(
+        view_project_description_lang(
             self.description.as_ref(),
             self.mod_id.get_backend(),
             ManageModsMessage::Open,
             details,
             images,
             tick_timer,
+            lang,
         )
     }
 }
 
-/// Renders the mod description page
+/// Renders the mod description page (kept for existing callers; defaults to English).
 pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
     description: Result<&'a Option<MarkState>, T>,
     backend: StoreBackendType,
@@ -40,6 +52,21 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
     hit: &'a SearchMod,
     images: &'a ImageState,
     tick_timer: usize,
+) -> Element<'a> {
+    view_project_description_lang(
+        description, backend, back_msg, hit, images, tick_timer, "en",
+    )
+}
+
+/// Renders the mod description page
+pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'a>>(
+    description: Result<&'a Option<MarkState>, T>,
+    backend: StoreBackendType,
+    back_msg: impl Into<Message>,
+    hit: &'a SearchMod,
+    images: &'a ImageState,
+    tick_timer: usize,
+    lang: &str,
 ) -> Element<'a> {
     // Parses the Markdown description of the mod.
     let markdown_description: Element = match description {
@@ -52,15 +79,29 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
             .into(),
         Ok(None) => {
             let dots = ".".repeat((tick_timer % 3) + 1);
-            widget::text!("Loading mod description{dots}").into()
+            let loading = if lang == "ar" {
+                format!("جارٍ تحميل وصف المود{dots}")
+            } else {
+                format!("Loading mod description{dots}")
+            };
+            widget::text(loading)
+                .shaping(widget::text::Shaping::Advanced)
+                .into()
         }
         Err(err) => widget::container(
             column![
-                widget::text("Failed to load description").size(16),
+                widget::text(tr(lang, "Failed to load description", "تعذّر تحميل الوصف"))
+                    .size(16)
+                    .shaping(widget::text::Shaping::Advanced),
                 widget::text(err).size(13),
-                widget::text("Go back and try again, or use \"Open Mod Page\" above to view it in your browser.")
+                widget::text(tr(
+                    lang,
+                    "Go back and try again, or use \"Open Mod Page\" above to view it in your browser.",
+                    "ارجع وحاول مرة أخرى، أو استخدم «فتح صفحة المود» أعلاه لعرضه في المتصفح."
+                ))
                     .size(12)
-                    .style(tsubtitle),
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
             ]
             .spacing(5)
             .padding(10),
@@ -80,7 +121,7 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
 
     let top_bar = widget::container(
         row![
-            button_with_icon(icons::back_s(12), "Back", 13)
+            button_with_icon(icons::back_s(12), tr(lang, "Back", "رجوع"), 13)
                 .padding([5, 8])
                 .on_press(back_msg.into()),
             widget::Space::with_width(0),
@@ -90,14 +131,23 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
                 .width(Length::Fill)
                 .size(16),
             widget::tooltip(
-                button_with_icon(icons::globe_s(12), "Open Mod Page", 13)
+                button_with_icon(
+                    icons::globe_s(12),
+                    tr(lang, "Open Mod Page", "فتح صفحة المود"),
+                    13
+                )
                     .padding([5, 8])
                     .on_press(Message::CoreOpenLink(url.clone())),
                 widget::text(url),
                 widget::tooltip::Position::Bottom
             )
             .style(|n| n.style_container_sharp_box(0.0, Color::ExtraDark)),
-            widget::button(widget::text("Copy ID").size(13).wrapping(Wrapping::None))
+            widget::button(
+                widget::text(tr(lang, "Copy ID", "نسخ المعرف"))
+                    .size(13)
+                    .wrapping(Wrapping::None)
+                    .shaping(widget::text::Shaping::Advanced)
+            )
                 .padding([5, 8])
                 .on_press_with(|| Message::CoreCopyText(hit.id.to_string())),
         ]
@@ -118,7 +168,9 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
 
     let side_extra_info = scroll(
         column![
-            widget::text("About this mod").size(16),
+            widget::text(tr(lang, "About this mod", "حول هذا المود"))
+                .size(16)
+                .shaping(widget::text::Shaping::Advanced),
             widget::text(&hit.description)
                 .size(14)
                 .shaping(widget::text::Shaping::Advanced),
@@ -145,8 +197,13 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
         .push_maybe((!hit.gallery.is_empty()).then(|| {
             column![
                 widget::horizontal_rule(1).style(barthin),
-                widget::text("Gallery").size(20),
-                widget::text("Hover to enlarge").size(12).style(tsubtitle),
+                widget::text(tr(lang, "Gallery", "المعرض"))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(lang, "Hover to enlarge", "مرّر المؤشر للتكبير"))
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
                 widget::column(hit.gallery.iter().map(|n| {
                     let img = || images.view(Some(&n.url), None, None);
                     column![widget::tooltip(

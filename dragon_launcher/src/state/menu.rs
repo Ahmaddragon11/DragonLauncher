@@ -626,10 +626,12 @@ impl MenuEditMods {
 }
 
 pub struct MenuExportModsText {
+    pub ui_lang: String,
     pub selected_mods: HashSet<SelectedMod>,
 }
 
 pub struct MenuEditJarMods {
+    pub ui_lang: String,
     pub jarmods: JarMods,
     pub selected_state: SelectedState,
     pub selected_mods: HashSet<String>,
@@ -661,23 +663,28 @@ pub struct MenuCreateInstanceChoosing {
 
 pub enum MenuInstallFabric {
     Loading {
+        ui_lang: String,
         is_quilt: bool,
         _loading_handle: iced::task::Handle,
     },
     Loaded {
+        ui_lang: String,
         backend: loaders::fabric::BackendType,
         fabric_version: String,
         fabric_versions: loaders::fabric::FabricVersionList,
         progress: Option<ProgressBar<GenericProgress>>,
     },
-    Unsupported(bool),
+    Unsupported {
+        ui_lang: String,
+        is_quilt: bool,
+    },
 }
 
 impl MenuInstallFabric {
     pub fn is_quilt(&self) -> bool {
         match self {
             MenuInstallFabric::Loading { is_quilt, .. }
-            | MenuInstallFabric::Unsupported(is_quilt) => *is_quilt,
+            | MenuInstallFabric::Unsupported { is_quilt, .. } => *is_quilt,
             MenuInstallFabric::Loaded { backend, .. } => backend.is_quilt(),
         }
     }
@@ -685,16 +692,21 @@ impl MenuInstallFabric {
 
 pub enum MenuInstallPaper {
     Loading {
+        ui_lang: String,
         _handle: iced::task::Handle,
     },
     Loaded {
+        ui_lang: String,
         version: PaperVersion,
         versions: Vec<PaperVersion>,
     },
-    Installing,
+    Installing {
+        ui_lang: String,
+    },
 }
 
 pub struct MenuInstallForge {
+    pub ui_lang: String,
     pub forge_progress: ProgressBar<ForgeInstallProgress>,
     pub java_progress: ProgressBar<GenericProgress>,
     pub is_java_getting_installed: bool,
@@ -894,6 +906,7 @@ impl LauncherSettingsTab {
 }
 
 pub struct MenuEditPresets {
+    pub ui_lang: String,
     pub selected_mods: HashSet<SelectedMod>,
     pub selected_state: SelectedState,
     pub is_building: bool,
@@ -906,16 +919,22 @@ pub struct MenuEditPresets {
 
 pub enum MenuRecommendedMods {
     Loading {
+        ui_lang: String,
         progress: ProgressBar<GenericProgress>,
         config: InstanceConfigJson,
     },
     Loaded {
+        ui_lang: String,
         mods: Vec<(bool, RecommendedMod)>,
         filters: HashSet<ql_mod_manager::store::recommended::Category>,
         config: InstanceConfigJson,
     },
-    InstallALoader,
-    NotSupported,
+    InstallALoader {
+        ui_lang: String,
+    },
+    NotSupported {
+        ui_lang: String,
+    },
 }
 
 pub enum MenuWelcome {
@@ -930,6 +949,7 @@ pub struct MenuCurseforgeManualDownload {
 }
 
 pub struct MenuExportInstance {
+    pub ui_lang: String,
     pub entries: Option<Vec<(DirItem, bool)>>,
     pub progress: Option<ProgressBar<GenericProgress>>,
 }
@@ -966,6 +986,7 @@ pub struct MenuLoginMS {
 }
 
 pub struct MenuModDescription {
+    pub ui_lang: String,
     pub description: Result<Option<MarkState>, String>,
     pub details: Option<SearchMod>,
     pub mod_id: ModId,
@@ -1034,6 +1055,7 @@ pub enum State {
 }
 
 pub struct MenuShortcut {
+    pub ui_lang: String,
     pub shortcut: Shortcut,
     pub add_to_menu: bool,
     pub add_to_desktop: bool,
@@ -1124,16 +1146,20 @@ impl std::fmt::Display for LicenseTab {
 
 pub enum MenuInstallOptifine {
     Choosing {
+        ui_lang: String,
         optifine_unique_version: Option<OptifineUniqueVersion>,
         delete_installer: bool,
         drag_and_drop_hovered: bool,
     },
     Installing {
+        ui_lang: String,
         optifine_install_progress: ProgressBar<OptifineInstallProgress>,
         java_install_progress: Option<ProgressBar<GenericProgress>>,
         is_java_being_installed: bool,
     },
-    InstallingB173,
+    InstallingB173 {
+        ui_lang: String,
+    },
 }
 
 impl MenuInstallOptifine {

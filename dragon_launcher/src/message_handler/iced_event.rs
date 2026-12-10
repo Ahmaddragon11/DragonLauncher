@@ -374,8 +374,8 @@ impl Launcher {
             })
             | State::RecommendedMods(
                 MenuRecommendedMods::Loaded { .. }
-                | MenuRecommendedMods::InstallALoader
-                | MenuRecommendedMods::NotSupported,
+                | MenuRecommendedMods::InstallALoader { .. }
+                | MenuRecommendedMods::NotSupported { .. },
             )
             | State::InstallPaper(
                 MenuInstallPaper::Loading { .. } | MenuInstallPaper::Loaded { .. },

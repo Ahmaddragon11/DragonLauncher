@@ -553,6 +553,7 @@ impl Launcher {
             ManageJarModsMessage::Open => match block_on(JarMods::read(self.instance())) {
                 Ok(jarmods) => {
                     self.state = State::EditJarMods(MenuEditJarMods {
+                        ui_lang: self.config.c_language().to_owned(),
                         jarmods,
                         selected_state: SelectedState::None,
                         selected_mods: HashSet::new(),
@@ -789,10 +790,12 @@ impl Launcher {
     pub fn update_export_mods(&mut self, msg: ExportModsTextMessage) -> Task<Message> {
         match msg {
             ExportModsTextMessage::Open => {
+                let ui_lang = self.config.c_language().to_owned();
                 let State::EditMods(menu) = &mut self.state else {
                     return Task::none();
                 };
                 self.state = State::ExportModsText(MenuExportModsText {
+                    ui_lang,
                     selected_mods: if menu.selection.selected_mods.is_empty() {
                         menu.file_data
                             .mod_index
