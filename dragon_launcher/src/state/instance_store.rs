@@ -9,6 +9,26 @@ use ql_core::{Instance, InstanceKind, LaunchedProcess, OS_NAME, err, read_log::L
 
 use crate::state::{FsWatcher, GameProcess, InstanceLog, LogState, Message, State, get_entries};
 
+/// Best-effort non-blocking write to a child process's stdin: polls the
+/// write once with a noop waker instead of blocking the UI thread.
+/// Returns `Err(WouldBlock)` when the pipe is not immediately writable.
+fn try_write_stdin(
+    stdin: &mut tokio::process::ChildStdin,
+    bytes: &[u8],
+) -> std::io::Result<usize> {
+    use std::task::{Context, Poll};
+    use tokio::io::AsyncWrite;
+    let waker = std::task::Waker::noop();
+    let mut cx = Context::from_waker(waker);
+    match std::pin::Pin::new(stdin).poll_write(&mut cx, bytes) {
+        Poll::Ready(res) => res,
+        Poll::Pending => Err(std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            "child stdin would block",
+        )),
+    }
+}
+
 #[derive(Default)]
 pub struct InstanceStore {
     client_list: Option<Vec<String>>,
@@ -110,7 +130,7 @@ impl InstanceStore {
             // the UI thread and could freeze the whole window if
             // the server's stdin pipe was full. On failure the
             // command stays in the input box for a retry instead.
-            match stdin.try_write(command.as_bytes()) {
+            match try_write_stdin(stdin, command.as_bytes()) {
                 Ok(n) if n == command.len() => {
                     // Make the input command visible in the log
                     log.log.push(format!("> {}", log.command));
@@ -319,7 +339,7 @@ impl InstanceStore {
                             let mut child = child.lock().await;
                             _ = child.start_kill();
                         });
-                    } else if stdin.try_write(b"stop\n").is_err() {
+                    } else if try_write_stdin(stdin, b"stop\n").is_err() {
                         // Couldn't deliver "stop" without blocking
                         // (pipe full / broken): fall back to a kill,
                         // which is what terminating means anyway.

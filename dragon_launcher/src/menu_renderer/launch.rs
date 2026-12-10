@@ -154,10 +154,11 @@ impl Launcher {
             .width(52)
             .height(Length::Fill)
             .style(|t: &LauncherTheme| t.style_container_bg(0.0, Some(Color::ExtraDark)));
-            let content = widget::mouse_area(self.get_tab(menu))
-                .on_press(Message::CoreHideModal)
-                .width(Length::Fill)
-                .height(Length::Fill);
+            let content = widget::container(
+                widget::mouse_area(self.get_tab(menu)).on_press(Message::CoreHideModal),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill);
             if menu.sidebar_rtl {
                 row![content, rail].width(Length::Fill).height(Length::Fill).into()
             } else {

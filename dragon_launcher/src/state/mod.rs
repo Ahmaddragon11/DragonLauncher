@@ -151,7 +151,8 @@ impl FsWatcher {
         let cb_events = events.clone();
 
         // `notify` runs callbacks in its own thread.
-        let mut watcher: notify::RecommendedWatcher = notify::recommended_watcher(move |res| {
+        let mut watcher: notify::RecommendedWatcher =
+            notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             if let Ok(event) = res {
                 if let notify::EventKind::Access(notify::event::AccessKind::Open(
                     notify::event::AccessMode::Any,

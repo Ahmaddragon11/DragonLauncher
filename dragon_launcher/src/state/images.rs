@@ -132,7 +132,7 @@ impl ImageState {
         }
         // Already downloading: `task_get_imgs_to_load` would drop a
         // duplicate request anyway, so don't churn the queue.
-        if self.downloads_in_progress.contains(url) {
+        if self.downloads_in_progress.contains_key(url) {
             return;
         }
         let mut to_load = self
@@ -188,7 +188,7 @@ impl ImageState {
             // icon, so avoid allocating/locking when this URL is
             // already queued or in flight (previously this allocated
             // a fresh `String` and lock+insert on every miss).
-            if !self.downloads_in_progress.contains(url) {
+            if !self.downloads_in_progress.contains_key(url) {
                 let mut to_load = self
                     .to_load
                     .lock()
