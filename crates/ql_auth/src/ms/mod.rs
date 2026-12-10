@@ -278,7 +278,9 @@ pub async fn login_2_wait(response: AuthCodeResponse) -> Result<AuthTokenRespons
     // past the device code's expiry.
     let deadline = (response.expires_in > 0).then(|| {
         std::time::Instant::now()
-            + std::time::Duration::from_secs(response.expires_in.min(i64::from(u32::MAX)) as u64)
+            + std::time::Duration::from_secs(
+                (response.expires_in.max(0) as u64).min(u64::from(u32::MAX)),
+            )
     });
     loop {
         if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
