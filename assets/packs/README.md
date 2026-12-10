@@ -1,9 +1,10 @@
 # Brand image packs — categorization plan
 
-Status on 2026-12-10: the 5 brand images supplied in chat are **not present on
-disk**, so no icon has been regenerated and the existing procedural icons in
-`assets/icon/` are untouched. Place the files in `user_art/` with the exact
-names below, then run the regeneration step.
+Status on 2026-12-10 (updated): the primary icon arrived in `user_art/` and
+`assets/icon/` was regenerated from it (all sizes + multi-size `.ico`); the
+32-icon glass pack was extracted to `glass-icons/`. The other chat images
+(glow banner, wide banner, UI sheet, icons sheet) have not landed on disk
+yet — place them in `user_art/` with the names below when ready.
 
 ## Searched on 2026-12-10 (nothing matched)
 

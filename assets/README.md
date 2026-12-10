@@ -6,9 +6,9 @@
 - Password Censored font from [Password Asterisks](https://fontstruct.com/fontstructions/show/2362923/password-asterisks)
 
 # Icon
-- DragonLauncher logo (dragon head, ember orange) created by AHMADDRAGON for this fork (2026-12-09), generated procedurally; it replaces the original QuantumLauncher logo made by [Aurlt](https://github.com/Aurlt)
+- DragonLauncher primary app icon (orange/blue pentagon dragon + grass block), supplied by AHMADDRAGON (`packs/useful/icon-primary-source.png`, 2048×2048); all sizes in `icon/` (32/128/256/512 + multi-size `.ico`) are generated from it. It replaces the earlier procedural dragon-head logo.
+- Glass icon pack: 32 RGB-glass UI icons (512×512) supplied by AHMADDRAGON in `packs/glass-icons/` (`01_play.png` … `32_notifications.png`), categorized and ready to embed in launcher screens (tabs/actions); see `packs/README.md`.
 - Per-instance icons in `instance_icons/` (grass, dirt, stone, cobblestone, TNT, diamond ore, glowstone, crafting table, bookshelf, creeper, pumpkin, chest): original procedural pixel-art textures created by AHMADDRAGON for this fork (2026-12-10), inspired by Minecraft block appearances
-- Brand packs: the user-supplied primary square icon (orange/blue pentagon dragon + grass block) is intended to replace the procedural logo above, with banners categorized as useful/shipped and mockup/icon sheets as reference-only (not shipped in the binary); the supplied images were not present on disk as of 2026-12-10, so the existing icons remain shipped until they are placed in `user_art/` — see `packs/README.md` for the exact expected filenames and regeneration steps
 
 # Installers
 - `OptifineInstaller.java` made by Mrmayman (me) for connecting to OptiFine installer.
