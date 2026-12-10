@@ -1,0 +1,70 @@
+name: Release on successful main build
+
+# After "Build Windows (fast)" succeeds on main, publish a GitHub Release
+# containing the Windows executables built by that run. Releases are only
+# created from verified-fast-forward artifacts of a successful build.
+#
+# Tag scheme: v<dragon_launcher version> (e.g. v0.5.3). If that tag/release
+# already exists, the short commit SHA is appended (v0.5.3-<sha7>) so a
+# repeat build on main never fails or overwrites an existing release.
+
+on:
+  workflow_run:
+    workflows: ["Build Windows (fast)"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release-windows:
+    name: Publish Windows release
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources (at the built commit)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download Windows build artifact from the successful run
+        uses: actions/download-artifact@v4
+        with:
+          name: dragon-windows
+          path: dist-windows
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify executables and pack the release zip
+        shell: bash
+        run: |
+          ls -lh dist-windows/
+          test -s dist-windows/dragon_launcher.exe
+          VERSION="$(grep -m1 '^version' dragon_launcher/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          test -n "$VERSION"
+          SHA7="$(echo '${{ github.event.workflow_run.head_sha }}' | cut -c1-7)"
+          TAG="v${VERSION}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            TAG="v${VERSION}-${SHA7}"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p release-assets
+          cp -f dist-windows/dragon_launcher.exe "release-assets/DragonLauncher-${TAG}-windows-x64.exe"
+          if [ -s dist-windows/dragon_installer.exe ]; then
+            cp -f dist-windows/dragon_installer.exe "release-assets/DragonInstaller-${TAG}-windows-x64.exe"
+          fi
+          (cd dist-windows && zip -9 "../../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe dragon_installer.exe 2>/dev/null || zip -9 "../../release-assets/DragonLauncher-${TAG}-windows-x64.zip" dragon_launcher.exe)
+          ls -lh release-assets/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub Release with the verified executables
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: "DragonLauncher ${{ env.TAG }}"
+          generate_release_notes: true
+          files: release-assets/*

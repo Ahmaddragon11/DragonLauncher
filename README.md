@@ -1,143 +1,133 @@
-<img align="left" style="width: 140px" width="140" src="assets/icon/dragon_logo.png" />
+<p align="center">
+  <img width="140" src="assets/icon/dragon_logo.png" alt="DragonLauncher logo" />
+</p>
 
-<b>DragonLauncher</b>
+<h1 align="center">DragonLauncher</h1>
 
-**DragonLauncher by AHMADDRAGON** — MADE WITH AHMADDRAGON
+<p align="center">
+  A lightweight, cross-platform Minecraft launcher — instances, mod loaders,
+  built-in Modrinth &amp; CurseForge stores, and a full Arabic (RTL) interface.
+</p>
 
-- Created by: **AHMADDRAGON**
-- License: **GNU GPL-3.0-only** (see `LICENSE`; copyright notices for
-  bundled code are retained there and in source headers, as required
-  by the GPL).
+<p align="center">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" /></a>
+  <a href="https://github.com/Ahmaddragon11/DragonLauncher/actions"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/Ahmaddragon11/DragonLauncher/build-windows.yml?branch=main" /></a>
+  <a href="https://github.com/Ahmaddragon11/DragonLauncher/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Ahmaddragon11/DragonLauncher" /></a>
+</p>
 
-A simple, powerful, cross-platform Minecraft launcher by AHMADDRAGON:
-lightweight GUI, built-in mod/modpack stores, instances, mod-loader
-installers, and support for old Minecraft versions via Omniarchive,
-with full Arabic UI (RTL layout) and distinctive dark themes.
+---
 
-# DragonLauncher identity and changes
+## Features
 
-- Fully branded as **DragonLauncher** by AHMADDRAGON: Rust
-  package/binary `dragon_launcher`, application ID
-  `io.github.AHMADDRAGON.DragonLauncher`, and packaging files
-  (RPM spec, Nix flake/modules, GitHub workflows, `.desktop` /
-  AppStream metainfo, Debian control, macOS `Info.plist`).
-- New Dragon Ember identity by AHMADDRAGON: procedurally generated dragon
-  logo/icons (all PNG sizes + `.ico`), default "Dragon Ember" theme
-  (charcoal + ember orange) plus a second "Jade Dragon" theme
-  (deep jade green + gold), orange CLI branding, replaced ASCII logo,
-  and updated AppStream branding colors.
-- Separate application data: data/cache folders are named
-  `DragonLauncher`, and the system keyring service is `DragonLauncher`.
-- Auto-update is disabled by default (`auto_update` feature off).
-- All branding, About screen, CLI author and download User-Agent are
-  DragonLauncher / AHMADDRAGON only. Non-essential upstream extras
-  (Discord Rich Presence tab, community links, historical changelog
-  screen) were removed from the UI; Discord presence is also forced
-  off in saved configs.
-- New distinctive dark themes: **Obsidian Cyan**, **Void Violet** and
-  **Blood Moon**, alongside Dragon Ember (default) and Jade Dragon.
-  Pill-shaped tabs, accent-highlighted selected instance, and larger
-  Play/Mods/Files actions give DragonLauncher its own look.
-- Full Arabic UI: Settings → Appearance → Language = العربية covers
-  the main screens, settings tabs, Edit, Mods, Create, Files, Worlds,
-  Screenshots, Logs (including crash hints), with advanced shaping
-  and an RTL mirrored main layout (sidebar on the right).
-- UX improvements across the launcher: clearer mods store (content-type
-  and filter hints, results-count header, download tooltips, better
-  empty/loading/warning states), mods management page (section headings,
-  clearer empty state and selection/update counts), mod description page
-  (section heading, clearer loading/error states), instance creation
-  page (version-search and naming hints), presets page heading, home
-  footer and welcome-screen branding, dragon logo in the home
-  footer/empty states/About page, welcome feature line, and theme
-  hints plus per-theme previews in Settings.
-- Performance improvements (no behavior changes): buffered logger
-  without per-line flushes and with correct per-line type prefixes,
-  bounded in-memory log history and image caches, game-log reading that
-  retains only diagnostic-matching lines for crash detection (with fast
-  paths for censoring and ANSI stripping/recoloring), larger buffered
-  streams, library-migration fast paths that skip filesystem syscalls
-  when libraries are already in place, and a lower default idle UI
-  tick rate (3 FPS, still adjustable in Settings).
-- Dedicated setup program (`dragon_installer`, built separately with
-  `cargo build --release -p dragon_installer`): when run, it asks
-  whether to create a desktop shortcut and whether to start
-  DragonLauncher with the computer (autostart), applies your choices
-  (Windows shortcut/registry, Linux `.desktop` files, macOS LaunchAgent),
-  and can launch DragonLauncher afterwards. It expects
-  `dragon_launcher[.exe]` next to it (or `$DRAGON_LAUNCHER_EXE`).
-- New **Files** tab: browse the selected instance's `.minecraft` folder
-  inside DragonLauncher (folders navigate in place, files open
-  externally, with a dedicated "Open in File Manager" button) instead of
-  always opening the system file manager. The main-screen Files button
-  now opens this tab.
-- New **Screenshots** tab: shows screenshots taken in-game (F2) from the
-  selected instance (`screenshots/` folder) as a thumbnail grid; click
-  one to open it, or use "Open Folder" for the system file manager.
-- Improved sidebar and tabs: labeled/tooltipped sidebar actions
-  (Search, New folder, Settings), a "New Instance" button and an
-  "Instances" heading, Play/Edit/Logs/Files/Screenshots tabs
-  (Ctrl+1..5), clearer Notes empty/editing states, and an Edit tab with
-  a heading, kind-aware rename field, and a working
-  "Edit server.properties" button.
-- Faster mods store: debounced search (250 ms, stale queries dropped)
-  and throttled icon downloads (16 per tick instead of all at once).
-- Arabic UI language: Settings → Appearance → Language offers
-  English/العربية with advanced shaping and RTL layout. Long dialogs
-  inside Edit/Create and rare error paths may still show English.
-- Strong features: per-instance ready-made Minecraft block icons
-  (12 procedural pixel-art textures in `assets/instance_icons/`, shown
-  in the sidebar, Play screen, cards, and pickable in Edit), per-instance
-  custom skin picker with preview (stored under the instance; wearing it
-  in-game uses a skin-supporting setup/mod such as CustomSkinLoader),
-  a Worlds tab (world icons/dates from `saves/`, open folder, and
-  timestamped backups under `.minecraft/backups/`), a Storage panel in
-  Settings → Launcher (instances/servers/cache/logs/Java disk usage),
-  crash hints in the Logs tab derived from the game log, mod profiles
-  in the Mods sidebar (save the enabled set by name, re-apply it to
-  toggle mods to match, delete profiles), a duplicate-mod detector
-  banner, guidance in the mod-updates pane, performance presets in
-  Edit (Low/Balanced/High RAM + GC flags applied to the instance),
-  an instance stats line (mods/worlds/screenshots counts), screenshot
-  dates + delete in the gallery, an instance card grid on the home
-  screen when nothing is selected, and a Ctrl+K command palette.
+- **Instances, isolated and organized** — vanilla, Fabric, Forge, NeoForge,
+  Quilt, OptiFine and Paper instances; folders in the sidebar, per-instance
+  icons (block textures or edition icons), custom skins, notes, and
+  custom JAR support.
+- **Built-in mod & modpack stores** — browse Modrinth and CurseForge right
+  inside the launcher. Downloads run **in the background**: you can keep
+  using the launcher while mods/modpacks install, with progress, cancel,
+  and retry built in. Resilient networking with timeouts and bounded retries.
+- **Per-instance performance profiles** — Balanced / Performance /
+  Ultra Performance / Extreme / Low-end presets that tune JVM (G1GC)
+  arguments and apply `options.txt` optimizations (distance, particles,
+  shadows, mipmaps, view-bobbing and screen effects) at launch. Your own
+  arguments always win; old configs keep working unchanged.
+- **Tabs for everything** — Play, Edit instance, Logs (with crash hints and
+  one-click log sharing), an in-launcher **Files** browser for `.minecraft`,
+  a **Screenshots** gallery, and a **Worlds** list with backups.
+- **Mod management** — enable/disable mods, profiles (saved enabled sets),
+  duplicate detection, update checks for installed mods.
+- **Accounts** — Microsoft login, offline accounts, and Yggdrasil-style
+  servers (e.g. Ely.by / LittleSkin).
+- **Servers** — create and run Minecraft servers from the same launcher.
+- **Arabic interface** — full Arabic UI with RTL layout (Settings →
+  Appearance → Language), plus English.
+- **Themes** — Dragon Ember (default), Jade Dragon, Obsidian Cyan,
+  Void Violet, Blood Moon, and more, light and dark.
+- **Command palette (Ctrl+K)**, keyboard shortcuts, collapsible sidebar,
+  and a fast, low-idle-CPU UI written in Rust (iced).
 
-# Build from source
+![Mods store](assets/screenshots/mod_store.png)
 
-Fast one-step Windows build (from Linux/Colab, cross-compiles a real
-Windows EXE via MinGW; skip LTO for speed):
+## Install (Windows)
 
-```sh
-bash scripts/build-fast-one-step.sh
-```
+1. Download the latest release from the
+   [**Releases page**](https://github.com/Ahmaddragon11/DragonLauncher/releases):
+   `DragonLauncher-<version>-windows-x64.exe` (or the `.zip`).
+2. Optionally also download `DragonInstaller-<version>-windows-x64.exe` and
+   run it next to the launcher to create a desktop shortcut and/or enable
+   autostart.
+3. Run `DragonLauncher-...exe`. No installation required.
 
-Native build:
+On Linux/macOS, build from source (below) — the multi-platform
+[`Release`](.github/workflows/release.yml) workflow also publishes builds
+for other targets when a version tag is pushed.
+
+## Build from source
+
+Requires a stable Rust toolchain (`rustup`).
 
 ```sh
 cargo build --release
 ```
 
-The executable will be called `dragon_launcher.exe` on Windows and
-`dragon_launcher` on other platforms, under `target/release/`.
+Binaries land in `target/release/` (`dragon_launcher[.exe]`, plus
+`dragon_installer` — build it explicitly with
+`cargo build --release -p dragon_installer`).
 
-# File Locations
+Fast Windows build (no LTO, optimized for quick iteration):
 
-DragonLauncher uses its own folders:
+```sh
+cargo build --release -p dragon_launcher -p dragon_installer
+```
 
-- **Windows**: `C:/Users/YOUR_USERNAME/AppData/Roaming/DragonLauncher/`
-- **macOS**: `/Users/YOURNAME/Library/Application Support/DragonLauncher/`
+## Usage
+
+1. Add an account (Microsoft or offline) in the account bar.
+2. Create an instance: pick a Minecraft version and loader, name it.
+3. Optionally open the **Mods** store and install mods — they download in
+   the background while you keep using the launcher.
+4. In **Edit instance → Performance**, pick a performance profile if you
+   want the JVM/`options.txt` optimizations applied automatically.
+5. Press **Play**.
+
+## Platforms
+
+| Platform | Status |
+|---|---|
+| Windows (x86_64) | ✅ CI-built on every push to `main`; releases published automatically |
+| Linux (x86_64 / ARM) | ✅ Build from source; release workflow builds on tags |
+| macOS (x86_64 / ARM) | ✅ Build from source; release workflow builds on tags |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Instance list](assets/screenshots/window.png) | ![Mod store](assets/screenshots/mod_store.png) |
+| ![Mod management](assets/screenshots/mod_manage.png) | ![Logs](assets/screenshots/log.png) |
+| ![Themes](assets/screenshots/themes.png) | ![Lightweight](assets/screenshots/lightweight.png) |
+
+## File locations
+
+DragonLauncher keeps its own data folders:
+
+- **Windows**: `%APPDATA%\DragonLauncher\`
+  (`C:\Users\<you>\AppData\Roaming\DragonLauncher\`)
+- **macOS**: `~/Library/Application Support/DragonLauncher/`
 - **Linux/FreeBSD**: `~/.local/share/DragonLauncher/`
 
-Structure:
+```
+DragonLauncher/
+  instances/<instance>/.minecraft/
+  logs/
+```
 
-- Instances located at `DragonLauncher/instances/YOUR_INSTANCE/`
-  - `.minecraft` located at `YOUR_INSTANCE/.minecraft/`
-- Logs in `DragonLauncher/logs/`
+## License & credits
 
-# Licensing and Credits
+DragonLauncher is licensed under the **GNU General Public License v3**
+(`LICENSE`) by **AHMADDRAGON** — *MADE WITH AHMADDRAGON*.
 
-- This launcher is licensed under the **GNU General Public
-  License v3** (see `LICENSE`). Copyright notices for bundled code
-  are retained in `LICENSE` and source headers as required by the GPL.
-- DragonLauncher was created by **AHMADDRAGON** — MADE WITH AHMADDRAGON.
-- Some assets have additional licensing ([more info](assets/README.md)).
+It is a fork of [QuantumLauncher](https://github.com/Mrmayman/quantumlauncher)
+(GPL-3.0); upstream copyright notices are retained as required by the
+license. Some bundled assets have additional licensing — see
+[`assets/README.md`](assets/README.md).

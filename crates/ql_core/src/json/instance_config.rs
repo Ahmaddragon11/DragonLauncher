@@ -537,10 +537,6 @@ impl std::fmt::Display for PreLaunchPrefixMode {
 /// win over preset arguments on conflicts.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum PerformanceProfile {
-    /// No preset: nothing extra is added and `options.txt` is untouched.
-    #[serde(rename = "default", other)]
-    #[default]
-    Default,
     /// Mild G1GC tuning only; `options.txt` tweaks stay minimal.
     #[serde(rename = "balanced")]
     Balanced,
@@ -560,6 +556,14 @@ pub enum PerformanceProfile {
     /// tiered compilation stopped early, minimal visual settings.
     #[serde(rename = "low_end")]
     LowEnd,
+    /// No preset: nothing extra is added and `options.txt` is untouched.
+    ///
+    /// NOTE: this variant MUST stay last — serde requires `#[serde(other)]`
+    /// (unknown strings in old/new config files fall back to `Default`) on
+    /// the final variant, otherwise the derive fails to compile.
+    #[serde(rename = "default", other)]
+    #[default]
+    Default,
 }
 
 impl PerformanceProfile {
