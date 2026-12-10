@@ -17,41 +17,36 @@ impl MenuLoginAlternate {
             return self.view_oauth(oauth, lang);
         }
 
-        let status: Element =
-            if self.is_loading {
-                let dots = ".".repeat((tick_timer % 3) + 1);
-                let loading = if lang == "ar" {
-                    format!("جارٍ التحميل{dots}")
-                } else {
-                    format!("Loading{dots}")
-                };
-                column![
-                    widget::text(loading).shaping(widget::text::Shaping::Advanced)
-                ]
+        let status: Element = if self.is_loading {
+            let dots = ".".repeat((tick_timer % 3) + 1);
+            let loading = if lang == "ar" {
+                format!("جارٍ التحميل{dots}")
+            } else {
+                format!("Loading{dots}")
+            };
+            column![widget::text(loading).shaping(widget::text::Shaping::Advanced)]
                 .padding(8)
                 .into()
-            } else {
-                column![
-                    button_with_icon(
-                        icons::checkmark(),
-                        tr(lang, "Login", "تسجيل الدخول"),
-                        16
-                    )
+        } else {
+            column![
+                button_with_icon(icons::checkmark(), tr(lang, "Login", "تسجيل الدخول"), 16)
                     .on_press(AccountMessage::AltLogin.into())
-                ]
-                .align_x(Alignment::Center)
-                .push_maybe(self.is_littleskin.then_some(
+            ]
+            .align_x(Alignment::Center)
+            .push_maybe(
+                self.is_littleskin.then_some(
                     widget::button(
                         widget::text(tr(lang, "Login with OAuth", "تسجيل الدخول عبر OAuth"))
-                            .shaping(widget::text::Shaping::Advanced)
+                            .shaping(widget::text::Shaping::Advanced),
                     )
                     .on_press(Message::Account(
                         AccountMessage::LittleSkinOauthButtonClicked,
                     )),
-                ))
-                .spacing(5)
-                .into()
-            };
+                ),
+            )
+            .spacing(5)
+            .into()
+        };
 
         let padding = iced::Padding {
             top: 5.0,
@@ -64,8 +59,8 @@ impl MenuLoginAlternate {
             tr(lang, "Enter Password...", "أدخل كلمة المرور..."),
             &self.password,
         )
-            .padding(padding)
-            .on_input(|n| AccountMessage::AltPasswordInput(n).into());
+        .padding(padding)
+        .on_input(|n| AccountMessage::AltPasswordInput(n).into());
         let password_input = if self.password.is_empty() || self.show_password {
             password_input
         } else {
@@ -87,9 +82,13 @@ impl MenuLoginAlternate {
                 .size(20)
                 .shaping(widget::text::Shaping::Advanced),
                 widget::vertical_space(),
-                widget::text(tr(lang, "Username/Email:", "اسم المستخدم/البريد الإلكتروني:"))
-                    .size(12)
-                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "Username/Email:",
+                    "اسم المستخدم/البريد الإلكتروني:"
+                ))
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
                 center_x(
                     widget::text_input(
                         tr(
@@ -120,21 +119,20 @@ impl MenuLoginAlternate {
                                 .size(12)
                                 .shaping(widget::text::Shaping::Advanced),
                             // Was a copy-pasted "Enter Username/Email..." placeholder; corrected to OTP.
-                            widget::text_input(
-                                tr(lang, "Enter OTP...", "أدخل رمز OTP..."),
-                                otp,
-                            )
-                            .padding(padding)
-                            .on_input(|n| AccountMessage::AltOtpInput(n).into()),
+                            widget::text_input(tr(lang, "Enter OTP...", "أدخل رمز OTP..."), otp,)
+                                .padding(padding)
+                                .on_input(|n| AccountMessage::AltOtpInput(n).into()),
                         ]
                         .spacing(5)
                     }))
-                    .push_maybe(self.is_incorrect_password.then_some(
-                        widget::text(tr(lang, "Wrong Password!", "كلمة مرور خاطئة!"))
-                            .style(tsubtitle)
-                            .size(12)
-                            .shaping(widget::text::Shaping::Advanced),
-                    )),
+                    .push_maybe(
+                        self.is_incorrect_password.then_some(
+                            widget::text(tr(lang, "Wrong Password!", "كلمة مرور خاطئة!"))
+                                .style(tsubtitle)
+                                .size(12)
+                                .shaping(widget::text::Shaping::Advanced),
+                        )
+                    ),
                 status,
                 widget::Space::with_height(5),
                 row![
@@ -146,16 +144,14 @@ impl MenuLoginAlternate {
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced),
                     )
-                    .on_press(
-                        Message::CoreOpenLink(
-                            if self.is_littleskin {
-                                "https://littleskin.cn/auth/register"
-                            } else {
-                                "https://account.ely.by/register"
-                            }
-                            .to_owned()
-                        )
-                    )
+                    .on_press(Message::CoreOpenLink(
+                        if self.is_littleskin {
+                            "https://littleskin.cn/auth/register"
+                        } else {
+                            "https://account.ely.by/register"
+                        }
+                        .to_owned()
+                    ))
                 ]
                 .align_y(Alignment::Center)
                 .spacing(5)
@@ -170,11 +166,7 @@ impl MenuLoginAlternate {
         .into()
     }
 
-    fn view_oauth(
-        &'_ self,
-        oauth: &crate::state::LittleSkinOauth,
-        lang: &str,
-    ) -> Element<'_> {
+    fn view_oauth(&'_ self, oauth: &crate::state::LittleSkinOauth, lang: &str) -> Element<'_> {
         let time_left = {
             let now = std::time::Instant::now();
             if oauth.device_code_expires_at > now {
@@ -228,9 +220,13 @@ impl MenuLoginAlternate {
         .spacing(10);
         column![
             widget::vertical_space(),
-            widget::text(tr(lang, "LittleSkin Device Login", "تسجيل دخول جهاز LittleSkin"))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(
+                lang,
+                "LittleSkin Device Login",
+                "تسجيل دخول جهاز LittleSkin"
+            ))
+            .size(20)
+            .shaping(widget::text::Shaping::Advanced),
             widget::text(tr(
                 lang,
                 "Open this link and enter the code:",

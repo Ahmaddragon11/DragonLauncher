@@ -31,11 +31,11 @@ mod settings;
 mod shortcuts;
 mod sidebar;
 
-pub use onboarding::changelog;
 pub(crate) use launch::{
-    INSTANCE_ICON_CHOICES, files_navigate, instance_icon_handle, instance_icon_id,
-    instance_skin_path, invalidate_screenshots_cache, set_instance_icon,
+    INSTANCE_ICON_CHOICES, edition_icon_id, files_navigate, instance_icon_handle,
+    instance_icon_id, instance_skin_path, invalidate_screenshots_cache, set_instance_icon,
 };
+pub use onboarding::changelog;
 
 /// Pick the localized string for the active UI language ("ar" = Arabic).
 pub fn tr<'a>(lang: &str, en: &'a str, ar: &'a str) -> &'a str {
@@ -70,8 +70,8 @@ fn ctx_button_icon<'a>(
                 .size(13)
                 .shaping(widget::text::Shaping::Advanced)
         ]
-            .align_y(Alignment::Center)
-            .spacing(10),
+        .align_y(Alignment::Center)
+        .spacing(10),
     )
     .width(Length::Fill)
     .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
@@ -104,9 +104,9 @@ fn ctx_button(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
             .size(13)
             .shaping(widget::text::Shaping::Advanced),
     )
-        .width(Length::Fill)
-        .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
-        .padding(2)
+    .width(Length::Fill)
+    .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
+    .padding(2)
 }
 
 fn view_info_message(
@@ -396,8 +396,12 @@ impl crate::state::MenuLauncherUpdate {
     pub fn view(&'_ self, lang: &str) -> Element<'_> {
         if let Some(progress) = &self.progress {
             return column![
-                widget::text(tr(lang, "Updating DragonLauncher...", "جارٍ تحديث DragonLauncher..."))
-                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "Updating DragonLauncher...",
+                    "جارٍ تحديث DragonLauncher..."
+                ))
+                .shaping(widget::text::Shaping::Advanced),
                 progress.view()
             ]
             .padding(10)
@@ -495,9 +499,11 @@ impl<T: Progress> ProgressBar<T> {
     pub fn view(&'_ self) -> Column<'_> {
         let total = T::total();
         column![widget::progress_bar(0.0..=total, self.num)]
-            .push_maybe(self.message.as_deref().map(|m| {
-                widget::text(m).shaping(widget::text::Shaping::Advanced)
-            }))
+            .push_maybe(
+                self.message
+                    .as_deref()
+                    .map(|m| widget::text(m).shaping(widget::text::Shaping::Advanced)),
+            )
             .spacing(10)
     }
 }
@@ -587,9 +593,11 @@ impl MenuLicense {
                     // proper names/acronyms (DragonLauncher, LWJGL) stay unchanged in Arabic.
                     let text = widget::text(match tab {
                         LicenseTab::Gpl3 => tr(lang, "DragonLauncher", "DragonLauncher"),
-                        LicenseTab::OpenFontLicense => {
-                            tr(lang, "Fonts (Inter/Jetbrains Mono)", "الخطوط (Inter/Jetbrains Mono)")
-                        }
+                        LicenseTab::OpenFontLicense => tr(
+                            lang,
+                            "Fonts (Inter/Jetbrains Mono)",
+                            "الخطوط (Inter/Jetbrains Mono)",
+                        ),
                         LicenseTab::PasswordAsterisks => {
                             tr(lang, "Password Asterisks Font", "خط Password Asterisks")
                         }
@@ -685,8 +693,7 @@ pub fn view_error<'a>(error: &'a str, lang: &'a str) -> Element<'a> {
             widget::text(error_text).shaping(widget::text::Shaping::Advanced),
             row![
                 widget::button(
-                    widget::text(tr(lang, "Back", "رجوع"))
-                        .shaping(widget::text::Shaping::Advanced)
+                    widget::text(tr(lang, "Back", "رجوع")).shaping(widget::text::Shaping::Advanced)
                 )
                 .on_press(back_to_launch_screen(None)),
                 widget::button(
@@ -856,7 +863,8 @@ pub fn view_changelog(config: &LauncherConfig) -> Element<'static> {
     };
     widget::scrollable(
         column![
-            button_with_icon(icons::back(), tr(lang, "Skip", "تخطي"), 16).on_press(back_msg.clone()),
+            button_with_icon(icons::back(), tr(lang, "Skip", "تخطي"), 16)
+                .on_press(back_msg.clone()),
             changelog(config),
             button_with_icon(icons::back(), tr(lang, "Continue", "متابعة"), 16).on_press(back_msg),
         ]

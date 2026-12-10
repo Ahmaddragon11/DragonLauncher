@@ -1,8 +1,9 @@
 use std::{
     ffi::OsStr,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     sync::{Arc, mpsc::Sender},
+    time::Duration,
 };
 
 use ql_core::{
@@ -39,39 +40,68 @@ pub enum UpdateCheckInfo {
 /// - no matching download could be found for the platform
 pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
     const URL: &str = "https://api.github.com/repos/AHMADDRAGON/DragonLauncher/releases";
+    // The update check runs at startup; never let a hung connection block
+    // it indefinitely (the check itself is already async/non-blocking).
+    const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
-    let json: Vec<GithubRelease> = file_utils::download_file_to_json(URL, true).await?;
-    let mut json = json.into_iter();
+    let json: Vec<GithubRelease> =
+        tokio::time::timeout(CHECK_TIMEOUT, file_utils::download_file_to_json(URL, true))
+            .await
+            .map_err(|_| UpdateError::Timeout("checking for launcher updates"))??;
 
-    let mut version;
-    let mut latest;
+    // Find the newest usable release. Drafts, prereleases, disabled
+    // ("-D") releases and tags that do not parse as semver are skipped
+    // instead of failing the whole check, so one odd release on the
+    // repo cannot break update detection for everyone.
+    let mut latest: Option<GithubRelease> = None;
+    let mut version: Option<semver::Version> = None;
+    let mut last_invalid_tag: Option<String> = None;
 
-    loop {
-        latest = json.next().ok_or(UpdateError::NoReleases)?;
+    for release in json {
+        if release.draft || release.prerelease {
+            continue;
+        }
 
-        version = latest.tag_name.clone();
+        let mut tag = release.tag_name.trim().to_owned();
         // v0.2 -> 0.2
-        if version.starts_with('v') {
-            version = version[1..version.len()].to_owned();
+        if let Some(stripped) = tag.strip_prefix('v') {
+            tag = stripped.to_owned();
         }
         // 0.2 -> 0.2.0
-        if version.chars().filter(|n| *n == '.').count() == 1 {
-            version.push_str(".0");
+        if tag.chars().filter(|n| *n == '.').count() == 1 {
+            tag.push_str(".0");
         }
 
         // The new update has been disabled/yanked for whatever reason
         // so look for another one.
         // Naming scheme: ends with "-D" followed by (optional) numbers
-        if version
+        if tag
             .trim_end_matches(|c: char| c.is_numeric())
             .ends_with("-D")
         {
             continue;
         }
-        break;
+
+        match semver::Version::parse(&tag) {
+            Ok(parsed) => {
+                version = Some(parsed);
+                latest = Some(release);
+                break;
+            }
+            Err(_) => {
+                last_invalid_tag = Some(release.tag_name.clone());
+                continue;
+            }
+        }
     }
 
-    let version = semver::Version::parse(&version)?;
+    let (latest, version) = match (latest, version) {
+        (Some(latest), Some(version)) => (latest, version),
+        _ => match last_invalid_tag {
+            Some(tag) => return Err(UpdateError::InvalidVersionTag(tag)),
+            None => return Err(UpdateError::NoReleases),
+        },
+    };
 
     match version.cmp(&LAUNCHER_VERSION) {
         std::cmp::Ordering::Less => Err(UpdateError::AheadOfLatestVersion),
@@ -146,6 +176,11 @@ pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
 /// - Couldn't be found
 /// - Has a name with invalid UNICODE
 pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(), UpdateError> {
+    // Validate the download URL *before* touching the running executable:
+    // after it is renamed away (the backup step below) a failure would
+    // otherwise leave the install folder without a launcher at all.
+    let kind = archive_kind(&url).ok_or_else(|| UpdateError::UnknownFileExtension(url.clone()))?;
+
     _ = progress.send(GenericProgress::default());
 
     let exe_path = std::env::current_exe().map_err(UpdateError::CurrentExeError)?;
@@ -165,25 +200,53 @@ pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(
     let backup_path = exe_location.join(format!("backup_{backup_idx}_{exe_name}"));
     tokio::fs::rename(&exe_path, &backup_path)
         .await
-        .path(backup_path)?;
+        .path(backup_path.clone())?;
 
-    send_progress(&progress, 2, "Downloading new launcher version");
-    let download_zip = file_utils::download_file_to_bytes(&url, false).await?;
+    match install_from_backup(&url, kind, exe_location, &progress).await {
+        Ok(()) => Ok(()),
+        Err(err) => {
+            // Best-effort rollback so a failed download/extraction does
+            // not leave the user with no launcher executable at all.
+            restore_backup(&exe_path, &backup_path).await;
+            Err(err)
+        }
+    }
+}
 
-    send_progress(&progress, 3, "Extracting new launcher");
-    let url_cmp = url.to_lowercase();
-    if url_cmp.ends_with(".tar.gz") {
-        let exe_location = exe_location.to_owned();
-        tokio::task::spawn_blocking(move || {
-            file_utils::extract_tar_gz(&download_zip, &exe_location)
-        })
-        .await?
-        .map_err(UpdateError::TarGz)?;
-    } else if url_cmp.ends_with(".zip") {
-        file_utils::extract_zip_archive(std::io::Cursor::new(download_zip), exe_location, true)
-            .await?;
-    } else {
-        return Err(UpdateError::UnknownFileExtension(url));
+/// Downloads, extracts and launches the new version.
+///
+/// The caller must already have renamed the old executable to its backup;
+/// on error the caller is responsible for restoring that backup.
+async fn install_from_backup(
+    url: &str,
+    kind: ArchiveKind,
+    exe_location: &Path,
+    progress: &Sender<GenericProgress>,
+) -> Result<(), UpdateError> {
+    const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
+    send_progress(progress, 2, "Downloading new launcher version");
+    let download_zip = tokio::time::timeout(
+        DOWNLOAD_TIMEOUT,
+        file_utils::download_file_to_bytes(url, false),
+    )
+    .await
+    .map_err(|_| UpdateError::Timeout("downloading new launcher version"))??;
+
+    send_progress(progress, 3, "Extracting new launcher");
+    match kind {
+        ArchiveKind::TarGz => {
+            let exe_location = exe_location.to_owned();
+            tokio::task::spawn_blocking(move || {
+                file_utils::extract_tar_gz(&download_zip, &exe_location)
+            })
+            .await?
+            .map_err(UpdateError::TarGz)?;
+        }
+        ArchiveKind::Zip => {
+            file_utils::extract_zip_archive(std::io::Cursor::new(download_zip), exe_location, true)
+                .await?;
+        }
     }
 
     clean_file(exe_location, "README.md").await?;
@@ -196,9 +259,56 @@ pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(
     };
 
     let new_path = exe_location.join(extract_name);
+    if !exists(&new_path).await {
+        return Err(UpdateError::MissingExtractedExe(new_path));
+    }
+
+    send_progress(progress, 4, "Launching new launcher version");
     _ = Command::new(&new_path).spawn().path(new_path)?;
 
     Ok(())
+}
+
+/// Puts the backed-up executable back in place, removing any partially
+/// extracted file first. Best-effort: failures are only logged.
+async fn restore_backup(exe_path: &Path, backup_path: &Path) {
+    if exists(backup_path).await {
+        if exists(exe_path).await {
+            if let Err(err) = tokio::fs::remove_file(exe_path).await {
+                pt!("launcher update: could not remove partial install: {err}");
+                return;
+            }
+        }
+        if let Err(err) = tokio::fs::rename(backup_path, exe_path).await {
+            pt!("launcher update: could not restore backup {backup_path:?}: {err}");
+        } else {
+            pt!("launcher update: restored previous launcher from backup");
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArchiveKind {
+    Zip,
+    TarGz,
+}
+
+/// Detects the archive kind from a download URL, ignoring any query
+/// string/fragment (e.g. signed release URLs).
+fn archive_kind(url: &str) -> Option<ArchiveKind> {
+    let url_cmp = url
+        .trim()
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    if url_cmp.ends_with(".tar.gz") {
+        Some(ArchiveKind::TarGz)
+    } else if url_cmp.ends_with(".zip") {
+        Some(ArchiveKind::Zip)
+    } else {
+        None
+    }
 }
 
 async fn clean_file(parent: &Path, name: &str) -> Result<(), UpdateError> {
@@ -250,6 +360,12 @@ pub enum UpdateError {
     NoMatchingDownloadFound,
     #[error("{ERR_PREFIX}unknown file extension\n{0}")]
     UnknownFileExtension(String),
+    #[error("{ERR_PREFIX}timed out while {0}")]
+    Timeout(&'static str),
+    #[error("{ERR_PREFIX}no usable release tag could be parsed (last seen: {0})")]
+    InvalidVersionTag(String),
+    #[error("{ERR_PREFIX}downloaded update did not contain the launcher executable at:\n{0:?}")]
+    MissingExtractedExe(PathBuf),
     #[error("Running dev build... (ahead of latest version)")]
     AheadOfLatestVersion,
 
@@ -269,6 +385,10 @@ impl_3_errs_jri!(UpdateError, Json, Request, Io);
 struct GithubRelease {
     tag_name: String,
     assets: Vec<GithubAsset>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
     // url: String,
     // assets_url: String,
     // upload_url: String,

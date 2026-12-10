@@ -47,13 +47,13 @@ impl BackendType {
             BackendType::Fabric => "https://meta.fabricmc.net/v2",
             BackendType::Quilt => "https://meta.quiltmc.org/v3",
             BackendType::LegacyFabric => "https://meta.legacyfabric.net/v2",
-            BackendType::OrnitheMCFabric | BackendType::OrnitheMCQuilt => {
-                unreachable!("OrnitheMC uses a different meta API and can't be used like this")
-            }
+            // OrnitheMC / CursedLegacy use different APIs and are
+            // handled separately by callers; returning "" turns a
+            // misuse into a failed request instead of a panic.
+            BackendType::OrnitheMCFabric
+            | BackendType::OrnitheMCQuilt
+            | BackendType::CursedLegacy => "",
             BackendType::Babric => "https://meta.babric.glass-launcher.net/v2",
-            BackendType::CursedLegacy => {
-                unreachable!("cursed legacy fabric uses a custom git commit system, not meta API")
-            }
         }
     }
 
@@ -346,10 +346,10 @@ pub async fn get_latest_cursed_legacy_commit() -> Result<String, FabricInstallEr
         sha: String,
     }
 
-    fn first_seven_chars(input: &str) -> &str {
-        let len = input.chars().count();
-        let slice_end = if len < 7 { len } else { 7 };
-        &input[0..slice_end]
+    fn first_seven_chars(input: &str) -> String {
+        // Byte-index slicing panics on non-ASCII boundaries; the SHA
+        // comes from a GitHub API response, so take chars instead.
+        input.chars().take(7).collect()
     }
 
     let version: Vec<GithubCommit> = download(
@@ -359,7 +359,7 @@ pub async fn get_latest_cursed_legacy_commit() -> Result<String, FabricInstallEr
     .json()
     .await?;
 
-    Ok(version.first().map_or("5e8a1e8".to_owned(), |n| {
-        first_seven_chars(&n.sha).to_owned()
-    }))
+    Ok(version
+        .first()
+        .map_or("5e8a1e8".to_owned(), |n| first_seven_chars(&n.sha)))
 }

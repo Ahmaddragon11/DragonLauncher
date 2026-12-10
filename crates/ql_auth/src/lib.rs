@@ -57,23 +57,28 @@ impl Display for AccountType {
 }
 
 impl AccountType {
+    /// `None` for Microsoft accounts, which must never be sent to a
+    /// Yggdrasil endpoint (previously this `unreachable!()` panicked
+    /// if a Microsoft account somehow reached the Yggdrasil flow).
     #[must_use]
-    fn yggdrasil_authenticate(self) -> &'static str {
+    fn yggdrasil_authenticate(self) -> Option<&'static str> {
         match self {
-            AccountType::Microsoft => unreachable!(),
-            AccountType::ElyBy => "https://authserver.ely.by/auth/authenticate",
+            AccountType::Microsoft => None,
+            AccountType::ElyBy => Some("https://authserver.ely.by/auth/authenticate"),
             AccountType::LittleSkin => {
-                "https://littleskin.cn/api/yggdrasil/authserver/authenticate"
+                Some("https://littleskin.cn/api/yggdrasil/authserver/authenticate")
             }
         }
     }
 
     #[must_use]
-    fn yggdrasil_refresh(self) -> &'static str {
+    fn yggdrasil_refresh(self) -> Option<&'static str> {
         match self {
-            AccountType::Microsoft => unreachable!(),
-            AccountType::ElyBy => "https://authserver.ely.by/auth/refresh",
-            AccountType::LittleSkin => "https://littleskin.cn/api/yggdrasil/authserver/refresh",
+            AccountType::Microsoft => None,
+            AccountType::ElyBy => Some("https://authserver.ely.by/auth/refresh"),
+            AccountType::LittleSkin => {
+                Some("https://littleskin.cn/api/yggdrasil/authserver/refresh")
+            }
         }
     }
 

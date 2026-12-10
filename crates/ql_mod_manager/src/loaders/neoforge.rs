@@ -117,11 +117,15 @@ async fn download_libraries(
                 out_of: len,
             },
         );
-        let parts: Vec<&str> = library.name.split(':').collect();
-
-        let class = parts[0];
-        let lib = parts[1];
-        let ver = parts[2];
+        // Maven name from the downloaded installer JSON: never index
+        // unchecked (malformed names must error, not panic).
+        let mut parts = library.name.split(':');
+        let (Some(class), Some(lib), Some(ver)) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(ForgeInstallError::InvalidData(format!(
+                "malformed library name in NeoForge installer JSON: {:?}",
+                library.name
+            )));
+        };
 
         _ = writeln!(clean_classpath, "{class}:{lib}\n");
 
@@ -144,12 +148,22 @@ async fn download_libraries(
         _ = write!(classpath, "../forge/libraries/{path}");
         classpath.push(CLASSPATH_SEPARATOR);
 
-        let file_path = libraries_path.join(&path);
+        // `path` comes from the installer JSON; confine the download
+        // to the libraries directory.
+        let Some(file_path) = file_utils::safe_join(&libraries_path, Path::new(&path)) else {
+            return Err(ForgeInstallError::InvalidData(format!(
+                "unsafe library path in NeoForge installer JSON: {path:?}"
+            )));
+        };
         if exists(&file_path).await {
             continue;
         }
 
-        let dir_path = file_path.parent().unwrap();
+        let Some(dir_path) = file_path.parent() else {
+            return Err(ForgeInstallError::InvalidData(format!(
+                "library path has no parent: {path:?}"
+            )));
+        };
         fs::create_dir_all(dir_path).await.path(dir_path)?;
 
         // WTF: I am NOT dealing with the unpack200 augmented library NONSENSE

@@ -160,6 +160,14 @@ async fn read_log_from_stream<R: AsyncBufRead + Unpin>(
 fn censor(input: &str, censors: &[String]) -> String {
     if redact_sensitive_info() {
         let (home_dir, username) = &*REDACTION_USERNAME;
+        // Empty censors must be ignored: "".contains matches everything
+        // and "".replace(..) would insert "[REDACTED]" between every char.
+        let censors: Vec<&str> = censors
+            .iter()
+            .map(String::as_str)
+            .filter(|c| !c.is_empty())
+            .collect();
+        let censors = &censors[..];
         // Fast path: String::replace allocates even without a match, so
         // only run the replacements when a censor actually occurs.
         let needs_censor = censors.iter().any(|c| input.contains(c));

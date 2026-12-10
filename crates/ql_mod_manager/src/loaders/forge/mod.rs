@@ -75,9 +75,7 @@ impl ForgeInstaller {
 
         pt!("Downloading JSON");
         if let Some(progress) = &f_progress {
-            progress
-                .send(ForgeInstallProgress::P2DownloadingJson)
-                .unwrap();
+            _ = progress.send(ForgeInstallProgress::P2DownloadingJson);
         }
 
         let version = if let Some(n) = forge_version {
@@ -150,7 +148,7 @@ impl ForgeInstaller {
 
     fn send_progress(&self, message: ForgeInstallProgress) {
         if let Some(progress) = &self.f_progress {
-            progress.send(message).unwrap();
+            _ = progress.send(message);
         }
     }
 
@@ -173,7 +171,9 @@ impl ForgeInstaller {
                 }
             };
         }
-        panic!("Forge installer: Reached invalid state (while retrying downloads)")
+        Err(ForgeInstallError::InvalidData(
+            "no download URLs were provided for the Forge installer".to_owned(),
+        ))
     }
 
     async fn run_installer_and_get_classpath(
@@ -323,10 +323,15 @@ impl ForgeInstaller {
         classpath: &Mutex<String>,
         clean_classpath: &Mutex<String>,
     ) -> Result<(), ForgeInstallError> {
-        let parts: Vec<&str> = library.name.split(':').collect();
-        let class = parts[0];
-        let lib = parts[1];
-        let ver = parts[2];
+        // Maven name from the downloaded installer JSON: never index
+        // unchecked (malformed names must error, not panic).
+        let mut parts = library.name.split(':');
+        let (Some(class), Some(lib), Some(ver)) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(ForgeInstallError::InvalidData(format!(
+                "malformed library name in Forge installer JSON: {:?}",
+                library.name
+            )));
+        };
 
         _ = writeln!(clean_classpath.lock().unwrap(), "{class}:{lib}");
 
@@ -348,7 +353,13 @@ impl ForgeInstaller {
             format!("{baseurl}{path}/{file}")
         };
 
-        let lib_dir_path = libraries_dir.join(&path);
+        // `path` comes from the installer JSON; confine the download
+        // to the libraries directory.
+        let Some(lib_dir_path) = file_utils::safe_join(libraries_dir, Path::new(&path)) else {
+            return Err(ForgeInstallError::InvalidData(format!(
+                "unsafe library path in Forge installer JSON: {path:?}"
+            )));
+        };
         fs::create_dir_all(&lib_dir_path)
             .await
             .path(&lib_dir_path)?;
@@ -399,7 +410,7 @@ impl ForgeInstaller {
             (
                 PathBuf::from(&downloads.artifact.path)
                     .file_name()
-                    .unwrap()
+                    .ok_or(ForgeInstallError::LibraryParentError)?
                     .to_string_lossy()
                     .to_string(),
                 parent

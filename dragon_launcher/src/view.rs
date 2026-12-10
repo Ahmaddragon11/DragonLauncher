@@ -63,12 +63,10 @@ impl Launcher {
                         .size(10)
                         .shaping(widget::text::Shaping::Advanced),
                 )
-                    .padding(0)
-                    .height(DEBUG_LOG_BUTTON_HEIGHT)
-                    .style(|n: &LauncherTheme, status| {
-                        n.style_button(status, StyleButton::FlatDark)
-                    })
-                    .on_press(Message::CoreCopyLog)
+                .padding(0)
+                .height(DEBUG_LOG_BUTTON_HEIGHT)
+                .style(|n: &LauncherTheme, status| n.style_button(status, StyleButton::FlatDark))
+                .on_press(Message::CoreCopyLog)
             })),
         ]
         .push_maybe(self.is_log_open.then(|| {
@@ -118,15 +116,15 @@ impl Launcher {
                 .shaping(widget::text::Shaping::Advanced),
                 progress.view()
             ]
-            .spacing(10)
-            .padding(10)
+            .spacing(12)
+            .padding(16)
             .into(),
             // `msg` is a dynamic message from elsewhere; shaping only, content unchanged.
-            State::GenericMessage(msg) => column![
-                widget::text(msg).shaping(widget::text::Shaping::Advanced)
-            ]
-            .padding(10)
-            .into(),
+            State::GenericMessage(msg) => {
+                column![widget::text(msg).shaping(widget::text::Shaping::Advanced)]
+                    .padding(16)
+                    .into()
+            }
             State::AccountLogin => view_account_login(self.config.c_language()),
             State::EditMods(menu) => menu.view(
                 self.instance(),
@@ -160,17 +158,19 @@ impl Launcher {
             } => view_confirm(msg1, msg2, yes, no, self.config.c_language()),
             State::Error { error } => view_error(error, self.config.c_language()),
             State::InstallFabric(menu) => menu.view(self.instance(), self.tick_timer),
-            State::InstallJava => column![widget::text(tr(
-                self.config.c_language(),
-                "Downloading Java",
-                "جارٍ تنزيل Java"
-            ))
-            .size(20)
-            .shaping(widget::text::Shaping::Advanced)]
-                .push_maybe(self.java_recv.as_ref().map(|n| n.view()))
-                .padding(10)
-                .spacing(10)
-                .into(),
+            State::InstallJava => column![
+                widget::text(tr(
+                    self.config.c_language(),
+                    "Downloading Java",
+                    "جارٍ تنزيل Java"
+                ))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced)
+            ]
+            .push_maybe(self.java_recv.as_ref().map(|n| n.view()))
+            .padding(16)
+            .spacing(12)
+            .into(),
             State::ModsDownload(menu) => menu.view(&self.images, self.tick_timer),
             State::ModDescription(menu) => menu.view(&self.images, self.tick_timer),
             State::LauncherSettings(menu) => {
@@ -180,27 +180,22 @@ impl Launcher {
             State::ChangeLog => view_changelog(&self.config),
             State::Welcome(menu) => menu.view(&self.config),
             State::EditJarMods(menu) => menu.view(self.instance()),
-            State::ImportModpack(progress) => {
-                column![
-                    widget::text(tr(
-                        self.config.c_language(),
-                        "Installing mods...",
-                        "جارٍ تثبيت المودات..."
-                    ))
-                    .shaping(widget::text::Shaping::Advanced),
-                    progress.view()
-                ]
-                .padding(10)
-                .spacing(10)
-                .into()
-            }
-            State::LogUploadResult { url } => {
-                view_log_upload_result(url, self.config.c_language())
-            }
+            State::ImportModpack(progress) => column![
+                widget::text(tr(
+                    self.config.c_language(),
+                    "Installing mods...",
+                    "جارٍ تثبيت المودات..."
+                ))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
+                progress.view()
+            ]
+            .padding(16)
+            .spacing(12)
+            .into(),
+            State::LogUploadResult { url } => view_log_upload_result(url, self.config.c_language()),
             State::CreateShortcut(menu) => menu.view(self.accounts.ui_dropdown()),
-            State::LoginAlternate(menu) => {
-                menu.view(self.tick_timer, self.config.c_language())
-            }
+            State::LoginAlternate(menu) => menu.view(self.tick_timer, self.config.c_language()),
             State::ExportInstance(menu) => menu.view(self.tick_timer),
 
             State::LoginMS(menu) => menu.view(self.config.c_language()),
@@ -249,7 +244,7 @@ impl Launcher {
     }
 
     fn view_window_decorations(&self) -> widget::Row<'_, Message, LauncherTheme> {
-        const ICON_SIZE: u16 = 10;
+        const ICON_SIZE: u16 = 11;
 
         fn win_button(icon: widget::Text<'_, LauncherTheme>, m: Message) -> Element<'_> {
             widget::mouse_area(
@@ -257,7 +252,7 @@ impl Launcher {
                     widget::button(
                         row![icon.style(|t: &LauncherTheme| t.style_text(Color::Mid))]
                             .align_y(Alignment::Center)
-                            .padding([4, 10]),
+                            .padding([4, 12]),
                     )
                     .padding(0)
                     .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
@@ -297,12 +292,14 @@ impl Launcher {
                 .push(wmax)
                 .push(wcls)
                 .push(wcls_space)
+                .spacing(2)
         } else {
             widget::Row::new()
                 .push(wcls_space)
                 .push(wcls)
                 .push(wmax)
                 .push(wmin)
+                .spacing(2)
         }
     }
 }

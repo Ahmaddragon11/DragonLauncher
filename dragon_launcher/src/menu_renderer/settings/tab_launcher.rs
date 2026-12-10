@@ -100,8 +100,8 @@ impl MenuLauncherSettings {
                     tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
                     14,
                 )
-                    .padding([5, 10])
-                    .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
+                .padding([5, 10])
+                .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
             ]],
             self.opt_caching(config),
             column![
@@ -146,20 +146,17 @@ impl MenuLauncherSettings {
                         tr(lang, "Clean unused assets", "تنظيف الأصول غير المستخدمة"),
                         12,
                     )
-                        .padding([5, 10])
-                        .on_press(LauncherSettingsMessage::CleanAssets.into()),
+                    .padding([5, 10])
+                    .on_press(LauncherSettingsMessage::CleanAssets.into()),
                 ]
                 .push_maybe(
                     self.outmsg
                         .as_ref()
                         .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Assets))
                         .map(|size| {
-                            widget::text(format!(
-                                "{} {size}!",
-                                tr(lang, "Cleaned", "تم تنظيف")
-                            ))
-                            .size(14)
-                            .shaping(widget::text::Shaping::Advanced)
+                            widget::text(format!("{} {size}!", tr(lang, "Cleaned", "تم تنظيف")))
+                                .size(14)
+                                .shaping(widget::text::Shaping::Advanced)
                         })
                 )
                 .align_y(Alignment::Center)
@@ -167,23 +164,24 @@ impl MenuLauncherSettings {
                 row![
                     button_with_icon(
                         icons::bin_s(12),
-                        tr(lang, "Clean unused libraries", "تنظيف المكتبات غير المستخدمة"),
+                        tr(
+                            lang,
+                            "Clean unused libraries",
+                            "تنظيف المكتبات غير المستخدمة"
+                        ),
                         12,
                     )
-                        .padding([5, 10])
-                        .on_press(LauncherSettingsMessage::CleanLibraries.into()),
+                    .padding([5, 10])
+                    .on_press(LauncherSettingsMessage::CleanLibraries.into()),
                 ]
                 .push_maybe(
                     self.outmsg
                         .as_ref()
                         .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Libraries))
                         .map(|size| {
-                            widget::text(format!(
-                                "{} {size}!",
-                                tr(lang, "Cleaned", "تم تنظيف")
-                            ))
-                            .size(14)
-                            .shaping(widget::text::Shaping::Advanced)
+                            widget::text(format!("{} {size}!", tr(lang, "Cleaned", "تم تنظيف")))
+                                .size(14)
+                                .shaping(widget::text::Shaping::Advanced)
                         })
                 )
                 .align_y(Alignment::Center)
@@ -194,8 +192,8 @@ impl MenuLauncherSettings {
                         tr(lang, "Clear Java installs", "مسح تثبيتات Java"),
                         12,
                     )
-                        .padding([5, 10])
-                        .on_press(LauncherSettingsMessage::ClearJavaInstalls.into()),
+                    .padding([5, 10])
+                    .on_press(LauncherSettingsMessage::ClearJavaInstalls.into()),
                     widget::text(tr(
                         lang,
                         "Might fix some Java problems.\nPerfectly safe, will be redownloaded.",
@@ -216,10 +214,14 @@ impl MenuLauncherSettings {
         let lang = config.c_language();
         column![
             widget::checkbox(
-                tr(lang, "Cache downloaded files to disk", "تخزين الملفات المنزّلة على القرص"),
+                tr(
+                    lang,
+                    "Cache downloaded files to disk",
+                    "تخزين الملفات المنزّلة على القرص"
+                ),
                 config.do_cache,
             )
-                .on_toggle(|n| LauncherSettingsMessage::ToggleCaching(n).into()),
+            .on_toggle(|n| LauncherSettingsMessage::ToggleCaching(n).into()),
             widget::text(tr(lang, "(Requires Restart)", "(يتطلب إعادة تشغيل)"))
                 .size(12)
                 .shaping(widget::text::Shaping::Advanced),
@@ -239,8 +241,8 @@ impl MenuLauncherSettings {
                         tr(lang, "Clear Download Cache", "مسح ذاكرة التنزيل المؤقتة"),
                         12,
                     )
-                        .padding([5, 10])
-                        .on_press(LauncherSettingsMessage::ClearDownloadCache.into()),
+                    .padding([5, 10])
+                    .on_press(LauncherSettingsMessage::ClearDownloadCache.into()),
                     icons::qm_s(12)
                 ]
                 .push_maybe(
@@ -248,12 +250,9 @@ impl MenuLauncherSettings {
                         .as_ref()
                         .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Cache))
                         .map(|size| {
-                            widget::text(format!(
-                                "{} {size}!",
-                                tr(lang, "Cleaned", "تم تنظيف")
-                            ))
-                            .size(14)
-                            .shaping(widget::text::Shaping::Advanced)
+                            widget::text(format!("{} {size}!", tr(lang, "Cleaned", "تم تنظيف")))
+                                .size(14)
+                                .shaping(widget::text::Shaping::Advanced)
                         })
                 )
                 .align_y(Alignment::Center)
@@ -263,8 +262,8 @@ impl MenuLauncherSettings {
                     "Caches will be rebuilt once you\nstart downloading content again",
                     "ستُعاد بناء الذاكرة المؤقتة عند بدء\nتنزيل المحتوى مرة أخرى",
                 ))
-                    .size(12)
-                    .shaping(widget::text::Shaping::Advanced),
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
                 widget::tooltip::Position::Right,
             ),
         ]

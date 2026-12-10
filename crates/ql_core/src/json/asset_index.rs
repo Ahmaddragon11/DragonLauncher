@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DownloadFileError, IntoIoError, RequestError, download, err};
+use crate::{DownloadFileError, IntoIoError, IoError, RequestError, download, err};
 
 #[derive(Serialize, Deserialize)]
 pub struct AssetIndex {
@@ -22,6 +22,20 @@ impl AssetObject {
     pub async fn download(&self, objects_path: &Path) -> Result<(), DownloadFileError> {
         const OBJECTS_URL: &str = "https://resources.download.minecraft.net";
 
+        // The hash comes from a downloaded asset-index JSON. Slicing
+        // `hash[0..2]` panics on short/non-ASCII-boundary strings, and
+        // a hash containing `/` or `..` would escape `objects_path`.
+        // Real SHA-1 hashes are hex, so require exactly that.
+        if self.hash.len() < 2 || !self.hash.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err(IoError::Io {
+                error: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("invalid asset hash: {:?}", self.hash),
+                ),
+                path: objects_path.to_owned(),
+            }
+            .into());
+        }
         let obj_id = &self.hash[0..2];
 
         let obj_folder = objects_path.join(obj_id);

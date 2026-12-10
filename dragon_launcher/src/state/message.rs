@@ -19,7 +19,7 @@ use ql_core::{
     Instance, InstanceKind, LaunchedProcess, ListEntry, Loader,
     file_utils::DirItem,
     jarmod::JarMods,
-    json::instance_config::{MainClassMode, PreLaunchPrefixMode},
+    json::instance_config::{MainClassMode, PerformanceProfile, PreLaunchPrefixMode},
     read_log::Diagnostic,
 };
 use ql_mod_manager::{
@@ -109,6 +109,10 @@ pub enum EditInstanceMessage {
 
     SetInstanceIcon(Option<String>),
     PerformancePreset(String),
+    PerformanceProfileChanged(PerformanceProfile),
+    PerformanceJvmPresetToggle(bool),
+    PerformanceOptionsTxtToggle(bool),
+    PerformanceDeepTweaksToggle(bool),
     PickSkin,
     RemoveSkin,
 }
@@ -455,6 +459,7 @@ pub enum MainMenuMessage {
     InstanceSelected(Instance),
     UsernameSet(String),
     SetInfoMessage(Option<InfoMessage>),
+    ToggleSidebar,
 }
 
 #[derive(Debug, Clone)]

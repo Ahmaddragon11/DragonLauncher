@@ -109,19 +109,12 @@ fn opt_after_launch(config: &LauncherConfig) -> Column<'_> {
     let radio = |beh: AfterLaunchBehavior| {
         let label = match beh {
             AfterLaunchBehavior::DoNothing => tr(lang, "Do nothing", "لا تفعل شيئًا"),
-            AfterLaunchBehavior::CloseLauncher => {
-                tr(lang, "Close launcher", "إغلاق اللانشر")
-            }
-            AfterLaunchBehavior::MinimizeLauncher => {
-                tr(lang, "Minimize launcher", "تصغير اللانشر")
-            }
+            AfterLaunchBehavior::CloseLauncher => tr(lang, "Close launcher", "إغلاق اللانشر"),
+            AfterLaunchBehavior::MinimizeLauncher => tr(lang, "Minimize launcher", "تصغير اللانشر"),
         };
-        widget::radio(
-            label,
-            beh,
-            Some(config.c_after_launch_behavior()),
-            |n| LauncherSettingsMessage::AfterLaunchBehaviorChanged(n).into(),
-        )
+        widget::radio(label, beh, Some(config.c_after_launch_behavior()), |n| {
+            LauncherSettingsMessage::AfterLaunchBehaviorChanged(n).into()
+        })
         .size(14)
         .text_size(14)
     };
@@ -163,9 +156,9 @@ fn opt_changelog(config: &LauncherConfig) -> Column<'_> {
             "Writes mod update changes to .minecraft/changelogs",
             "يكتب تغييرات تحديث المودات في .minecraft/changelogs",
         ))
-            .size(12)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
+        .size(12)
+        .style(tsubtitle)
+        .shaping(widget::text::Shaping::Advanced),
     ]
     .spacing(5)
 }

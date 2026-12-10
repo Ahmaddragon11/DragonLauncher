@@ -29,9 +29,11 @@ pub(crate) async fn install(
     let file_bytes = file_utils::download_file_to_bytes(&url, false).await?;
 
     progress(sender, "Extracting archive", 1);
-    if url.ends_with("tar.gz") {
+    // Ignore any query string/fragment when detecting the archive kind.
+    let url_path = url.split(['?', '#']).next().unwrap_or_default();
+    if url_path.ends_with("tar.gz") {
         extract_tar_gz(&file_bytes, install_dir).map_err(JavaInstallError::TarGzExtract)?;
-    } else if url.ends_with("zip") {
+    } else if url_path.ends_with("zip") {
         file_utils::extract_zip_archive(Cursor::new(file_bytes), &install_dir, true).await?;
     } else {
         return Err(JavaInstallError::UnknownExtension(url));

@@ -1,5 +1,6 @@
 use std::{
-    sync::LazyLock,
+    collections::HashSet,
+    sync::{LazyLock, Mutex as StdMutex},
     time::{Duration, Instant},
 };
 
@@ -49,4 +50,38 @@ impl RateLimiter {
         // Update the last execution time to now
         *last_exec_time = Instant::now();
     }
+}
+
+/// Marker contained in the error returned when a user cancels a
+/// background mod download. The UI matches on this substring to treat
+/// the abort as a deliberate action instead of a failure.
+pub const DOWNLOAD_CANCELLED_MESSAGE: &str = "Mod download cancelled by user";
+
+static CANCELLED_DOWNLOADS: LazyLock<StdMutex<HashSet<String>>> =
+    LazyLock::new(|| StdMutex::new(HashSet::new()));
+
+/// Ask the background downloader to stop the mod with this (Modrinth
+/// project) id at its next checkpoint. Checks are cooperative: a file
+/// already being copied finishes first, then the download aborts
+/// before the mod index is written.
+pub fn request_download_cancel(id: &str) {
+    if let Ok(mut set) = CANCELLED_DOWNLOADS.lock() {
+        set.insert(id.to_owned());
+    }
+}
+
+/// Forget a cancellation request (on download start/finish), so a later
+/// download of the same mod is not aborted by a stale flag.
+pub fn clear_download_cancel(id: &str) {
+    if let Ok(mut set) = CANCELLED_DOWNLOADS.lock() {
+        set.remove(id);
+    }
+}
+
+#[must_use]
+pub fn download_cancelled(id: &str) -> bool {
+    CANCELLED_DOWNLOADS
+        .lock()
+        .map(|set| set.contains(id))
+        .unwrap_or(false)
 }

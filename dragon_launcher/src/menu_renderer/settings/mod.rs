@@ -91,8 +91,7 @@ impl MenuLauncherSettings {
         // bar is wrapped in a fixed-height container (same pattern as the
         // instance rows in the launch sidebar).
         let accent_bar: Element<'static> = widget::container(
-            widget::vertical_rule(3)
-                .style(|t: &LauncherTheme| t.style_rule(Color::Mid, 3)),
+            widget::vertical_rule(3).style(|t: &LauncherTheme| t.style_rule(Color::Mid, 3)),
         )
         .height(24)
         .into();
@@ -109,14 +108,14 @@ impl MenuLauncherSettings {
                 .style(|t: &LauncherTheme| t.style_text(Color::Light))
                 .shaping(widget::text::Shaping::Advanced)
         ]
-            .align_y(Alignment::Center)
-            .padding(iced::Padding {
-                top: 4.0,
-                right: 8.0,
-                bottom: 4.0,
-                left: 6.0,
-            })
-            .spacing(10)
+        .align_y(Alignment::Center)
+        .padding(iced::Padding {
+            top: 4.0,
+            right: 8.0,
+            bottom: 4.0,
+            left: 6.0,
+        })
+        .spacing(10)
     }
 }
 
@@ -127,17 +126,17 @@ pub fn get_theme_selector(lang: &str) -> widget::Row<'static, Message, LauncherT
                 .size(13)
                 .shaping(widget::text::Shaping::Advanced),
         )
-            .padding([4, 8])
-            .style(|theme: &LauncherTheme, s| {
-                LauncherTheme {
-                    color: *color,
-                    alpha: 1.0,
-                    ..*theme
-                }
-                .style_button(s, StyleButton::Round)
-            })
-            .on_press(LauncherSettingsMessage::ColorSchemePicked(*color).into())
-            .into()
+        .padding([4, 8])
+        .style(|theme: &LauncherTheme, s| {
+            LauncherTheme {
+                color: *color,
+                alpha: 1.0,
+                ..*theme
+            }
+            .style_button(s, StyleButton::Round)
+        })
+        .on_press(LauncherSettingsMessage::ColorSchemePicked(*color).into())
+        .into()
     }))
     .align_y(Alignment::Center)
     .spacing(6)

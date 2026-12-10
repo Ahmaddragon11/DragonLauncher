@@ -2,7 +2,7 @@ use std::path::Path;
 
 use frostmark::MarkState;
 use iced::{Task, futures::executor::block_on, widget::text_editor};
-use ql_core::{IntoStringError, Loader, OptifineUniqueVersion, err};
+use ql_core::{IntoStringError, Loader, OptifineUniqueVersion};
 use ql_mod_manager::{loaders, store};
 
 mod accounts;
@@ -96,6 +96,11 @@ impl Launcher {
                     ..
                 }) = &mut self.state
                 {
+                    if progress.is_some() {
+                        // Install already running; don't start a second one
+                        // (it would orphan the first progress bar).
+                        return Task::none();
+                    }
                     let (sender, receiver) = std::sync::mpsc::channel();
                     *progress = Some(ProgressBar::with_recv(receiver));
                     let loader_version = fabric_version.clone();
@@ -332,7 +337,9 @@ impl Launcher {
                     {
                         Some(version.clone())
                     } else {
-                        None
+                        // Not on the picker screen (e.g. install already
+                        // running); don't start a duplicate install.
+                        return Task::none();
                     };
                 self.state = State::InstallPaper(MenuInstallPaper::Installing {
                     ui_lang: self.config.c_language().to_owned(),
@@ -389,7 +396,13 @@ impl Launcher {
                         });
                     }
                 }
-                Err(err) => err!(no_log, "While loading instance notes: {err}"),
+                Err(err) => {
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(InfoMessage::error(format!(
+                            "Couldn't load instance notes: {err}"
+                        )));
+                    }
+                }
             },
             NotesMessage::OpenEdit => {
                 if let State::Launch(menu) = &mut self.state
@@ -421,24 +434,24 @@ impl Launcher {
 
                     return Task::perform(
                         ql_instances::notes::write(self.instance().clone(), content),
-                        |r| {
-                            if let Err(err) = r {
-                                err!(no_log, "While saving instance notes: {err}");
-                            }
-                            Message::Nothing
+                        |r| match r {
+                            Ok(()) => Message::Nothing,
+                            Err(err) => Message::Error(format!(
+                                "Couldn't save instance notes: {err}\n\
+                                 Your changes have not been saved."
+                            )),
                         },
                     );
                 }
             }
             NotesMessage::CancelEdit => {
-                if let State::Launch(launch_menu) = &mut self.state
-                    && let Some(InstanceNotes::Editing { text_editor, .. }) = &mut launch_menu.notes
+                // Reload from disk so cancelling actually discards the
+                // edits, instead of showing them as if they were saved.
+                if let Some(instance) = self.selected_instance.clone()
+                    && let State::Launch(launch_menu) = &mut self.state
+                    && matches!(launch_menu.notes, Some(InstanceNotes::Editing { .. }))
                 {
-                    let content = text_editor.text();
-                    launch_menu.notes = Some(InstanceNotes::Viewing {
-                        mark_state: MarkState::with_html_and_markdown(&content),
-                        content: content.clone(),
-                    });
+                    return launch_menu.reload_notes(instance);
                 }
             }
         }
@@ -462,21 +475,32 @@ impl Launcher {
                 }
             }
             GameLogMessage::Upload => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
+                let Some(log_content) = self
+                    .instances
+                    .logs_get(&instance)
+                    .map(|log| log.log.join(""))
+                else {
+                    return Task::none();
+                };
+                if log_content.trim().is_empty() {
+                    return Task::none();
+                }
+                // Only mark "uploading" once an upload actually starts;
+                // setting it unconditionally left the button stuck
+                // disabled when there was nothing to upload.
                 if let State::Launch(launch_menu) = &mut self.state {
+                    if launch_menu.is_uploading_mclogs {
+                        return Task::none();
+                    }
                     launch_menu.is_uploading_mclogs = true;
                 }
-
-                let instance = self.selected_instance.clone().unwrap();
-
-                if let Some(log) = self.instances.logs_get(&instance) {
-                    let log_content = log.log.join("");
-                    if !log_content.trim().is_empty() {
-                        return Task::perform(
-                            crate::mclog_upload::upload_log(log_content, instance),
-                            |res| GameLogMessage::Uploaded(res.strerr()).into(),
-                        );
-                    }
-                }
+                return Task::perform(
+                    crate::mclog_upload::upload_log(log_content, instance),
+                    |res| GameLogMessage::Uploaded(res.strerr()).into(),
+                );
             }
             GameLogMessage::Uploaded(res) => match res {
                 Ok(url) => {

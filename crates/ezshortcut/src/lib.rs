@@ -64,10 +64,50 @@ impl Shortcut {
     fn get_formatted_args(&self) -> String {
         self.exec_args
             .iter()
-            .map(|n| format!("{n:?}"))
+            .map(|n| quote_arg(n))
             .collect::<Vec<_>>()
             .join(" ")
     }
+}
+
+/// Quotes one argument for the platform's shortcut format.
+///
+/// - macOS: POSIX shell single-quoting (the generated `.app` runs a
+///   shell shim, where Rust's `{:?}` double-quoting would still allow
+///   `$(...)`/backtick substitution from argument contents).
+/// - other Unix: freedesktop `.desktop` Exec quoting (double quotes,
+///   with `\\`, `"`, `$`, `` ` `` escaped and literal `%` doubled).
+#[cfg(target_family = "unix")]
+pub(crate) fn quote_arg(arg: &str) -> String {
+    if cfg!(target_os = "macos") {
+        shell_quote(arg)
+    } else {
+        desktop_quote(arg)
+    }
+}
+
+#[cfg(target_family = "unix")]
+pub(crate) fn shell_quote(arg: &str) -> String {
+    format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+#[cfg(target_family = "unix")]
+#[allow(dead_code)] // referenced by `quote_arg`'s untaken branch on macOS
+pub(crate) fn desktop_quote(arg: &str) -> String {
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    for c in arg.chars() {
+        match c {
+            '"' | '\\' | '$' | '`' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '%' => out.push_str("%%"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn make_filename_safe(input: &str, remove_spaces: bool) -> String {
@@ -113,7 +153,10 @@ fn make_filename_safe(input: &str, remove_spaces: bool) -> String {
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
 
-    if reserved.contains(&upper.as_str()) || trimmed.is_empty() {
+    // Windows also treats e.g. "CON.txt"/"COM1.log" as device names,
+    // so check the stem before any extension too.
+    let stem = upper.split('.').next().unwrap_or_default();
+    if reserved.contains(&upper.as_str()) || reserved.contains(&stem) || trimmed.is_empty() {
         "_".to_string()
     } else {
         trimmed

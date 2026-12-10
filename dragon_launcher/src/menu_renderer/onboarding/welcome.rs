@@ -27,9 +27,11 @@ impl MenuWelcome {
                     widget::image(IMG_LOGO.clone()).width(160),
                     column![
                         widget::text(tr(lang, "Welcome to", "مرحبًا بك في"))
+                            .size(18)
                             .shaping(widget::text::Shaping::Advanced),
                         widget::text("DragonLauncher").size(32),
-                    ],
+                    ]
+                    .spacing(2),
                     widget::horizontal_space(),
                 ]
                 .align_y(Alignment::Center),
@@ -37,18 +39,22 @@ impl MenuWelcome {
                     let e: Element = x86_warning().into();
                     e
                 } else {
-                    widget::text(tr(lang, "Play Minecraft your own way!", "العب ماين كرافت بأسلوبك!"))
-                        .size(14)
-                        .style(tsubtitle)
-                        .shaping(widget::text::Shaping::Advanced)
-                        .into()
+                    widget::text(tr(
+                        lang,
+                        "Play Minecraft your own way!",
+                        "العب ماين كرافت بأسلوبك!",
+                    ))
+                    .size(14)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced)
+                    .into()
                 },
                 widget::text(tr(
                     lang,
                     "DragonLauncher — by AHMADDRAGON",
                     "بواسطة AHMADDRAGON",
                 ))
-                .size(11)
+                .size(12)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
@@ -56,10 +62,10 @@ impl MenuWelcome {
                     "Mods Store · Instances · Old Minecraft Versions",
                     "متجر المودات · النسخ · إصدارات ماين كرافت القديمة",
                 ))
-                .size(12)
+                .size(13)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
-                widget::Space::with_height(2),
+                widget::Space::with_height(8),
                 button_with_icon(icons::play(), tr(lang, "Get Started", "ابدأ الآن"), 16)
                     .on_press(Message::WelcomeContinueToTheme),
                 widget::vertical_space()
@@ -77,26 +83,30 @@ impl MenuWelcome {
                 ),
                 row![
                     widget::text(tr(lang, "Mode:", "الوضع:"))
+                        .width(60)
                         .shaping(widget::text::Shaping::Advanced),
                     get_mode_selector(config)
                 ]
                 .align_y(Alignment::Center)
-                .spacing(10),
+                .spacing(12),
                 row![
-                    widget::Space::with_width(20),
                     widget::text(tr(lang, "Theme:", "المظهر:"))
+                        .width(60)
                         .shaping(widget::text::Shaping::Advanced),
                     get_theme_selector(lang).wrap()
                 ]
                 .width(350)
-                .spacing(10),
-                widget::Space::with_height(5),
-                center_x(widget::button(tr(lang, "Continue", "متابعة")).on_press(Message::WelcomeContinueToAuth)),
+                .spacing(12),
+                widget::Space::with_height(8),
+                center_x(
+                    button_with_icon(icons::play(), tr(lang, "Continue", "متابعة"), 16)
+                        .on_press(Message::WelcomeContinueToAuth),
+                ),
                 widget::vertical_space(),
             ]
             .width(Length::Fill)
             .align_x(Alignment::Center)
-            .spacing(10)
+            .spacing(12)
             .into(),
             MenuWelcome::P3Auth => {
                 let next = Message::MScreenOpen {
@@ -106,42 +116,63 @@ impl MenuWelcome {
                 column![
                     widget::vertical_space(),
                     center_x(
-                        widget::button(tr(lang, "Login to Microsoft", "تسجيل الدخول إلى Microsoft")).on_press(Message::Account(
+                        widget::button(center_x(tr(
+                            lang,
+                            "Login to Microsoft",
+                            "تسجيل الدخول إلى Microsoft"
+                        )))
+                        .width(200)
+                        .on_press(Message::Account(
                             AccountMessage::OpenMenu {
                                 is_from_welcome_screen: true,
                                 kind: AccountType::Microsoft
                             }
                         ))
                     ),
-                    center_x(widget::button(tr(lang, "Login to ely.by", "تسجيل الدخول إلى ely.by")).on_press(Message::Account(
-                        AccountMessage::OpenMenu {
-                            is_from_welcome_screen: true,
-                            kind: AccountType::ElyBy
-                        }
-                    ))),
                     center_x(
-                        widget::button(tr(lang, "Login to littleskin", "تسجيل الدخول إلى littleskin")).on_press(Message::Account(
+                        widget::button(center_x(tr(
+                            lang,
+                            "Login to ely.by",
+                            "تسجيل الدخول إلى ely.by"
+                        )))
+                        .width(200)
+                        .on_press(Message::Account(
+                            AccountMessage::OpenMenu {
+                                is_from_welcome_screen: true,
+                                kind: AccountType::ElyBy
+                            }
+                        ))
+                    ),
+                    center_x(
+                        widget::button(center_x(tr(
+                            lang,
+                            "Login to littleskin",
+                            "تسجيل الدخول إلى littleskin"
+                        )))
+                        .width(200)
+                        .on_press(Message::Account(
                             AccountMessage::OpenMenu {
                                 is_from_welcome_screen: true,
                                 kind: AccountType::LittleSkin
                             }
                         ))
                     ),
-                    widget::Space::with_height(7),
+                    widget::Space::with_height(10),
                     center_x(
                         widget::text(tr(lang, "OR", "أو"))
-                            .size(20)
+                            .size(13)
+                            .style(tsubtitle)
                             .shaping(widget::text::Shaping::Advanced),
                     ),
-                    widget::Space::with_height(7),
+                    widget::Space::with_height(10),
                     center_x(
                         widget::text_input(
                             tr(lang, "Enter username...", "أدخل اسم المستخدم..."),
                             &config.username,
                         )
-                            .width(200)
-                            .on_input(|t| MainMenuMessage::UsernameSet(t).into())
-                            .on_submit_maybe((!config.username.is_empty()).then(|| next.clone()))
+                        .width(200)
+                        .on_input(|t| MainMenuMessage::UsernameSet(t).into())
+                        .on_submit_maybe((!config.username.is_empty()).then(|| next.clone()))
                     ),
                     center_x(
                         widget::button(center_x(tr(lang, "Continue", "متابعة")))
@@ -150,7 +181,7 @@ impl MenuWelcome {
                     ),
                     widget::vertical_space(),
                 ]
-                .spacing(5)
+                .spacing(10)
                 .into()
             }
         }

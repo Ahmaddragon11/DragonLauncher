@@ -73,22 +73,46 @@ impl LaunchTab {
     pub fn label(self, lang: &str) -> &'static str {
         match self {
             LaunchTab::Buttons => {
-                if lang == "ar" { "العب" } else { "Play" }
+                if lang == "ar" {
+                    "العب"
+                } else {
+                    "Play"
+                }
             }
             LaunchTab::Log => {
-                if lang == "ar" { "السجلات" } else { "Logs" }
+                if lang == "ar" {
+                    "السجلات"
+                } else {
+                    "Logs"
+                }
             }
             LaunchTab::Edit => {
-                if lang == "ar" { "تعديل" } else { "Edit" }
+                if lang == "ar" {
+                    "تعديل"
+                } else {
+                    "Edit"
+                }
             }
             LaunchTab::Files => {
-                if lang == "ar" { "الملفات" } else { "Files" }
+                if lang == "ar" {
+                    "الملفات"
+                } else {
+                    "Files"
+                }
             }
             LaunchTab::Screenshots => {
-                if lang == "ar" { "اللقطات" } else { "Screenshots" }
+                if lang == "ar" {
+                    "اللقطات"
+                } else {
+                    "Screenshots"
+                }
             }
             LaunchTab::Worlds => {
-                if lang == "ar" { "العوالم" } else { "Worlds" }
+                if lang == "ar" {
+                    "العوالم"
+                } else {
+                    "Worlds"
+                }
             }
         }
     }
@@ -133,6 +157,9 @@ pub struct MenuLaunch {
     pub modal: Option<LaunchModal>,
 
     pub sidebar_scroll: SidebarScroll,
+    /// Sidebar collapsed to a slim rail; the content area takes the full
+    /// remaining width. In-memory only (not persisted).
+    pub sidebar_collapsed: bool,
     pub sidebar_grid_state: widget::pane_grid::State<bool>,
     sidebar_split: Option<widget::pane_grid::Split>,
     /// Arabic RTL layout: sidebar pane sits on the right instead of the left.
@@ -172,8 +199,14 @@ impl MenuLaunch {
         let sidebar_split = if let Some((_, split)) =
             sidebar_grid_state.split(widget::pane_grid::Axis::Vertical, pane, rtl)
         {
-            sidebar_grid_state
-                .resize(split, if rtl { 1.0 - SIDEBAR_WIDTH } else { SIDEBAR_WIDTH });
+            sidebar_grid_state.resize(
+                split,
+                if rtl {
+                    1.0 - SIDEBAR_WIDTH
+                } else {
+                    SIDEBAR_WIDTH
+                },
+            );
             Some(split)
         } else {
             None
@@ -183,6 +216,7 @@ impl MenuLaunch {
             tab: LaunchTab::default(),
             edit_instance: None,
             sidebar_scroll: SidebarScroll::default(),
+            sidebar_collapsed: false,
             sidebar_grid_state,
             log_state: None,
             is_uploading_mclogs: false,
@@ -196,11 +230,7 @@ impl MenuLaunch {
     /// `width` is the desired sidebar width as a fraction of the window.
     pub fn resize_sidebar(&mut self, width: f32) {
         if let Some(split) = self.sidebar_split {
-            let ratio = if self.sidebar_rtl {
-                1.0 - width
-            } else {
-                width
-            };
+            let ratio = if self.sidebar_rtl { 1.0 - width } else { width };
             self.sidebar_grid_state.resize(split, ratio);
         }
     }
@@ -860,29 +890,45 @@ impl LauncherSettingsTab {
     // NOTE: `Presence` (Discord Rich Presence) was removed from the UI as a
     // non-essential upstream feature; the variant is kept only so saved
     // configs/messages mentioning it still compile and deserialize.
-    pub const ALL: &'static [Self] = &[
-        Self::UserInterface,
-        Self::Game,
-        Self::Launcher,
-        Self::About,
-    ];
+    pub const ALL: &'static [Self] =
+        &[Self::UserInterface, Self::Game, Self::Launcher, Self::About];
 
     pub fn label(self, lang: &str) -> &'static str {
         match self {
             LauncherSettingsTab::UserInterface => {
-                if lang == "ar" { "المظهر" } else { "Appearance" }
+                if lang == "ar" {
+                    "المظهر"
+                } else {
+                    "Appearance"
+                }
             }
             LauncherSettingsTab::Game => {
-                if lang == "ar" { "اللعبة" } else { "Game" }
+                if lang == "ar" {
+                    "اللعبة"
+                } else {
+                    "Game"
+                }
             }
             LauncherSettingsTab::Launcher => {
-                if lang == "ar" { "اللانشر" } else { "Launcher" }
+                if lang == "ar" {
+                    "اللانشر"
+                } else {
+                    "Launcher"
+                }
             }
             LauncherSettingsTab::About => {
-                if lang == "ar" { "حول" } else { "About" }
+                if lang == "ar" {
+                    "حول"
+                } else {
+                    "About"
+                }
             }
             LauncherSettingsTab::Presence => {
-                if lang == "ar" { "حضور ديسكورد" } else { "Discord Presence" }
+                if lang == "ar" {
+                    "حضور ديسكورد"
+                } else {
+                    "Discord Presence"
+                }
             }
         }
     }

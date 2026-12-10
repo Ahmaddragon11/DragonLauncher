@@ -1,6 +1,7 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use iced::{Task, widget};
@@ -25,7 +26,12 @@ macro_rules! sized {
 pub struct ImageState {
     bitmap: HashMap<String, widget::image::Handle>,
     svg: HashMap<String, widget::svg::Handle>,
-    downloads_in_progress: HashSet<String>,
+    /// URL -> when its download started. Entries older than the
+    /// timeout in `task_get_imgs_to_load` are dropped: a failed
+    /// download never reaches `insert_image` (the error handler only
+    /// logs), so without expiry its URL stayed "in progress"
+    /// forever and the icon stayed blank for the whole session.
+    downloads_in_progress: HashMap<String, Instant>,
     /// A queue to request that an image be loaded.
     ///
     /// The `bool` represents whether it's a small
@@ -43,13 +49,20 @@ impl ImageState {
         // (`insert` == false) — the icon stayed blank forever.
         self.downloads_in_progress.remove(&image.url);
         // Bound the in-memory caches: browsing many store pages otherwise
-        // accumulates every icon for the whole session. Clearing at the cap
-        // is safe — missing images are simply re-queued by `view()`.
+        // accumulates every icon for the whole session. Evict a quarter
+        // of the entries at the cap (arbitrary order) instead of
+        // clearing everything, which caused a visible-icon
+        // flicker/re-download burst. Missing images are simply
+        // re-queued by `view()`.
         if image.is_svg {
-            // Only wipe at the cap for a genuinely new entry: refreshing
-            // an existing URL must not evict the whole cache.
+            // Only evict at the cap for a genuinely new entry:
+            // refreshing an existing URL must not evict anything.
             if !self.svg.contains_key(&image.url) && self.svg.len() >= 256 {
-                self.svg.clear();
+                let mut kept = 0;
+                self.svg.retain(|_, _| {
+                    kept += 1;
+                    kept % 4 != 0
+                });
             }
             // `view()` checks bitmap first, so a stale entry in the other
             // map would shadow this fresher download forever.
@@ -58,7 +71,11 @@ impl ImageState {
             self.svg.insert(image.url, handle);
         } else {
             if !self.bitmap.contains_key(&image.url) && self.bitmap.len() >= 512 {
-                self.bitmap.clear();
+                let mut kept = 0;
+                self.bitmap.retain(|_, _| {
+                    kept += 1;
+                    kept % 4 != 0
+                });
             }
             self.svg.remove(&image.url);
             self.bitmap
@@ -68,6 +85,12 @@ impl ImageState {
 
     pub fn task_get_imgs_to_load(&mut self) -> Vec<Task<Message>> {
         let mut tasks = Vec::new();
+
+        // Expire stuck/failed downloads so their URLs can be
+        // re-queued by `view()` (see `downloads_in_progress`).
+        const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+        self.downloads_in_progress
+            .retain(|_, started| started.elapsed() < DOWNLOAD_TIMEOUT);
 
         // TODO: rewrite this to use do_jobs, may reduce memory usage
         // Throttle: start at most 16 downloads per call (this runs every
@@ -87,7 +110,11 @@ impl ImageState {
             if url.is_empty() {
                 continue;
             }
-            if self.downloads_in_progress.insert(url.clone()) {
+            if self
+                .downloads_in_progress
+                .insert(url.clone(), Instant::now())
+                .is_none()
+            {
                 tasks.push(if is_icon {
                     Task::perform(image::get_icon(url), Message::CoreImageDownloaded)
                 } else {

@@ -143,7 +143,12 @@ pub async fn install_modpack(
             .strip_prefix(&format!("{overrides}/"))
             .or(name.strip_prefix(&format!("{overrides}\\")))
         {
-            let path = mc_dir.join(name);
+            // Defense in depth on top of `enclosed_name`: never write
+            // outside the instance dir for override entries.
+            let Some(path) = ql_core::file_utils::safe_join(&mc_dir, std::path::Path::new(name))
+            else {
+                continue;
+            };
             let parent = if file.is_dir() {
                 &path
             } else {

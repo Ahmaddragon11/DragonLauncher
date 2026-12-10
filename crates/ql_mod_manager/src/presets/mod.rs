@@ -240,7 +240,16 @@ impl Preset {
                 if !name.ends_with('/') && !name.ends_with('\\') {
                     pt!("Config: {}", name.bright_black());
                 }
-                let path = main_dir.join(name.replace('\\', "/"));
+                // `enclosed_name` already rejected absolute/`..`
+                // entries, but re-joining the lossy string after a
+                // backslash->slash replacement can reintroduce `..`
+                // segments on Unix. Confine with safe_join instead.
+                let Some(path) = ql_core::file_utils::safe_join(
+                    &main_dir,
+                    &std::path::Path::new(&name.replace('\\', "/")),
+                ) else {
+                    continue;
+                };
 
                 if file.is_dir() {
                     tokio::fs::create_dir_all(&path).await.path(&path)?;

@@ -120,7 +120,7 @@ macro_rules! no_window {
     };
 }
 
-pub static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+pub static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(request::build_client);
 
 /// Executes multiple async tasks concurrently (e.g., downloading files).
 ///
@@ -520,6 +520,21 @@ pub fn open_file_explorer<S: AsRef<OsStr>>(path: S) {
     let path = path.as_ref();
     info!("Opening link: {}", path.to_string_lossy());
 
+    // On Windows this goes through `cmd /c start`, where characters like
+    // `&` in an argument are command separators even inside quotes some
+    // of the time. Refuse to open paths containing shell metacharacters
+    // instead of risking command injection (e.g. from a modpack-supplied
+    // URL or filename).
+    #[cfg(target_os = "windows")]
+    if path
+        .to_string_lossy()
+        .chars()
+        .any(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '%' | '\r' | '\n'))
+    {
+        err!("Refusing to open path containing shell characters: {path:?}");
+        return;
+    }
+
     #[allow(unused)]
     let result: std::io::Result<()> = Err(std::io::Error::other("Unsupported Platform!"));
 
@@ -617,7 +632,13 @@ pub fn get_jar_path(
     if let Some(custom_jar_path) = custom_jar
         && !custom_jar_path.trim().is_empty()
     {
-        return LAUNCHER_DIR.join("custom_jars").join(custom_jar_path);
+        // Confine to the `custom_jars` directory: a crafted
+        // `../../something.jar` (or absolute path) in an instance
+        // config must not make the launcher execute an arbitrary jar.
+        if let Some(file_name) = Path::new(custom_jar_path).file_name() {
+            return LAUNCHER_DIR.join("custom_jars").join(file_name);
+        }
+        return LAUNCHER_DIR.join("custom_jars");
     }
 
     optifine_jar.map_or_else(

@@ -39,9 +39,7 @@ impl MenuExportInstance {
                 } else {
                     format!("Loading{dots}")
                 };
-                column![
-                    widget::text(text).shaping(widget::text::Shaping::Advanced)
-                ]
+                column![widget::text(text).shaping(widget::text::Shaping::Advanced)]
             })
             .width(Length::Fill)
             .height(Length::Fill),

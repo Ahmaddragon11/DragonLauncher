@@ -214,7 +214,30 @@ then go to "Mods->Add File""#,
                 })
             };
 
+            if selected_version.name.trim().is_empty() {
+                let error = "No Minecraft version selected yet. Wait for the \
+                    version list to load, pick a version, then try again."
+                    .to_owned();
+                self.state = State::Error { error };
+                return Task::none();
+            }
+
             if already_exists {
+                let kind_name = if matches!(*kind, InstanceKind::Server) {
+                    "server"
+                } else {
+                    "instance"
+                };
+                let display_name = if instance_name.trim().is_empty() {
+                    &selected_version.name
+                } else {
+                    instance_name
+                };
+                let error = format!(
+                    "A {kind_name} named \"{display_name}\" already exists. \
+                     Choose a different name and try again."
+                );
+                self.state = State::Error { error };
                 return Task::none();
             }
 

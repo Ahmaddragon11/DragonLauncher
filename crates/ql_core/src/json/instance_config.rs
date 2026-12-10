@@ -75,6 +75,28 @@ pub struct InstanceConfigJson {
     /// (default: `true`)
     pub global_java_args_enable: Option<bool>,
 
+    /// Per-instance performance preset (JVM/G1GC flags and, for clients,
+    /// `options.txt` tweaks applied at launch).
+    ///
+    /// **Default: `Default`** (no preset; launching is unchanged)
+    #[serde(default, skip_serializing_if = "PerformanceProfile::is_default")]
+    pub performance_profile: PerformanceProfile,
+    /// Whether the performance profile's JVM preset is applied at launch.
+    /// `None` means "apply when the profile is not `Default`".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_jvm_preset_enabled: Option<bool>,
+    /// Whether the performance profile's `options.txt` tweaks are applied
+    /// at launch (clients only). `None` means "apply when the profile is
+    /// not `Default`".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_options_txt_enabled: Option<bool>,
+    /// Whether the deep animation/effect `options.txt` tweaks (view
+    /// bobbing off, FOV/screen effect scales at 0, etc.) are applied on
+    /// top of the profile's patches. `None` means "on only for
+    /// [`PerformanceProfile::ExtremePerformance`]".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_deep_tweaks_enabled: Option<bool>,
+
     /// Controls how this instance's pre-launch prefix commands interact with global pre-launch prefix.
     /// See [`PreLaunchPrefixMode`] documentation for more info.
     ///
@@ -122,6 +144,10 @@ impl InstanceConfigJson {
             close_on_start: None,
             global_settings: None,
             global_java_args_enable: None,
+            performance_profile: PerformanceProfile::Default,
+            performance_jvm_preset_enabled: None,
+            performance_options_txt_enabled: None,
+            performance_deep_tweaks_enabled: None,
             custom_jar: None,
             pre_launch_prefix_mode: None,
             mod_type_info: None,
@@ -213,6 +239,58 @@ impl InstanceConfigJson {
         }
         instance_args.retain(|n| !n.trim().is_empty());
         instance_args
+    }
+
+    /// Effective performance profile: this instance's profile wins, then
+    /// the instance-level [`GlobalSettings::default_performance_profile`],
+    /// then the launcher-wide one. Falls back to [`PerformanceProfile::Default`].
+    #[must_use]
+    pub fn resolved_performance_profile(
+        &self,
+        global: Option<&GlobalSettings>,
+    ) -> PerformanceProfile {
+        if !self.performance_profile.is_default() {
+            return self.performance_profile;
+        }
+        if let Some(profile) = self
+            .global_settings
+            .as_ref()
+            .and_then(|n| n.default_performance_profile)
+        {
+            return profile;
+        }
+        global
+            .and_then(|n| n.default_performance_profile)
+            .unwrap_or_default()
+    }
+
+    /// Whether the resolved performance profile's JVM preset should be
+    /// merged into the launch Java arguments.
+    #[must_use]
+    pub fn should_apply_performance_jvm_presets(&self, global: Option<&GlobalSettings>) -> bool {
+        !self.resolved_performance_profile(global).is_default()
+            && self.performance_jvm_preset_enabled.unwrap_or(true)
+    }
+
+    /// Whether the resolved performance profile's `options.txt` tweaks
+    /// should be applied at launch (clients only).
+    #[must_use]
+    pub fn should_apply_performance_options_txt(&self, global: Option<&GlobalSettings>) -> bool {
+        !self.resolved_performance_profile(global).is_default()
+            && self.performance_options_txt_enabled.unwrap_or(true)
+    }
+
+    /// Whether the deep animation/effect `options.txt` tweaks should be
+    /// applied on top of the resolved profile's patches. Defaults to on
+    /// only for [`PerformanceProfile::ExtremePerformance`], so existing
+    /// profiles keep their previous behaviour unless opted in.
+    #[must_use]
+    pub fn should_apply_deep_tweaks(&self, global: Option<&GlobalSettings>) -> bool {
+        let profile = self.resolved_performance_profile(global);
+        !profile.is_default()
+            && self
+                .performance_deep_tweaks_enabled
+                .unwrap_or_else(|| profile.deep_tweaks_by_default())
     }
 
     /// Gets pre-launch prefix commands, (empty if none).
@@ -381,6 +459,11 @@ pub struct GlobalSettings {
     /// when launching the instance (e.g., "KEY=VALUE").
     // Since: v0.5.2
     pub env_vars: Option<Vec<String>>,
+    /// Default performance profile to use when an instance's own
+    /// profile is [`PerformanceProfile::Default`].
+    /// `None` means no global default (i.e. `Default`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_performance_profile: Option<PerformanceProfile>,
 
     #[serde(flatten)]
     _extra: HashMap<String, serde_json::Value>,
@@ -441,6 +524,133 @@ impl std::fmt::Display for PreLaunchPrefixMode {
             PreLaunchPrefixMode::Disable => write!(f, "Disable"),
             PreLaunchPrefixMode::CombineGlobalLocal => write!(f, "Combine Global+Local (default)"),
             PreLaunchPrefixMode::CombineLocalGlobal => write!(f, "Combine Local+Global"),
+        }
+    }
+}
+
+/// Per-instance performance preset for Minecraft (Java) launches.
+///
+/// `Default` adds nothing at all, so instances saved before this setting
+/// existed keep launching exactly as before. The other profiles only
+/// control the *preset* JVM arguments and `options.txt` tweaks generated
+/// by `ql_instances::performance`; user-supplied Java arguments always
+/// win over preset arguments on conflicts.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum PerformanceProfile {
+    /// No preset: nothing extra is added and `options.txt` is untouched.
+    #[serde(rename = "default", other)]
+    #[default]
+    Default,
+    /// Mild G1GC tuning only; `options.txt` tweaks stay minimal.
+    #[serde(rename = "balanced")]
+    Balanced,
+    /// Aikar-style G1GC tuning with lighter visual settings.
+    #[serde(rename = "performance")]
+    Performance,
+    /// Aggressive G1GC tuning with the lightest visual settings that
+    /// still keep environment lighting sane (no smooth lighting).
+    #[serde(rename = "ultra_performance")]
+    UltraPerformance,
+    /// UltraPerformance-class JVM tuning plus the deepest vanilla
+    /// `options.txt` set: animations/effects scaled off where vanilla
+    /// allows it, no mipmaps, lowest sensible distances.
+    #[serde(rename = "extreme_performance")]
+    ExtremePerformance,
+    /// Conservative tuning for weak machines: smallest code cache,
+    /// tiered compilation stopped early, minimal visual settings.
+    #[serde(rename = "low_end")]
+    LowEnd,
+}
+
+impl PerformanceProfile {
+    pub const ALL: &[Self] = &[
+        Self::Default,
+        Self::Balanced,
+        Self::Performance,
+        Self::UltraPerformance,
+        Self::ExtremePerformance,
+        Self::LowEnd,
+    ];
+
+    #[must_use]
+    pub const fn is_default(&self) -> bool {
+        matches!(*self, Self::Default)
+    }
+
+    /// Whether the deep animation/effect `options.txt` tweaks are on by
+    /// default for this profile (only [`Self::ExtremePerformance`]).
+    /// Other profiles can still opt in via
+    /// `performance_deep_tweaks_enabled`.
+    #[must_use]
+    pub const fn deep_tweaks_by_default(self) -> bool {
+        matches!(self, Self::ExtremePerformance)
+    }
+
+    #[must_use]
+    pub const fn get_description(self) -> &'static str {
+        match self {
+            Self::Default => "Default (no changes)",
+            Self::Balanced => "Balanced",
+            Self::Performance => "Performance",
+            Self::UltraPerformance => "Ultra performance",
+            Self::ExtremePerformance => "Extreme performance (deep tweaks)",
+            Self::LowEnd => "Low-end (weak PCs)",
+        }
+    }
+
+    /// Longer explanation shown under the profile picker in the UI.
+    #[must_use]
+    pub const fn get_details(self) -> &'static str {
+        match self {
+            Self::Default => {
+                "Nothing extra is added to the Java arguments and options.txt is left untouched."
+            }
+            Self::Balanced => {
+                "G1GC with a 200 ms pause target and modest young-generation sizing. \
+                 options.txt only reduces particles and caps render/simulation distance at 12."
+            }
+            Self::Performance => {
+                "Aikar-style G1GC (100 ms pause target, larger young generation, 8M regions \
+                 on 4 GB+ heaps, code cache up to 384 MB scaled by allocated RAM). \
+                 options.txt: render/simulation distance 10, minimal particles, no entity \
+                 shadows or clouds, mipmaps 3."
+            }
+            Self::UltraPerformance => {
+                "Aikar-style G1GC with a 50 ms pause target, 8-16M regions on large heaps \
+                 and a code cache up to 512 MB scaled by allocated RAM. \
+                 options.txt: render/simulation distance 8, minimal particles, smooth \
+                 lighting and ambient occlusion off, no entity shadows/clouds, mipmaps 2, \
+                 Fast graphics on versions that support it."
+            }
+            Self::ExtremePerformance => {
+                "UltraPerformance-class G1GC (50 ms pause target, code cache up to 512 MB) \
+                 plus the deepest vanilla options.txt set: render distance 6, simulation \
+                 distance 5 (vanilla minimum), view bobbing off, FOV/screen effect scales \
+                 at 0, minimal particles, smooth lighting/entity shadows/clouds/ambient \
+                 occlusion off, no mipmaps, Fast graphics and VSync off where supported. \
+                 Note: vanilla has no single 'disable all animations' switch - hand/item \
+                 animations still play; those need a mod. This is the vanilla maximum."
+            }
+            Self::LowEnd => {
+                "Conservative G1GC, tiered compilation stopped at level 1 and a small code \
+                 cache (at most 128 MB) to limit startup and memory overhead. \
+                 options.txt: render/simulation distance 6, minimal particles, smooth \
+                 lighting/entity shadows/clouds/ambient occlusion off, mipmaps 1, \
+                 Fast graphics on versions that support it."
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for PerformanceProfile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Default => write!(f, "Default"),
+            Self::Balanced => write!(f, "Balanced"),
+            Self::Performance => write!(f, "Performance"),
+            Self::UltraPerformance => write!(f, "Ultra performance"),
+            Self::ExtremePerformance => write!(f, "Extreme performance"),
+            Self::LowEnd => write!(f, "Low-end"),
         }
     }
 }

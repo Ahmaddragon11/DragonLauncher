@@ -54,6 +54,9 @@ impl Launcher {
             }
             EditPresetsMessage::BuildYourOwn => {
                 iflet_manage_preset!(self, selected_mods, is_building, include_config, {
+                    if *is_building {
+                        return Task::none();
+                    }
                     *is_building = true;
                     let selected_instance = self.selected_instance.clone().unwrap();
                     let selected_mods = selected_mods.clone();
@@ -165,6 +168,11 @@ impl Launcher {
             }
             self.go_to_edit_mods_menu(Some(InfoMessage::success("Created Preset")))
         } else {
+            // Save dialog cancelled: un-stick the "Building Preset" screen
+            // (it has no buttons and Escape is disabled while building).
+            if let State::ManagePresets(menu) = &mut self.state {
+                menu.is_building = false;
+            }
             Task::none()
         }
     }

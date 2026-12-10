@@ -54,20 +54,22 @@ async fn create_inner(shortcut: &Shortcut, path: &Path) -> Result<(), std::io::E
 Version=1.0
 Type=Application
 Name={name}
-{icon}{description}Exec={exec:?} {args}
+{icon}{description}Exec={exec} {args}
 Terminal=false
 Categories=Game;",
-        name = shortcut.name,
+        // Values are raw lines in the .desktop file; embedded newlines
+        // would break the entry (or inject extra keys), so flatten them.
+        name = single_line(&shortcut.name),
         description = if desc.is_empty() {
             String::new()
         } else {
-            format!("Comment={desc}\n")
+            format!("Comment={}\n", single_line(desc))
         },
-        exec = shortcut.exec,
+        exec = crate::desktop_quote(&shortcut.exec),
         icon = if shortcut.icon.is_empty() {
             String::new()
         } else {
-            format!("Icon={}\n", shortcut.icon)
+            format!("Icon={}\n", single_line(&shortcut.icon))
         }
     );
 
@@ -78,6 +80,12 @@ Categories=Game;",
         _ => write_file(path, content).await?,
     }
     Ok(())
+}
+
+fn single_line(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 async fn write_file(path: &Path, content: String) -> std::io::Result<()> {

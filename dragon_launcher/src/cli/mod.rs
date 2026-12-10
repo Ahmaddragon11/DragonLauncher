@@ -8,9 +8,7 @@ use owo_colors::{OwoColorize, Style};
 use ql_core::{InstanceKind, LAUNCHER_VERSION_NAME, WEBSITE, err, flags};
 
 use crate::{
-    cli::helpers::render_row,
-    config::LauncherConfig,
-    menu_renderer::GITHUB,
+    cli::helpers::render_row, config::LauncherConfig, menu_renderer::GITHUB,
     state::populate_middleware_clients,
 };
 
@@ -45,7 +43,10 @@ struct Cli {
     #[arg(short, long)]
     #[arg(help = "Log more information, useful for debugging")]
     verbose: bool,
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Use the given directory as the launcher directory instead of the default"
+    )]
     dir: Option<PathBuf>,
 }
 
@@ -55,6 +56,7 @@ enum QSubCommand {
     Create {
         #[arg(help = "Version of Minecraft to download")]
         version: String,
+        #[arg(help = "Name for the new instance")]
         instance_name: String,
         #[arg(short, long)]
         #[arg(help = "Skips downloading game assets (sound/music) to speed up downloads")]
@@ -85,7 +87,10 @@ enum QSubCommand {
     },
     #[command(aliases = ["list", "list-instances"], short_flag = 'l')]
     #[command(about = "Lists installed instances")]
-    ListInstalled { properties: Option<Vec<String>> },
+    ListInstalled {
+        #[arg(help = "One or more of: name, version, loader (default: name)")]
+        properties: Option<Vec<String>>,
+    },
     #[command(about = "Deletes the specified instance")]
     Delete {
         instance_name: String,
@@ -124,17 +129,22 @@ enum QLoader {
 Supported loaders: Fabric, Forge, Quilt, NeoForge, Paper, OptiFine
 (case-insensitive)")]
     Install {
+        #[arg(help = "Loader to install: Fabric, Forge, Quilt, NeoForge, Paper, OptiFine")]
         loader: String,
+        #[arg(help = "Instance to install the loader into")]
         instance: String,
+        #[arg(help = "Path to the OptiFine installer jar (only needed for OptiFine)")]
         more: Option<String>,
-        #[arg(long)]
+        #[arg(long, help = "Specific loader version to install (default: latest)")]
         version: Option<String>,
     },
     Uninstall {
+        #[arg(help = "Instance to remove the loader from")]
         instance: String,
     },
     #[command(about = "Info about the currently-installed loader")]
     Info {
+        #[arg(help = "Instance to inspect")]
         instance: String,
     },
 }
@@ -179,7 +189,10 @@ fn print_intro() {
     };
 
     let draw_contents = &[
-        (LOGO.to_owned(), Some(Style::new().truecolor(249, 115, 22).bold())),
+        (
+            LOGO.to_owned(),
+            Some(Style::new().truecolor(249, 115, 22).bold()),
+        ),
         (text.clone(), None),
     ];
 
@@ -224,8 +237,13 @@ pub fn start_cli(is_dir_err: bool, launcher_dir: &mut Option<PathBuf>) {
     flags::redact_sensitive_info_set(|| !cli.no_redact_info);
     flags::log_verbose_set(|| cli.verbose);
 
-    *EXPERIMENTAL_SERVERS.write().unwrap() = cli.enable_server_manager;
-    *EXPERIMENTAL_MMC_IMPORT.write().unwrap() = cli.enable_mmc_import;
+    // Recover from a poisoned lock instead of panicking at startup.
+    *EXPERIMENTAL_SERVERS
+        .write()
+        .unwrap_or_else(|err| err.into_inner()) = cli.enable_server_manager;
+    *EXPERIMENTAL_MMC_IMPORT
+        .write()
+        .unwrap_or_else(|err| err.into_inner()) = cli.enable_mmc_import;
 
     if let Some(p) = &cli.dir {
         *launcher_dir = Some(p.clone());
@@ -243,7 +261,13 @@ pub fn start_cli(is_dir_err: bool, launcher_dir: &mut Option<PathBuf>) {
         if is_dir_err && cli.dir.is_none() {
             std::process::exit(1);
         }
-        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let runtime = match tokio::runtime::Runtime::new() {
+            Ok(runtime) => runtime,
+            Err(err) => {
+                err!("Could not create async runtime: {err}");
+                std::process::exit(1);
+            }
+        };
 
         let config = LauncherConfig::load_s().unwrap_or_default();
         populate_middleware_clients(config.do_cache);
@@ -292,8 +316,7 @@ pub fn start_cli(is_dir_err: bool, launcher_dir: &mut Option<PathBuf>) {
             }
 
             QSubCommand::ListAvailableVersions => {
-                command::list_available_versions(kind);
-                std::process::exit(0);
+                quit(command::list_available_versions(kind));
             }
             QSubCommand::Delete {
                 instance_name,

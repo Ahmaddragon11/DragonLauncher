@@ -156,6 +156,26 @@ impl Launcher {
                     menu.config.java_args = Some(gc_args);
                 }
             }
+            EditInstanceMessage::PerformanceProfileChanged(profile) => {
+                iflet_config!(&mut self.state, performance_profile, {
+                    *performance_profile = profile;
+                });
+            }
+            EditInstanceMessage::PerformanceJvmPresetToggle(enabled) => {
+                iflet_config!(&mut self.state, performance_jvm_preset_enabled, {
+                    *performance_jvm_preset_enabled = Some(enabled);
+                });
+            }
+            EditInstanceMessage::PerformanceOptionsTxtToggle(enabled) => {
+                iflet_config!(&mut self.state, performance_options_txt_enabled, {
+                    *performance_options_txt_enabled = Some(enabled);
+                });
+            }
+            EditInstanceMessage::PerformanceDeepTweaksToggle(enabled) => {
+                iflet_config!(&mut self.state, performance_deep_tweaks_enabled, {
+                    *performance_deep_tweaks_enabled = Some(enabled);
+                });
+            }
             EditInstanceMessage::PickSkin => {
                 if let Some(file) = rfd::FileDialog::new()
                     .set_title("Select a skin (PNG)")
@@ -368,11 +388,9 @@ impl Launcher {
                 && let Some(selected_instance) = self.selected_instance.as_ref()
             {
                 self.autosave.insert(AutoSaveKind::InstanceConfig); // prevent it from saving *right now*
-                if let Err(err) = load_edit_instance_inner(
-                    &mut menu.edit_instance,
-                    selected_instance,
-                    &ui_lang,
-                ) {
+                if let Err(err) =
+                    load_edit_instance_inner(&mut menu.edit_instance, selected_instance, &ui_lang)
+                {
                     err!("Could not open edit instance menu: {err}");
                     menu.edit_instance = None;
                 }
@@ -551,6 +569,10 @@ impl EditInstanceMessage {
             EditInstanceMessage::WindowWidthChanged(_) |
             EditInstanceMessage::WindowHeightChanged(_) |
             EditInstanceMessage::CustomJarPathChanged(_) |
+            EditInstanceMessage::PerformanceProfileChanged(_) |
+            EditInstanceMessage::PerformanceJvmPresetToggle(_) |
+            EditInstanceMessage::PerformanceOptionsTxtToggle(_) |
+            EditInstanceMessage::PerformanceDeepTweaksToggle(_) |
             EditInstanceMessage::BrowseJavaOverride => true,
         }
     }

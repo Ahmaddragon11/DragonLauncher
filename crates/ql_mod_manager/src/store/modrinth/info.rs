@@ -1,4 +1,3 @@
-use ql_core::{err, file_utils};
 use serde::Deserialize;
 use std::{fmt::Write, sync::Arc};
 
@@ -66,14 +65,7 @@ impl ProjectInfo {
     pub async fn download(id: &str) -> Result<Self, ModError> {
         RATE_LIMITER.lock().await;
         let url = format!("https://api.modrinth.com/v2/project/{id}");
-        let file: Self = match file_utils::download_file_to_json(&url, true).await {
-            Ok(file) => file,
-            Err(err) => {
-                err!("Could not parse mod project json from url: {url}");
-                return Err(err.into());
-            }
-        };
-        Ok(file)
+        super::fetch_json_with_retry(|| super::api_get(&url)).await
     }
 
     pub async fn download_bulk(ids: &[Arc<str>]) -> Result<Vec<Self>, ModError> {
@@ -88,7 +80,9 @@ impl ProjectInfo {
         }
         url.push(']');
 
-        Ok(file_utils::download_file_to_json(&url, false).await?)
+        // NOTE: this previously passed `user_agent: false`, omitting the
+        // User-Agent Modrinth expects. The shared API client always sends it.
+        super::fetch_json_with_retry(|| super::api_get(&url)).await
     }
 
     pub fn build_urls(&self) -> Vec<(UrlKind, String)> {

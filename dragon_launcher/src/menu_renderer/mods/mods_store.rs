@@ -11,8 +11,8 @@ use crate::{
     icons,
     menu_renderer::{
         Column, Element, barthin, button_with_icon,
-        mods::description::view_project_description_lang,
-        onboarding::IMG_LOGO, tooltip, tr, tsubtitle,
+        mods::description::view_project_description_lang, onboarding::IMG_LOGO, tooltip, tr,
+        tsubtitle,
     },
     state::{
         ImageState, InstallModsMessage, ManageModsMessage, MenuModsDownload, Message,
@@ -51,8 +51,8 @@ impl MenuModsDownload {
                     ),
                     &self.query,
                 )
-                    .size(14)
-                    .on_input(|n| InstallModsMessage::SearchInput(n).into()),
+                .size(14)
+                .on_input(|n| InstallModsMessage::SearchInput(n).into()),
                 widget::text(tr(&self.ui_lang, "Store:", "المتجر:"))
                     .size(14)
                     .style(tsubtitle)
@@ -116,17 +116,95 @@ impl MenuModsDownload {
             });
 
         self.mods_view_warnings()
+            .push_maybe(self.background_downloads_banner(tick_timer))
             .push_maybe(results_header)
             .push(
-            widget::scrollable(mods_list.spacing(5))
-                .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
-                .id(widget::scrollable::Id::new(
-                    "MenuModsDownload:main:mods_list",
+                widget::scrollable(mods_list.spacing(5))
+                    .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
+                    .id(widget::scrollable::Id::new(
+                        "MenuModsDownload:main:mods_list",
+                    ))
+                    .height(Length::Fill)
+                    .width(Length::Fill)
+                    .spacing(0)
+                    .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into()),
+            )
+    }
+
+    /// Persistent, non-blocking indicator for downloads/deletions
+    /// running in the background. The user can keep browsing here or
+    /// leave via Back — the work continues, Modrinth downloads can be
+    /// cancelled from here, and completion is reported on the main
+    /// menu if they have navigated away.
+    fn background_downloads_banner<'a>(&'a self, tick_timer: usize) -> Option<Element<'a>> {
+        if self.mods_download_in_progress.is_empty() {
+            return None;
+        }
+
+        let dots = ".".repeat((tick_timer % 3) + 1);
+        let mut column = widget::Column::new()
+            .push(
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Running in the background:",
+                    "يعمل في الخلفية:",
                 ))
-                .height(Length::Fill)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+            )
+            .push(
+                widget::text(tr(
+                    &self.ui_lang,
+                    "You can keep browsing or go back — these keep running.",
+                    "يمكنك متابعة التصفح أو الرجوع — ستستمر هذه العمليات.",
+                ))
+                .size(11)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+            )
+            .spacing(4);
+
+        for (id, (title, operation)) in &self.mods_download_in_progress {
+            // The Cancel button reuses `Download(index)`: the handler
+            // treats a press on an in-progress Modrinth download as a
+            // cancellation request.
+            let cancel_button = match (id, operation) {
+                (ModId::Modrinth(_), ModOperation::Downloading) => self
+                    .results
+                    .as_ref()
+                    .and_then(|results| results.mods.iter().position(|m| &m.get_id() == id))
+                    .map(|i| {
+                        widget::button(widget::text(tr(&self.ui_lang, "Cancel", "إلغاء")).size(11))
+                            .padding([3, 8])
+                            .style(|t: &LauncherTheme, s| {
+                                t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
+                            })
+                            .on_press(InstallModsMessage::Download(i).into())
+                    }),
+                _ => None,
+            };
+
+            let row = row![
+                match operation {
+                    ModOperation::Downloading => icons::download_s(12),
+                    ModOperation::Deleting => icons::bin_s(12),
+                },
+                widget::text(format!("{}{dots}", &**title)).size(12),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center)
+            .push_maybe(cancel_button);
+
+            column = column.push(row);
+        }
+
+        Some(
+            widget::container(column)
+                .padding([8, 10])
                 .width(Length::Fill)
-                .spacing(0)
-                .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into()),
+                .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
+                .into(),
         )
     }
 
@@ -184,51 +262,10 @@ impl MenuModsDownload {
         &'_ self,
         tick_timer: usize,
     ) -> widget::Scrollable<'_, Message, LauncherTheme> {
-        if !self.mods_download_in_progress.is_empty() {
-            // Mod operations (installing/uninstalling) are in progress.
-            // Can't back out. Show list of operations in progress.
-
-            let operations = self
-                .mods_download_in_progress
-                .values()
-                .map(|(title, operation)| {
-                    const SIZE: u16 = 12;
-                    widget::container(
-                        row![
-                            match operation {
-                                ModOperation::Downloading => icons::download_s(SIZE),
-                                ModOperation::Deleting => icons::bin_s(SIZE),
-                            },
-                            widget::text(&**title).size(SIZE)
-                        ]
-                        .spacing(4),
-                    )
-                    .padding(8)
-                    .into()
-                });
-
-            return widget::scrollable(
-                column![
-                    widget::text(tr(&self.ui_lang, "In progress:", "جارٍ التنفيذ:"))
-                        .shaping(widget::text::Shaping::Advanced),
-                    widget::text(tr(
-                        &self.ui_lang,
-                        "Please wait until these finish before going back.",
-                        "انتظر حتى تنتهي هذه العمليات قبل الرجوع.",
-                    ))
-                    .size(11)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
-                ]
-                .extend(operations)
-                    .spacing(5)
-                    .padding(10),
-            )
-            .width(180)
-            .height(Length::Fill)
-            .style(LauncherTheme::style_scrollable_flat_extra_dark);
-        }
-
+        // NOTE: downloads/deletions used to replace this whole panel
+        // with a "please wait before going back" trap. They now run in
+        // the background (see `background_downloads_banner`), so the
+        // filters and navigation stay available the whole time.
         widget::scrollable(
             column![
                 row![
@@ -262,6 +299,7 @@ impl MenuModsDownload {
                     self.force_open_source,
                     tick_timer,
                     &self.ui_lang,
+                    self.query_type,
                 ),
             ]
             .spacing(5)
@@ -275,6 +313,19 @@ impl MenuModsDownload {
     fn get_mods_list<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Column<'a> {
         if let Some(results) = self.results.as_ref() {
             if results.mods.is_empty() {
+                // With an empty query the button retries the search;
+                // with one it clears it (which re-searches unfiltered).
+                let (action_label, action_message) = if self.query.is_empty() {
+                    (
+                        tr(&self.ui_lang, "Retry search", "إعادة البحث"),
+                        InstallModsMessage::SearchInput(self.query.clone()),
+                    )
+                } else {
+                    (
+                        tr(&self.ui_lang, "Clear search", "مسح البحث"),
+                        InstallModsMessage::SearchInput(String::new()),
+                    )
+                };
                 column![
                     widget::image(IMG_LOGO.clone()).width(64),
                     widget::text(tr(&self.ui_lang, "No results found.", "لا توجد نتائج."))
@@ -291,21 +342,85 @@ impl MenuModsDownload {
                 ]
                 .spacing(5)
                 .padding(10)
+                .push(
+                    widget::button(widget::text(action_label).size(12))
+                        .padding([5, 10])
+                        .style(|t: &LauncherTheme, s| {
+                            t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
+                        })
+                        .on_press(action_message.into()),
+                )
             } else {
-                widget::column(
+                let mut list = widget::column(
                     results
                         .mods
                         .iter()
                         .enumerate()
                         .map(|(i, hit)| self.view_mod_entry(i, hit, images, results.backend)),
                 )
-                .padding(5)
+                .padding(5);
+
+                if self.is_loading_continuation {
+                    let dots = ".".repeat((tick_timer % 3) + 1);
+                    let loading = tr(&self.ui_lang, "Loading more", "جارٍ تحميل المزيد");
+                    list = list.push(
+                        widget::text(format!("{loading}{dots}"))
+                            .size(12)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                    );
+                }
+
+                list
             }
             .push(widget::horizontal_space())
         } else {
+            // Loading state: heading + hint + Retry + skeleton rows, so
+            // the screen isn't a blank void while the request is in
+            // flight (and a failed search can be retried from here —
+            // `SearchResult(Err)` no longer replaces this screen).
             let dots = ".".repeat((tick_timer % 3) + 1);
             let loading = tr(&self.ui_lang, "Loading mods", "جارٍ تحميل المودات");
-            column![widget::text(format!("{loading}{dots}"))].padding(10)
+            let mut skeleton = widget::Column::new()
+                .push(
+                    widget::text(format!("{loading}{dots}"))
+                        .size(16)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .push(
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Fetching the latest results from the store. If this takes long, check your connection and tap Retry.",
+                        "جارٍ جلب أحدث النتائج من المتجر. إذا طال الانتظار، تحقق من اتصالك واضغط إعادة المحاولة.",
+                    ))
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                )
+                .push(
+                    widget::button(
+                        widget::text(tr(&self.ui_lang, "Retry", "إعادة المحاولة")).size(12),
+                    )
+                    .padding([5, 10])
+                    .style(|t: &LauncherTheme, s| {
+                        t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
+                    })
+                    .on_press(InstallModsMessage::SearchInput(self.query.clone()).into()),
+                )
+                .spacing(8)
+                .padding(10);
+
+            for _ in 0..5 {
+                skeleton = skeleton.push(
+                    widget::container(widget::Space::with_height(f32::from(MOD_HEIGHT)))
+                        .width(Length::Fill)
+                        .style(|n: &LauncherTheme| {
+                            n.style_container_sharp_box(0.0, Color::ExtraDark)
+                        }),
+                );
+            }
+
+            skeleton
         }
     }
 
@@ -393,6 +508,7 @@ impl ModCategoryState {
         open_source: bool,
         tick_timer: usize,
         lang: &str,
+        query_type: QueryType,
     ) -> Column<'_> {
         let category_view: Element = match &self.categories {
             Ok(n) if n.is_empty() => {
@@ -401,7 +517,19 @@ impl ModCategoryState {
                 widget::text(format!("{loading}{dots}")).into()
             }
             Ok(n) => widget::column(n.iter().map(|n| self.view_category(n).into())).into(),
-            Err(err) => widget::text(err).size(12).style(tsubtitle).into(),
+            Err(err) => column![
+                widget::text(err).size(12).style(tsubtitle),
+                // Re-selecting the current content type reloads both
+                // categories and search results.
+                widget::button(widget::text(tr(lang, "Retry", "إعادة المحاولة")).size(11))
+                    .padding([3, 8])
+                    .style(|t: &LauncherTheme, s| {
+                        t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
+                    })
+                    .on_press(InstallModsMessage::ChangeQueryType(query_type).into()),
+            ]
+            .spacing(4)
+            .into(),
         };
 
         let show_any_all = backend.can_pick_any_or_all();
@@ -414,25 +542,29 @@ impl ModCategoryState {
                     .size(18)
                     .shaping(widget::text::Shaping::Advanced)
             ]
-                // TODO
-                .push_maybe(show_any_all.then(|| {
-                    widget::radio("All", true, Some(self.use_all), m)
-                        .spacing(4)
-                        .text_size(13)
-                        .size(11)
-                }))
-                .push_maybe(show_any_all.then(|| {
-                    widget::radio("Any", false, Some(self.use_all), m)
-                        .spacing(4)
-                        .text_size(13)
-                        .size(11)
-                }))
-                .spacing(5)
-                .align_y(Alignment::Center),
-            widget::text(tr(lang, "Tick categories to narrow the results.", "حدّد التصنيفات لتضييق النتائج."))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
+            // TODO
+            .push_maybe(show_any_all.then(|| {
+                widget::radio("All", true, Some(self.use_all), m)
+                    .spacing(4)
+                    .text_size(13)
+                    .size(11)
+            }))
+            .push_maybe(show_any_all.then(|| {
+                widget::radio("Any", false, Some(self.use_all), m)
+                    .spacing(4)
+                    .text_size(13)
+                    .size(11)
+            }))
+            .spacing(5)
+            .align_y(Alignment::Center),
+            widget::text(tr(
+                lang,
+                "Tick categories to narrow the results.",
+                "حدّد التصنيفات لتضييق النتائج."
+            ))
+            .size(11)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
         ]
         .push_maybe(backend.can_filter_open_source().then(|| {
             widget::checkbox("Open-source only", open_source)
@@ -519,9 +651,13 @@ fn action_button(
                 widget::center(
                     column![
                         icons::download(),
-                        widget::text(format_downloads(hit.downloads))
-                            .size(10)
-                            .style(tsubtitle),
+                        widget::text(if is_downloading {
+                            "...".to_owned()
+                        } else {
+                            format_downloads(hit.downloads)
+                        })
+                        .size(10)
+                        .style(tsubtitle),
                     ]
                     .spacing(5)
                     .align_x(Alignment::Center),
@@ -532,7 +668,15 @@ fn action_button(
             .height(MOD_HEIGHT)
             .padding(0)
             .on_press_maybe((!is_downloading).then_some(InstallModsMessage::Download(i).into())),
-            tr(lang, "Download", "تنزيل"),
+            if is_downloading {
+                tr(
+                    lang,
+                    "Downloading in the background…",
+                    "جارٍ التنزيل في الخلفية…",
+                )
+            } else {
+                tr(lang, "Download", "تنزيل")
+            },
             widget::tooltip::Position::FollowCursor,
         )
         .into()

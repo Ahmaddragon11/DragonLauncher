@@ -115,7 +115,12 @@ async fn delete_mod(index: &mut ModIndex, id: &ModId, dirs: &DirStructure) -> Re
 }
 
 async fn delete_file(mods_dir: &Path, file: &str) -> Result<(), ModError> {
-    let path = mods_dir.join(file);
+    // `file` comes from the local mod index: confine deletion to the
+    // content directory so a crafted index cannot delete arbitrary files.
+    let Some(path) = ql_core::file_utils::safe_file_join(mods_dir, file) else {
+        err!("Refusing to delete file with unsafe name: {file:?}");
+        return Ok(());
+    };
     if let Err(error) = tokio::fs::remove_file(&path).await {
         if let std::io::ErrorKind::NotFound = error.kind() {
             err!("File does not exist, skipping: {path:?}");

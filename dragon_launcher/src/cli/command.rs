@@ -15,20 +15,15 @@ use crate::{
 
 use super::PrintCmd;
 
-pub fn list_available_versions(kind: InstanceKind) {
+pub fn list_available_versions(kind: InstanceKind) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Write;
 
     eeprintln!("Listing downloadable versions...");
-    let (versions, _) = match tokio::runtime::Runtime::new()
-        .unwrap()
+    let runtime = tokio::runtime::Runtime::new()?;
+    let (versions, _) = runtime
         .block_on(ql_instances::list_versions())
         .strerr()
-    {
-        Ok(n) => n,
-        Err(err) => {
-            panic!("Could not list versions!\n{err}");
-        }
-    };
+        .map_err(|err| format!("Could not list versions: {err}"))?;
 
     let mut stdout = std::io::stdout().lock();
     for version in versions {
@@ -40,8 +35,9 @@ pub fn list_available_versions(kind: InstanceKind) {
                 }
             }
         }
-        writeln!(stdout, "{version}").unwrap();
+        writeln!(stdout, "{version}")?;
     }
+    Ok(())
 }
 
 pub async fn clean_cache(kinds: Vec<CleanType>) -> Result<(), Box<dyn std::error::Error>> {
@@ -87,23 +83,35 @@ pub fn list_instances(
 ) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write;
 
-    let mut cmds: Vec<PrintCmd> = properties
-        .unwrap_or_default()
+    let requested: &[String] = properties.unwrap_or_default();
+    let mut unknown: Vec<&str> = Vec::new();
+    let mut cmds: Vec<PrintCmd> = requested
         .iter()
         .filter_map(|n| match n.as_str() {
             "name" => Some(PrintCmd::Name),
             "version" => Some(PrintCmd::Version),
             "loader" => Some(PrintCmd::Loader),
-            _ => None,
+            other => {
+                unknown.push(other);
+                None
+            }
         })
         .collect();
+    if !unknown.is_empty() {
+        let msg = format!(
+            "Unknown list propert{}: {}. Supported properties are: name, version, loader",
+            if unknown.len() == 1 { "y" } else { "ies" },
+            unknown.join(", ")
+        );
+        return Err(msg.into());
+    }
     if cmds.is_empty() {
         cmds.push(PrintCmd::Name);
     }
 
     let runtime = tokio::runtime::Runtime::new()?;
 
-    let (instances, _) = tokio::runtime::Runtime::new()?.block_on(get_entries(kind))?;
+    let (instances, _) = runtime.block_on(get_entries(kind))?;
 
     let mut cmds_name = String::new();
     let mut cmds_version = String::new();
@@ -171,8 +179,27 @@ pub fn list_instances(
         })
         .collect();
 
-    print!("{}", render_row(width, &cmds, true).unwrap());
+    match render_row(width, &cmds, true) {
+        Some(rendered) => print!("{rendered}"),
+        // Fall back to the plain columns rather than panicking.
+        None => print!("{cmds_name}\n\n{cmds_loader}\n\n{cmds_version}"),
+    }
 
+    Ok(())
+}
+
+/// Rejects names that cannot safely be a single directory component
+/// (empty, `.`/`..`, or containing a path separator). Instance names
+/// become directory names under the launcher dir, so separators would
+/// otherwise let a crafted name escape it (e.g. `../foo`).
+fn validate_instance_name(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
+        return Err(format!(
+            "Invalid instance name {name:?}: names must be non-empty and \
+             must not contain path separators"
+        )
+        .into());
+    }
     Ok(())
 }
 
@@ -182,6 +209,10 @@ pub async fn create_instance(
     skip_assets: bool,
     kind: InstanceKind,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    validate_instance_name(&instance_name)?;
+    if version.trim().is_empty() {
+        return Err("Invalid version: version must not be empty".into());
+    }
     let entry = ListEntry::new(version);
 
     match kind {
@@ -201,6 +232,8 @@ pub fn delete_instance(
     force: bool,
     kind: InstanceKind,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    validate_instance_name(instance_name)?;
+
     if !force {
         println!(
             "{} {instance_name}?",
@@ -217,6 +250,13 @@ pub fn delete_instance(
 
     let instance = Instance::new(instance_name, kind);
     let deleted_instance_dir = instance.get_instance_path();
+    if !deleted_instance_dir.is_dir() {
+        return Err(format!(
+            "Instance {instance_name:?} not found (looked in {})",
+            deleted_instance_dir.display()
+        )
+        .into());
+    }
     std::fs::remove_dir_all(&deleted_instance_dir)?;
     info!("Deleted instance {}", instance.get_name());
 
@@ -226,24 +266,41 @@ pub fn delete_instance(
 fn confirm_action() -> bool {
     use std::io::Write;
 
-    print!("[Y/n] ");
-    std::io::stdout().flush().unwrap();
-
-    let mut user_input = String::new();
-    std::io::stdin().read_line(&mut user_input).unwrap();
-
-    let user_input = user_input.trim().to_lowercase();
-
-    let res = match user_input.as_str() {
-        "y" | "yes" | "" => true,
-        "n" | "no" => false,
-        _ => {
-            println!("\nInvalid input. Please respond with 'Y' or 'n'.\n");
-            confirm_action() // Retry
+    // Iterative (not recursive) so a long stream of invalid answers
+    // from a pipe cannot overflow the stack. EOF / read errors cancel,
+    // rather than falling through to the default "yes".
+    loop {
+        print!("[Y/n] ");
+        if std::io::stdout().flush().is_err() {
+            println!();
+            return false;
         }
-    };
-    println!();
-    res
+
+        let mut user_input = String::new();
+        match std::io::stdin().read_line(&mut user_input) {
+            Ok(0) => {
+                // EOF: no answer was given.
+                println!("\nCancelled (no input)");
+                return false;
+            }
+            Ok(_) => {}
+            Err(err) => {
+                err!("Could not read confirmation: {err}");
+                return false;
+            }
+        }
+
+        let res = match user_input.trim().to_lowercase().as_str() {
+            "y" | "yes" | "" => true,
+            "n" | "no" => false,
+            _ => {
+                println!("\nInvalid input. Please respond with 'Y' or 'n'.\n");
+                continue;
+            }
+        };
+        println!();
+        return res;
+    }
 }
 
 pub async fn launch_instance(

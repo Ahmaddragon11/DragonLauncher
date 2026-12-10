@@ -52,6 +52,7 @@
 
 mod download;
 mod instance;
+pub mod performance;
 
 pub use download::{
     DOWNLOAD_LOCK_FILE, DownloadError, create_instance, is_instance_downloaded, repeat_stage,

@@ -194,7 +194,7 @@ async fn get_device_token(
             .await?;
         let status = resp.status();
         if status.as_u16() >= 500 {
-            sleep(Duration::from_secs(interval)).await;
+            sleep(Duration::from_secs(interval.min(60))).await;
             continue;
         }
         let text_body = resp.text().await?;
@@ -206,11 +206,14 @@ async fn get_device_token(
         if let Some(ref err) = token_resp.error {
             match err.as_str() {
                 "authorization_pending" => {
-                    sleep(Duration::from_secs(interval)).await;
+                    sleep(Duration::from_secs(interval.min(60))).await;
                     continue;
                 }
                 "slow_down" => {
-                    sleep(Duration::from_secs(interval + 2)).await;
+                    // `interval` is server-controlled: saturating add
+                    // avoids overflow, and the cap avoids parking forever
+                    // (the `expires_in` check at the top bounds the loop).
+                    sleep(Duration::from_secs(interval.saturating_add(2).min(60))).await;
                     continue;
                 }
                 // "expired_token" | "access_denied" => {
@@ -229,6 +232,6 @@ async fn get_device_token(
             return Ok(token_resp);
         }
         // If no error and no token, wait and retry
-        sleep(Duration::from_secs(interval)).await;
+        sleep(Duration::from_secs(interval.min(60))).await;
     }
 }

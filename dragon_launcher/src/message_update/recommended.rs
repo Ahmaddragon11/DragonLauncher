@@ -68,6 +68,18 @@ impl Launcher {
                 }
             }
             RecommendedModMessage::Download => {
+                let no_selection = matches!(
+                    &self.state,
+                    State::RecommendedMods(MenuRecommendedMods::Loaded { mods, .. })
+                        if mods.iter().all(|n| !n.0)
+                );
+                if no_selection {
+                    self.set_error(
+                        "No recommended mods selected. \
+                         Check at least one mod, then try downloading again.",
+                    );
+                    return Task::none();
+                }
                 let ui_lang = self.config.c_language().to_owned();
                 if let State::RecommendedMods(MenuRecommendedMods::Loaded {
                     mods, config, ..

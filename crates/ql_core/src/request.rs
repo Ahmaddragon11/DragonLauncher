@@ -15,11 +15,31 @@ use crate::{
 };
 
 pub static CLIENT: OnceLock<ClientWithMiddleware> = OnceLock::new();
-pub static CLIENT_UNCACHED: LazyLock<Client> = LazyLock::new(Client::new);
+pub static CLIENT_UNCACHED: LazyLock<Client> = LazyLock::new(build_client);
+
+/// Builds an HTTP client that refuses to follow redirects to non-HTTPS
+/// URLs (or past 10 redirects). Everything this launcher downloads is
+/// code that gets executed (jars, natives, JDKs), so silently accepting
+/// an `http://` downgrade via a redirect would be a TLS bypass.
+#[must_use]
+pub fn build_client() -> Client {
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.url().scheme() != "https" {
+                attempt.error("Refusing redirect to non-HTTPS URL")
+            } else if attempt.previous().len() > 10 {
+                attempt.error("Too many redirects")
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
 
 #[must_use]
 pub fn build_middleware(path: PathBuf, cache: bool) -> ClientWithMiddleware {
-    ClientBuilder::new(Client::new())
+    ClientBuilder::new(build_client())
         .with(Cache(HttpCache {
             mode: if cache {
                 CacheMode::Default
@@ -76,6 +96,25 @@ impl DownloadRequest<'_> {
     }
 
     async fn send(&self) -> Result<reqwest::Response, RequestError> {
+        // Refuse plaintext HTTP up front: downloaded files are executed
+        // as Java code/natives, so an `http://` URL (possibly supplied by
+        // a modpack/version JSON) must never be fetched. Redirects to
+        // `http://` are additionally blocked by `build_client`.
+        match reqwest::Url::parse(self.url) {
+            Ok(url) if url.scheme() == "https" => {}
+            Ok(url) => {
+                return Err(RequestError::Message(format!(
+                    "Refusing to download over insecure URL (https required): {url}"
+                )));
+            }
+            Err(_) => {
+                return Err(RequestError::Message(format!(
+                    "Invalid download URL: {}",
+                    self.url
+                )));
+            }
+        }
+
         let response = if self.cached {
             let mut get = CLIENT
                 .get_or_init(|| build_middleware(LAUNCHER_CACHE_DIR.to_path_buf(), true))

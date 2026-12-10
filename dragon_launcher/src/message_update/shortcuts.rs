@@ -2,7 +2,9 @@ use ezshortcut::Shortcut;
 use iced::Task;
 use ql_core::{IntoStringError, LAUNCHER_DIR, info};
 
-use crate::state::{AccountState, Launcher, MenuShortcut, Message, ShortcutMessage, State};
+use crate::state::{
+    AccountState, InfoMessage, Launcher, MenuShortcut, Message, ShortcutMessage, State,
+};
 
 macro_rules! iflet {
     ($m:ident, $s:expr, $b:block) => {{
@@ -19,8 +21,10 @@ impl Launcher {
                 self.shortcut_open();
             }
             ShortcutMessage::OpenFolder => {
-                if let Some(dir) = ezshortcut::get_menu_path() {
-                    _ = open::that(&dir);
+                if let Some(dir) = ezshortcut::get_menu_path()
+                    && let Err(err) = open::that(&dir)
+                {
+                    self.set_error(format!("Couldn't open shortcuts folder: {err}"));
                 }
             }
             ShortcutMessage::ToggleAddToMenu(t) => iflet!(menu, self.state, {
@@ -93,6 +97,7 @@ impl Launcher {
             ShortcutMessage::Done(result) => {
                 result?;
                 info!("Created shortcut");
+                return Ok(self.go_to_main_menu(Some(InfoMessage::success("Created shortcut"))));
             }
         }
         Ok(Task::none())

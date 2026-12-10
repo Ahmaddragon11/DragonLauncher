@@ -245,7 +245,7 @@ impl Launcher {
         if *path != new_path
             && let Err(err) = std::fs::copy(path, &new_path)
         {
-            err!("Couldn't drag and drop mod file in: {err}");
+            self.set_error(format!("Couldn't add dropped file \"{filename}\": {err}"));
         }
     }
 
@@ -253,7 +253,7 @@ impl Launcher {
         let file = match std::fs::read(path) {
             Ok(n) => n,
             Err(err) => {
-                err!("Couldn't drag and drop preset file: {err}");
+                self.set_error(format!("Couldn't read preset file: {err}"));
                 return Task::none();
             }
         };
@@ -307,6 +307,9 @@ impl Launcher {
         if let State::UpdateFound(crate::state::MenuLauncherUpdate { url, progress, .. }) =
             &mut self.state
         {
+            if progress.is_some() {
+                return Task::none();
+            }
             let (sender, update_receiver) = std::sync::mpsc::channel();
             *progress = Some(ProgressBar::with_recv_and_msg(
                 update_receiver,

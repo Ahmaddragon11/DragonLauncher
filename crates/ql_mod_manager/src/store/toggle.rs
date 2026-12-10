@@ -23,7 +23,13 @@ pub async fn toggle_mods_local(names: Vec<LocalMod>, instance: Instance) -> Resu
             continue;
         }
         let flipped = flip_filename(&file);
-        rename_file(&mods_dir.join(&*file), &mods_dir.join(flipped)).await?;
+        let (Some(src), Some(dst)) = (
+            ql_core::file_utils::safe_file_join(&mods_dir, &file),
+            ql_core::file_utils::safe_file_join(&mods_dir, &flipped),
+        ) else {
+            continue;
+        };
+        rename_file(&src, &dst).await?;
     }
     Ok(())
 }
@@ -41,8 +47,15 @@ pub async fn toggle_mods(ids: Vec<ModId>, instance: Instance) -> Result<(), ModE
             }
 
             for file in &info.files {
-                let enabled_path = mods_dir.join(&file.filename);
-                let disabled_path = mods_dir.join(format!("{}.disabled", file.filename));
+                let (Some(enabled_path), Some(disabled_path)) = (
+                    ql_core::file_utils::safe_file_join(&mods_dir, &file.filename),
+                    ql_core::file_utils::safe_file_join(
+                        &mods_dir,
+                        &format!("{}.disabled", file.filename),
+                    ),
+                ) else {
+                    continue;
+                };
 
                 if info.enabled {
                     rename_file(&enabled_path, &disabled_path).await?;

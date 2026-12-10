@@ -163,6 +163,12 @@ pub async fn get_java_binary(
 /// - Java binary not found
 /// - Path doesn't exist, or user lacks permissions
 pub async fn find_java_bin_in_dir(name: &str, path: &Path) -> Result<PathBuf, JavaInstallError> {
+    // `name` must be a bare executable name (e.g. "java", "javac");
+    // separators would let it escape the install dir when joined.
+    if name.trim().is_empty() || name.contains(['/', '\\', '\0']) {
+        return Err(JavaInstallError::InvalidBinaryName(name.to_owned()));
+    }
+
     let metadata = fs::metadata(path).await.path(path)?;
     if metadata.is_file() {
         return Ok(path.to_owned());
@@ -191,9 +197,12 @@ pub async fn find_java_bin_in_dir(name: &str, path: &Path) -> Result<PathBuf, Ja
 
     let entries = file_utils::read_filenames_from_dir(path).await;
     if let Ok(entries) = entries.as_deref()
-        && let Some(entry) = entries
-            .iter()
-            .find(|n| n.name.contains("bellsoft") || n.name.contains("zulu"))
+        && let Some(entry) = entries.iter().find(|n| {
+            // Only recurse into directories: a *file* whose name happens
+            // to contain "zulu"/"bellsoft" would otherwise be returned
+            // as the java binary by the is_file fast path above.
+            !n.is_file && (n.name.contains("bellsoft") || n.name.contains("zulu"))
+        })
     {
         return Box::pin(find_java_bin_in_dir(name, &path.join(&entry.name))).await;
     }
@@ -327,7 +336,7 @@ async fn java_install_fn(
     }
 
     let file_num = {
-        let mut file_num = file_num.lock().unwrap();
+        let mut file_num = file_num.lock().unwrap_or_else(|err| err.into_inner());
         send_progress(
             java_install_progress_sender,
             GenericProgress {
@@ -413,6 +422,8 @@ at: {path:?}
         "{ERR_PREF1}{OS_NAME} {ARCH}):\nunknown extension for java: {0}\n\nThis is a bug, please report on discord!"
     )]
     UnknownExtension(String),
+    #[error("{ERR_PREF1}{OS_NAME} {ARCH}):\ninvalid java binary name: {0:?}")]
+    InvalidBinaryName(String),
 }
 
 /// Deletes all the auto-installed Java installations.

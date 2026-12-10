@@ -38,6 +38,12 @@ impl RpcConfig {
         self.basic.fix();
         self.on_gameopen.fix();
         self.on_gameexit.fix();
+
+        // A whitespace-only activity name is meaningless to Discord;
+        // treat it like an unset name.
+        if self.name.as_ref().is_some_and(|n| n.trim().is_empty()) {
+            self.name = None;
+        }
     }
 }
 
@@ -53,26 +59,31 @@ pub struct RpcText {
 
 impl RpcText {
     fn fix(&mut self) {
-        if self.top_text.as_ref().is_some_and(String::is_empty) {
+        // Whitespace-only texts are treated the same as empty ones;
+        // Discord rejects/clips them and they render as blank presence.
+        if self.top_text.as_ref().is_some_and(|n| n.trim().is_empty()) {
             self.top_text = None;
         }
-        if self.bottom_text.as_ref().is_some_and(String::is_empty) {
+        if self
+            .bottom_text
+            .as_ref()
+            .is_some_and(|n| n.trim().is_empty())
+        {
             self.bottom_text = None;
         }
 
-        if self
-            .top_text_url
-            .as_ref()
-            .is_some_and(|n| n.trim().is_empty())
-        {
-            self.top_text_url = None;
-        }
-        if self
-            .bottom_text_url
-            .as_ref()
-            .is_some_and(|n| n.trim().is_empty())
-        {
-            self.bottom_text_url = None;
+        for url in [&mut self.top_text_url, &mut self.bottom_text_url] {
+            let Some(current) = url.clone() else {
+                continue;
+            };
+            // Trim stray surrounding whitespace from hand-edited config
+            // files so the URL stays valid; whitespace-only means unset.
+            let trimmed = current.trim().to_owned();
+            if trimmed.is_empty() {
+                *url = None;
+            } else if trimmed != current {
+                *url = Some(trimmed);
+            }
         }
     }
 }

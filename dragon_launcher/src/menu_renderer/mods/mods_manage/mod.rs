@@ -3,8 +3,7 @@ use crate::{
     menu_renderer::{
         CTXI_SIZE, Column, Element, back_to_launch_screen, barthin, button_with_icon, ctx_button,
         ctx_button_empty, ctx_button_icon, dots, offsetbox, onboarding::IMG_LOGO,
-        subbutton_with_icon, tr, tsubtitle,
-        view_info_message,
+        subbutton_with_icon, tr, tsubtitle, view_info_message,
     },
     message_handler::ForgeKind,
     state::{
@@ -41,9 +40,9 @@ impl MenuEditMods {
                     .shaping(widget::text::Shaping::Advanced),
                 progress.view()
             ]
-                .padding(10)
-                .spacing(10)
-                .into();
+            .padding(10)
+            .spacing(10)
+            .into();
         }
 
         let menu_main = widget::Column::new()
@@ -94,25 +93,29 @@ impl MenuEditMods {
                         icons::refresh_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Check for updates", "فحص التحديثات"),
                     )
-                        .on_press(ManageModsMessage::UpdateCheck.into()),
+                    .on_press(ManageModsMessage::UpdateCheck.into()),
                     ctx_button_icon(
                         icons::file_info_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Export list as text", "تصدير القائمة كنص"),
                     )
-                        .on_press(ExportModsTextMessage::Open.into()),
+                    .on_press(ExportModsTextMessage::Open.into()),
                     ctx_button_icon(
                         icons::file_zip_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Export QMP Preset", "تصدير بريسيت QMP"),
                     )
-                        .on_press(EditPresetsMessage::Open.into()),
+                    .on_press(EditPresetsMessage::Open.into()),
                     widget::horizontal_rule(1).style(barthin),
                     ctx_button_icon(
                         icons::download_s(CTXI_SIZE),
-                        tr(&self.ui_lang, "See recommended mods", "عرض المودات الموصى بها"),
+                        tr(
+                            &self.ui_lang,
+                            "See recommended mods",
+                            "عرض المودات الموصى بها"
+                        ),
                     )
-                    .on_press(
-                        Message::RecommendedMods(crate::state::RecommendedModMessage::Open)
-                    ),
+                    .on_press(Message::RecommendedMods(
+                        crate::state::RecommendedModMessage::Open
+                    )),
                 ]
                 .spacing(4);
 
@@ -133,16 +136,13 @@ impl MenuEditMods {
                             .is_some_and(|n| n.project_type == QueryType::Mods)
                             .then_some(ManageModsMessage::ToggleSelected.into())
                     ),
-                    ctx_button_icon(
-                        icons::bin_s(CTXI_SIZE),
-                        tr(&self.ui_lang, "Delete", "حذف"),
-                    )
+                    ctx_button_icon(icons::bin_s(CTXI_SIZE), tr(&self.ui_lang, "Delete", "حذف"),)
                         .on_press(ManageModsMessage::DeleteSelected.into()),
                     ctx_button_icon(
                         icons::file_info_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Mod Details", "تفاصيل المود"),
                     )
-                        .on_press_with(|| ModDescriptionMessage::Open(id.clone()).into()),
+                    .on_press_with(|| ModDescriptionMessage::Open(id.clone()).into()),
                     ctx_button_empty(tr(&self.ui_lang, "Copy ID", "نسخ المعرف"))
                         .on_press_with(|| Message::CoreCopyText(id.get_internal_id().to_string())),
                 ]
@@ -154,26 +154,26 @@ impl MenuEditMods {
             .into(),
             Some(MenuEditModsModal::FolderMenu) => {
                 let folder_menu = column![
-                    ctx_button(tr(&self.ui_lang, "Mods Folder", "مجلد المودات")).on_press_with(|| {
-                        Message::CoreOpenPath(
-                            selected_instance.get_dot_minecraft_path().join("mods"),
-                        )
-                    }),
+                    ctx_button(tr(&self.ui_lang, "Mods Folder", "مجلد المودات")).on_press_with(
+                        || {
+                            Message::CoreOpenPath(
+                                selected_instance.get_dot_minecraft_path().join("mods"),
+                            )
+                        }
+                    ),
                     ctx_button(tr(
                         &self.ui_lang,
                         "Resource Packs Folder",
                         "مجلد حزم الموارد",
                     ))
                     .on_press_with(|| {
-                        Message::CoreOpenPath(
-                            selected_instance.get_dot_minecraft_path().join(
-                                if self.file_data.details.is_legacy_texturepacks() {
-                                    "texturepacks"
-                                } else {
-                                    "resourcepacks"
-                                },
-                            ),
-                        )
+                        Message::CoreOpenPath(selected_instance.get_dot_minecraft_path().join(
+                            if self.file_data.details.is_legacy_texturepacks() {
+                                "texturepacks"
+                            } else {
+                                "resourcepacks"
+                            },
+                        ))
                     }),
                     ctx_button(tr(&self.ui_lang, "Shaders Folder", "مجلد الشيدرز")).on_press_with(
                         || {
@@ -184,11 +184,12 @@ impl MenuEditMods {
                             )
                         },
                     ),
-                    ctx_button(tr(&self.ui_lang, "Datapacks Folder", "مجلد الداتاباك")).on_press_with(|| {
-                        Message::CoreOpenPath(
-                            selected_instance.get_dot_minecraft_path().join("datapacks"),
-                        )
-                    }),
+                    ctx_button(tr(&self.ui_lang, "Datapacks Folder", "مجلد الداتاباك"))
+                        .on_press_with(|| {
+                            Message::CoreOpenPath(
+                                selected_instance.get_dot_minecraft_path().join("datapacks"),
+                            )
+                        }),
                 ]
                 .spacing(4);
 
@@ -202,7 +203,7 @@ impl MenuEditMods {
                         icons::file_jar_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Mod", "مود"),
                     )
-                        .on_press(addfile_msg(QueryType::Mods)),
+                    .on_press(addfile_msg(QueryType::Mods)),
                     ctx_button_empty(tr(&self.ui_lang, "Shader Pack", "حزمة شيدر"))
                         .on_press(addfile_msg(QueryType::Shaders)),
                     ctx_button_empty(tr(&self.ui_lang, "Resource Pack", "حزمة موارد"))
@@ -237,17 +238,17 @@ impl MenuEditMods {
             tr(&self.ui_lang, "Open...", "فتح..."),
             14,
         )
-            .padding(TOP_PADDING)
-            .on_press(
-                ManageModsMessage::SetModal(
-                    if let Some(MenuEditModsModal::FolderMenu) = self.ui_state.modal {
-                        None
-                    } else {
-                        Some(MenuEditModsModal::FolderMenu)
-                    },
-                )
-                .into(),
-            );
+        .padding(TOP_PADDING)
+        .on_press(
+            ManageModsMessage::SetModal(
+                if let Some(MenuEditModsModal::FolderMenu) = self.ui_state.modal {
+                    None
+                } else {
+                    Some(MenuEditModsModal::FolderMenu)
+                },
+            )
+            .into(),
+        );
 
         // .on_press(ManageModsMessage::AddFile(false).into())
         let add_file_btn = button_with_icon(
@@ -255,27 +256,23 @@ impl MenuEditMods {
             tr(&self.ui_lang, "Add File...", "إضافة ملف..."),
             14,
         )
-            .padding(TOP_PADDING)
-            .on_press(
-                ManageModsMessage::SetModal(
-                    if let Some(MenuEditModsModal::AddFile) = self.ui_state.modal {
-                        None
-                    } else {
-                        Some(MenuEditModsModal::AddFile)
-                    },
-                )
-                .into(),
-            );
+        .padding(TOP_PADDING)
+        .on_press(
+            ManageModsMessage::SetModal(
+                if let Some(MenuEditModsModal::AddFile) = self.ui_state.modal {
+                    None
+                } else {
+                    Some(MenuEditModsModal::AddFile)
+                },
+            )
+            .into(),
+        );
 
         widget::scrollable(
             column![
                 column![
                     row![
-                        button_with_icon(
-                            icons::back_s(13),
-                            tr(&self.ui_lang, "Back", "رجوع"),
-                            14,
-                        )
+                        button_with_icon(icons::back_s(13), tr(&self.ui_lang, "Back", "رجوع"), 14,)
                             .padding(TOP_PADDING)
                             .on_press(back_to_launch_screen(None)),
                         open_folders_btn,
@@ -293,22 +290,22 @@ impl MenuEditMods {
                     "Download more content or manage patches.",
                     "نزّل محتوى إضافيًا أو أدِر الباتشات.",
                 ))
-                    .size(11)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                .size(11)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
                 column![
                     button_with_icon(
                         icons::download_s(15),
                         tr(&self.ui_lang, "Download Content...", "تنزيل محتوى..."),
                         14,
                     )
-                        .on_press(InstallModsMessage::Open.into()),
+                    .on_press(InstallModsMessage::Open.into()),
                     button_with_icon(
                         icons::file_jar(),
                         tr(&self.ui_lang, "Jarmod Patches", "باتشات Jarmod"),
                         14,
                     )
-                        .on_press(ManageJarModsMessage::Open.into()),
+                    .on_press(ManageJarModsMessage::Open.into()),
                 ]
                 .spacing(5),
                 self.get_profiles_pane(selected_instance),
@@ -349,13 +346,10 @@ impl MenuEditMods {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "profile".to_owned());
-            let label_row: Element<'_> = row![
-                icons::play_s(11),
-                widget::text(name).size(12),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center)
-            .into();
+            let label_row: Element<'_> = row![icons::play_s(11), widget::text(name).size(12),]
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .into();
             col = col.push(
                 row![
                     widget::button(label_row)
@@ -375,13 +369,19 @@ impl MenuEditMods {
 
     fn get_mod_update_pane(&'_ self, tick_timer: usize) -> Column<'_> {
         if self.updates.check_handle.is_some() {
-            column![widget::text(format!(
-                "{}{}",
-                tr(&self.ui_lang, "Checking for mod updates", "جارٍ فحص تحديثات المودات"),
-                dots(tick_timer)
-            ))
-            .size(12)
-            .shaping(widget::text::Shaping::Advanced)]
+            column![
+                widget::text(format!(
+                    "{}{}",
+                    tr(
+                        &self.ui_lang,
+                        "Checking for mod updates",
+                        "جارٍ فحص تحديثات المودات"
+                    ),
+                    dots(tick_timer)
+                ))
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced)
+            ]
         } else if self.updates.available.is_empty() {
             column![]
         } else {
@@ -411,9 +411,9 @@ impl MenuEditMods {
                     "Checked updates will be installed. Uncheck a mod to skip it.",
                     "ستُثبَّت التحديثات المحددة. ألغِ تحديد مود لتخطيه.",
                 ))
-                    .size(11)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                .size(11)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
                 widget::column(self.updates.available.iter().enumerate().map(
                     |(i, (id, update_name, is_enabled))| {
                         let title = self
@@ -442,7 +442,7 @@ impl MenuEditMods {
                     tr(&self.ui_lang, "Update", "تحديث"),
                     16,
                 )
-                    .on_press(ManageModsMessage::UpdatePerform.into()),
+                .on_press(ManageModsMessage::UpdatePerform.into()),
             ]
             .padding(5)
             .spacing(10)
@@ -510,14 +510,9 @@ impl MenuEditMods {
             },
 
             Loader::Forge => widget::Column::new()
-                .push_maybe(
-                    matches!(kind, InstanceKind::Client).then(|| {
-                        Self::get_optifine_install_button(
-                            &self.ui_lang,
-                            &self.file_data.config,
-                        )
-                    }),
-                )
+                .push_maybe(matches!(kind, InstanceKind::Client).then(|| {
+                    Self::get_optifine_install_button(&self.ui_lang, &self.file_data.config)
+                }))
                 .push(Self::get_uninstall_panel(
                     &self.ui_lang,
                     self.file_data.config.mod_type,
@@ -534,7 +529,7 @@ impl MenuEditMods {
                     .size(14)
                     .shaping(widget::text::Shaping::Advanced),
                 )
-                    .on_press(Message::InstallForge(ForgeKind::OptiFine)),
+                .on_press(Message::InstallForge(ForgeKind::OptiFine)),
                 Self::get_uninstall_panel(&self.ui_lang, self.file_data.config.mod_type),
             ]
             .spacing(5)
@@ -582,11 +577,15 @@ impl MenuEditMods {
             })
         } else {
             widget::button(
-                widget::text(tr(lang, "Install OptiFine with Forge", "تثبيت OptiFine مع Forge"))
-                    .size(14)
-                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "Install OptiFine with Forge",
+                    "تثبيت OptiFine مع Forge",
+                ))
+                .size(14)
+                .shaping(widget::text::Shaping::Advanced),
             )
-                .on_press(InstallOptifineMessage::ScreenOpen.into())
+            .on_press(InstallOptifineMessage::ScreenOpen.into())
         }
     }
 
@@ -849,8 +848,7 @@ impl MenuEditMods {
         }
 
         row![query_button(
-            widget::text(tr(&self.ui_lang, "All", "الكل"))
-                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(&self.ui_lang, "All", "الكل")).shaping(widget::text::Shaping::Advanced),
             self.content_filter.is_none(),
             None
         )]
@@ -860,9 +858,7 @@ impl MenuEditMods {
             let is_selected = self.content_filter.is_some_and(|n| n == *filter);
             let label = match filter {
                 QueryType::Mods => tr(&self.ui_lang, "Mods", "المودات"),
-                QueryType::ResourcePacks => {
-                    tr(&self.ui_lang, "Resource Packs", "حزم الموارد")
-                }
+                QueryType::ResourcePacks => tr(&self.ui_lang, "Resource Packs", "حزم الموارد"),
                 QueryType::Shaders => tr(&self.ui_lang, "Shaders", "الشيدرز"),
                 QueryType::ModPacks => tr(&self.ui_lang, "Modpacks", "المودباكات"),
                 QueryType::DataPacks => tr(&self.ui_lang, "Data Packs", "الداتاباك"),

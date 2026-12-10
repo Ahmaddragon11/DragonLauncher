@@ -83,7 +83,8 @@ fn glass_button<'a>(
 ) -> widget::Button<'a, Message, LauncherTheme> {
     widget::button(
         row![
-            glass_img(handle, icon_height),
+            // Icons enlarged (+6px) so the glass pack art reads clearly.
+            glass_img(handle, icon_height + 6),
             widget::text(label)
                 .size(font_size)
                 .shaping(widget::text::Shaping::Advanced)
@@ -105,9 +106,7 @@ fn tab_glass_icon(tab: LaunchTab) -> &'static LazyLock<widget::image::Handle> {
     }
 }
 
-pub(super) fn import_description(
-    lang: &str,
-) -> widget::Row<'static, Message, LauncherTheme> {
+pub(super) fn import_description(lang: &str) -> widget::Row<'static, Message, LauncherTheme> {
     row![
         icons::upload_s(11),
         column![
@@ -119,9 +118,9 @@ pub(super) fn import_description(
                 "(MultiMC/Prism/DragonLauncher...)",
                 "(MultiMC/Prism/DragonLauncher...)",
             ))
-                .size(10)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced)
+            .size(10)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced)
         ]
     ]
     .align_y(Alignment::Center)
@@ -133,7 +132,38 @@ impl Launcher {
         &'element self,
         menu: &'element MenuLaunch,
     ) -> Element<'element> {
-        widget::stack!(
+        let lang = self.config.c_language();
+        let body: Element<'element> = if menu.sidebar_collapsed {
+            // Collapsed: slim rail on the sidebar side (right in Arabic RTL,
+            // left otherwise) + content at full width.
+            let rail = widget::container(
+                column![
+                    tooltip(
+                        widget::button(icons::back_s(16))
+                            .padding([6, 10])
+                            .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                            .on_press(MainMenuMessage::ToggleSidebar.into()),
+                        tr(lang, "Expand sidebar", "توسيع الشريط الجانبي"),
+                        Position::Bottom,
+                    ),
+                    get_sidebar_settings_button(lang),
+                ]
+                .spacing(6)
+                .padding(6),
+            )
+            .width(52)
+            .height(Length::Fill)
+            .style(|t: &LauncherTheme| t.style_container_bg(0.0, Some(Color::ExtraDark)));
+            let content = widget::mouse_area(self.get_tab(menu))
+                .on_press(Message::CoreHideModal)
+                .width(Length::Fill)
+                .height(Length::Fill);
+            if menu.sidebar_rtl {
+                row![content, rail].width(Length::Fill).height(Length::Fill).into()
+            } else {
+                row![rail, content].width(Length::Fill).height(Length::Fill).into()
+            }
+        } else {
             widget::pane_grid(&menu.sidebar_grid_state, |_, is_sidebar, _| {
                 widget::mouse_area(if *is_sidebar {
                     self.get_sidebar(menu)
@@ -144,10 +174,12 @@ impl Launcher {
                 .into()
             })
             .on_resize(5, |t| SidebarMessage::Resize(t.ratio).into())
-        )
-        .push_maybe(Self::sidebar_context_menu(menu, self.config.c_language()))
-        .push_maybe(self.sidebar_drag_tooltip(menu))
-        .into()
+            .into()
+        };
+        widget::stack!(body)
+            .push_maybe(Self::sidebar_context_menu(menu, self.config.c_language()))
+            .push_maybe(self.sidebar_drag_tooltip(menu))
+            .into()
     }
 
     fn get_tab<'a>(&'a self, menu: &'a MenuLaunch) -> Element<'a> {
@@ -157,9 +189,7 @@ impl Launcher {
             match menu.tab {
                 LaunchTab::Buttons => self.get_tab_main(menu, selected),
                 LaunchTab::Log => self.get_tab_logs(menu, selected.kind).into(),
-                LaunchTab::Screenshots => {
-                    get_tab_screenshots(selected, self.config.c_language())
-                }
+                LaunchTab::Screenshots => get_tab_screenshots(selected, self.config.c_language()),
                 LaunchTab::Worlds => get_tab_worlds(selected, self.config.c_language()),
                 LaunchTab::Files => get_tab_files(selected, self.config.c_language()),
                 LaunchTab::Edit => {
@@ -232,9 +262,12 @@ impl Launcher {
                     .map(|n| view_info_message(n, MainMenuMessage::SetInfoMessage(None).into()))
             )
             .push(
+                // Uniform breathing room around every tab page so content
+                // reads as organized sections, not one long article column.
                 widget::container(tab_body)
                     .width(Length::Fill)
                     .height(Length::Fill)
+                    .padding(12)
                     .style(|t: &LauncherTheme| t.style_container_bg(0.0, None)),
             )
         )
@@ -249,13 +282,9 @@ impl Launcher {
                             //     .on_press(Message::ExportInstanceOpen),
                             ctx_button_icon(
                                 icons::file_gear_s(CTXI_SIZE),
-                                tr(
-                                    self.config.c_language(),
-                                    "Create Shortcut",
-                                    "إنشاء اختصار",
-                                ),
+                                tr(self.config.c_language(), "Create Shortcut", "إنشاء اختصار",),
                             )
-                                .on_press(ShortcutMessage::Open.into()),
+                            .on_press(ShortcutMessage::Open.into()),
                         ]
                         .push_maybe(mmc_import.then_some(widget::horizontal_rule(1)))
                         .push_maybe(mmc_import.then(|| {
@@ -277,15 +306,17 @@ impl Launcher {
         } else {
             None
         })
-        .push_maybe(if let Some(LaunchModal::CommandPalette(query)) = &menu.modal {
-            Some(widget::center(get_command_palette(
-                query,
-                self.selected_instance.as_ref(),
-                self.config.c_language(),
-            )))
-        } else {
-            None
-        })
+        .push_maybe(
+            if let Some(LaunchModal::CommandPalette(query)) = &menu.modal {
+                Some(widget::center(get_command_palette(
+                    query,
+                    self.selected_instance.as_ref(),
+                    self.config.c_language(),
+                )))
+            } else {
+                None
+            },
+        )
         .into()
     }
 
@@ -381,9 +412,10 @@ impl Launcher {
         // running state as a single accent pill instead of loose icon+text.
         let header_icon: Option<Element> = instance_icon_id(selected)
             .and_then(|id| instance_icon_handle(&id))
+            .or_else(|| instance_icon_handle(edition_icon_id(selected.kind)))
             .map(|handle| {
-                widget::container(widget::image(handle).width(28))
-                    .padding(4)
+                widget::container(widget::image(handle).width(40))
+                    .padding(6)
                     .style(|t: &LauncherTheme| t.style_container_bg(8.0, Some(Color::Dark)))
                     .into()
             });
@@ -413,7 +445,7 @@ impl Launcher {
                 .push_maybe({
                     let skin = instance_skin_path(&selected.get_instance_path());
                     skin.exists()
-                        .then(|| widget::image(widget::image::Handle::from_path(skin)).height(36))
+                        .then(|| widget::image(widget::image::Handle::from_path(skin)).height(44))
                 })
                 .push(widget::text(selected.get_name()).font(FONT_MONO).size(22))
                 .push_maybe(running_pill)
@@ -438,9 +470,7 @@ impl Launcher {
                         &format!(
                             "{mods_count} mods · {worlds_count} worlds · {shots_count} screenshots"
                         ),
-                        &format!(
-                            "{mods_count} مودات · {worlds_count} عوالم · {shots_count} لقطات"
-                        ),
+                        &format!("{mods_count} مودات · {worlds_count} عوالم · {shots_count} لقطات"),
                     )
                 ))
                 .size(12)
@@ -534,11 +564,8 @@ impl Launcher {
 
         column![
             row![
-                small_button(
-                    icons::file_s(12),
-                    tr(lang, "Copy Log", "نسخ السجل"),
-                )
-                .on_press(GameLogMessage::Copy.into()),
+                small_button(icons::file_s(12), tr(lang, "Copy Log", "نسخ السجل"),)
+                    .on_press(GameLogMessage::Copy.into()),
                 small_button(
                     icons::upload_s(12),
                     tr(lang, "Share Logs (mclo.gs)", "مشاركة السجل (mclo.gs)"),
@@ -555,9 +582,9 @@ impl Launcher {
                     " Having issues? Copy and send the game log for support",
                     " تواجه مشكلة؟ انسخ سجل اللعبة وأرسله للدعم",
                 ))
-                    .size(12)
-                    .width(Length::Fill)
-                    .shaping(widget::text::Shaping::Advanced),
+                .size(12)
+                .width(Length::Fill)
+                .shaping(widget::text::Shaping::Advanced),
                 widget::mouse_area(widget::container(icons::arrow_up_s(12))).on_press(
                     GameLogMessage::Action(text_editor::Action::Move(text_editor::Motion::PageUp))
                         .into()
@@ -586,26 +613,24 @@ impl Launcher {
                 .size(18)
                 .shaping(widget::text::Shaping::Advanced),
             ]
-            .push_maybe((!hints.is_empty()).then_some(
-                column![
-                    widget::text(tr(lang, "Possible causes & fixes:", "أسباب محتملة وحلول:"))
-                        .size(13)
-                        .style(tsubtitle)
-                        .shaping(widget::text::Shaping::Advanced),
-                    widget::column(
-                        hints
-                            .iter()
-                            .map(|hint| {
-                                widget::text(format!("• {hint}"))
-                                    .size(12)
-                                    .style(tsubtitle)
-                                    .into()
-                            })
-                    )
-                    .spacing(2),
-                ]
-                .spacing(3),
-            ))
+            .push_maybe(
+                (!hints.is_empty()).then_some(
+                    column![
+                        widget::text(tr(lang, "Possible causes & fixes:", "أسباب محتملة وحلول:"))
+                            .size(13)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                        widget::column(hints.iter().map(|hint| {
+                            widget::text(format!("• {hint}"))
+                                .size(12)
+                                .style(tsubtitle)
+                                .into()
+                        }))
+                        .spacing(2),
+                    ]
+                    .spacing(3),
+                ),
+            )
             .spacing(5)
         }))
         .push_maybe(
@@ -634,11 +659,13 @@ impl Launcher {
             .push(widget::Space::with_height(10))
         } else {
             let dots = ".".repeat((self.tick_timer % 3) + 1);
-            column![widget::text(format!(
-                "{}{dots}",
-                tr(self.config.c_language(), "Loading", "جارٍ التحميل")
-            ))
-            .shaping(widget::text::Shaping::Advanced)]
+            column![
+                widget::text(format!(
+                    "{}{dots}",
+                    tr(self.config.c_language(), "Loading", "جارٍ التحميل")
+                ))
+                .shaping(widget::text::Shaping::Advanced)
+            ]
             .padding(10)
         };
 
@@ -679,15 +706,11 @@ impl Launcher {
                     widget::text(format!(
                         " {} {}",
                         8,
-                        tr(
-                            self.config.c_language(),
-                            "results found",
-                            "نتائج موجودة"
-                        )
+                        tr(self.config.c_language(), "results found", "نتائج موجودة")
                     ))
-                        .size(10)
-                        .style(|t: &LauncherTheme| t.style_text(Color::Mid))
-                        .shaping(widget::text::Shaping::Advanced),
+                    .size(10)
+                    .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                    .shaping(widget::text::Shaping::Advanced),
                 ]
                 .padding([5, 4])
                 .spacing(4),
@@ -702,7 +725,21 @@ impl Launcher {
                     get_sidebar_new_button(self.config.c_language()),
                     get_sidebar_search_button(search.is_some(), self.config.c_language()),
                     get_sidebar_new_folder_button(self.config.c_language()),
-                    get_sidebar_settings_button(self.config.c_language())
+                    get_sidebar_settings_button(self.config.c_language()),
+                    tooltip(
+                        widget::button(icons::back_s(14))
+                            .padding([4, 8])
+                            .style(|t: &LauncherTheme, s| {
+                                t.style_button(s, StyleButton::RoundDark)
+                            })
+                            .on_press(MainMenuMessage::ToggleSidebar.into()),
+                        tr(
+                            self.config.c_language(),
+                            "Collapse sidebar",
+                            "طي الشريط الجانبي"
+                        ),
+                        Position::Bottom,
+                    )
                 ]
                 .padding(3)
                 .spacing(3)
@@ -759,15 +796,15 @@ impl Launcher {
 
         let lang = self.config.c_language();
         column![
-            row![widget::text(tr(lang, " Accounts:", " الحسابات:"))
-                .size(14)
-                .width(Length::Fill)
-                .shaping(widget::text::Shaping::Advanced)]
+            row![
+                widget::text(tr(lang, " Accounts:", " الحسابات:"))
+                    .size(14)
+                    .width(Length::Fill)
+                    .shaping(widget::text::Shaping::Advanced)
+            ]
             .push_maybe(
                 (!self.accounts.has_selected_offline()).then_some(
-                    widget::button(
-                        widget::text(tr(lang, "Logout", "تسجيل الخروج")).size(11)
-                    )
+                    widget::button(widget::text(tr(lang, "Logout", "تسجيل الخروج")).size(11))
                         .padding(3)
                         .on_press(AccountMessage::LogoutCheck.into())
                         .style(|n: &LauncherTheme, status| n
@@ -782,8 +819,8 @@ impl Launcher {
                     tr(lang, "Enter username...", "أدخل اسم المستخدم..."),
                     &self.config.username,
                 )
-                    .on_input(|t| MainMenuMessage::UsernameSet(t).into())
-                    .width(Length::Fill),
+                .on_input(|t| MainMenuMessage::UsernameSet(t).into())
+                .width(Length::Fill),
             ),
         )
         .padding(Padding::from(5).top(0).bottom(7))
@@ -810,7 +847,11 @@ impl Launcher {
         } else if self.config.username.contains(' ') && is_offline {
             tooltip(
                 play_button,
-                tr(lang, "Username contains spaces!", "اسم المستخدم يحتوي مسافات!"),
+                tr(
+                    lang,
+                    "Username contains spaces!",
+                    "اسم المستخدم يحتوي مسافات!",
+                ),
                 Position::Bottom,
             )
         } else if self.instances.is_running(selected) {
@@ -839,9 +880,7 @@ impl Launcher {
         }
     }
 
-    fn get_files_button(
-        lang: &str,
-    ) -> widget::Button<'_, Message, LauncherTheme> {
+    fn get_files_button(lang: &str) -> widget::Button<'_, Message, LauncherTheme> {
         // Opens the in-launcher file browser tab; the system file manager
         // is available from a dedicated button inside that tab.
         glass_button(&GLASS_FOLDER, tr(lang, "Files", "الملفات"), 16, 20)
@@ -889,10 +928,7 @@ impl Launcher {
     }
 }
 
-fn search_input<'a>(
-    search: &'a str,
-    lang: &'a str,
-) -> widget::Stack<'a, Message, LauncherTheme> {
+fn search_input<'a>(search: &'a str, lang: &'a str) -> widget::Stack<'a, Message, LauncherTheme> {
     widget::stack!(
         widget::text_input(tr(lang, "Type to search...", "اكتب للبحث..."), search)
             .on_input(|s| MainMenuMessage::Modal(Some(LaunchModal::SSearch(s))).into())
@@ -918,9 +954,7 @@ fn search_input<'a>(
     )
 }
 
-fn get_sidebar_settings_button(
-    lang: &str,
-) -> widget::Tooltip<'static, Message, LauncherTheme> {
+fn get_sidebar_settings_button(lang: &str) -> widget::Tooltip<'static, Message, LauncherTheme> {
     tooltip(
         widget::button(icons::gear_s(14))
             .padding([4, 8])
@@ -931,9 +965,7 @@ fn get_sidebar_settings_button(
     )
 }
 
-fn get_sidebar_new_folder_button(
-    lang: &str,
-) -> widget::Tooltip<'static, Message, LauncherTheme> {
+fn get_sidebar_new_folder_button(lang: &str) -> widget::Tooltip<'static, Message, LauncherTheme> {
     tooltip(
         widget::button(icons::folder_s(14))
             .padding([4, 8])
@@ -980,7 +1012,19 @@ fn get_sidebar_search_button(
 
 impl MenuLaunch {
     fn get_tab_selector(&'_ self, decor: bool, lang: &str) -> Element<'_> {
-        let tab_bar = row![widget::Space::with_width(5)]
+        let sidebar_toggle = tooltip(
+            widget::button(icons::back_s(14))
+                .padding([4, 8])
+                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                .on_press(MainMenuMessage::ToggleSidebar.into()),
+            if self.sidebar_collapsed {
+                tr(lang, "Expand sidebar", "توسيع الشريط الجانبي")
+            } else {
+                tr(lang, "Collapse sidebar", "طي الشريط الجانبي")
+            },
+            Position::Bottom,
+        );
+        let tab_bar = row![widget::Space::with_width(5), sidebar_toggle]
             .extend(
                 [
                     LaunchTab::Buttons,
@@ -1056,38 +1100,47 @@ fn render_tab_button<'a>(
         .align_y(Alignment::End);
 
     widget::button(
-        row![glass_img(tab_glass_icon(tab), 16), txt]
+        row![glass_img(tab_glass_icon(tab), 20), txt]
             .spacing(6)
             .align_y(Alignment::Center),
     )
-        .style(move |n: &LauncherTheme, status| {
-            // DragonLauncher pill tabs: fully rounded on all corners.
-            let shape = [!decor, !decor, !decor, !decor];
-            n.style_button(
-                status,
-                if is_warn {
-                    StyleButton::SemiWarnExtraDark(shape)
-                } else {
-                    StyleButton::SemiExtraDark(shape)
-                },
-            )
-        })
-        .on_press_maybe((menu.tab != tab).then_some(MainMenuMessage::ChangeTab(tab).into()))
-        .width(if tab == LaunchTab::Screenshots {
-            112.0
-        } else if tab == LaunchTab::Worlds {
-            92.0
-        } else {
-            TAB_BUTTON_WIDTH + 20.0
-        })
-        .height(if decor { 31.0 } else { 28.0 })
-        .padding(padding)
-        .into()
+    .style(move |n: &LauncherTheme, status| {
+        // DragonLauncher pill tabs: fully rounded on all corners.
+        let shape = [!decor, !decor, !decor, !decor];
+        n.style_button(
+            status,
+            if is_warn {
+                StyleButton::SemiWarnExtraDark(shape)
+            } else {
+                StyleButton::SemiExtraDark(shape)
+            },
+        )
+    })
+    .on_press_maybe((menu.tab != tab).then_some(MainMenuMessage::ChangeTab(tab).into()))
+    .width(if tab == LaunchTab::Screenshots {
+        112.0
+    } else if tab == LaunchTab::Worlds {
+        92.0
+    } else {
+        TAB_BUTTON_WIDTH + 20.0
+    })
+    .height(if decor { 31.0 } else { 28.0 })
+    .padding(padding)
+    .into()
 }
 
 /// Ready-made per-instance icons styled like Minecraft blocks (procedural
 /// pixel-art textures in `assets/instance_icons/`).
 pub(crate) const INSTANCE_ICON_CHOICES: &[(&str, &str)] = &[
+    // Edition icons (bundled glass pack, 128px) for customizing an instance
+    // by its Minecraft edition/purpose, offered before the block textures.
+    ("edition_java", "Java Edition"),
+    ("edition_vanilla", "Vanilla Release"),
+    ("edition_modded", "Modded (Fabric/Forge)"),
+    ("edition_modpack", "Modpack"),
+    ("edition_server", "Server"),
+    ("edition_survival", "Survival World"),
+    ("edition_performance", "Performance"),
     ("grass", "Grass Block"),
     ("dirt", "Dirt"),
     ("stone", "Stone"),
@@ -1147,8 +1200,38 @@ pub(crate) fn set_instance_icon(instance_dir: PathBuf, id: Option<String>) {
     }
 }
 
+/// Default edition icon for instances without a custom icon: servers get
+/// the multiplayer icon, clients the Java Edition icon.
+pub(crate) fn edition_icon_id(kind: InstanceKind) -> &'static str {
+    match kind {
+        InstanceKind::Server => "edition_server",
+        InstanceKind::Client => "edition_java",
+    }
+}
+
 pub(crate) fn instance_icon_handle(id: &str) -> Option<widget::image::Handle> {
     let bytes: &[u8] = match id {
+        "edition_java" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/11_java.png").as_slice()
+        }
+        "edition_vanilla" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/02_versions.png").as_slice()
+        }
+        "edition_modded" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/03_mods.png").as_slice()
+        }
+        "edition_modpack" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/04_modpacks.png").as_slice()
+        }
+        "edition_server" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/13_multiplayer.png").as_slice()
+        }
+        "edition_survival" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/08_worlds.png").as_slice()
+        }
+        "edition_performance" => {
+            include_bytes!("../../../assets/packs/glass-icons-128/20_fps_boost.png").as_slice()
+        }
         "grass" => include_bytes!("../../../assets/instance_icons/grass.png").as_slice(),
         "dirt" => include_bytes!("../../../assets/instance_icons/dirt.png").as_slice(),
         "stone" => include_bytes!("../../../assets/instance_icons/stone.png").as_slice(),
@@ -1213,7 +1296,11 @@ fn worlds_for(minecraft_dir: &Path) -> Vec<WorldEntry> {
             });
         }
     }
-    worlds.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+    worlds.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| a.name.cmp(&b.name))
+    });
 
     if let Ok(mut cache) = WORLDS_CACHE.lock() {
         cache.insert(saves_dir, (Instant::now(), worlds.clone()));
@@ -1236,11 +1323,7 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
         widget::text(tr(lang, "Worlds", "العوالم"))
             .size(20)
             .shaping(widget::text::Shaping::Advanced),
-        widget::text(format!(
-            "{} {}",
-            worlds.len(),
-            tr(lang, "found", "موجود")
-        ))
+        widget::text(format!("{} {}", worlds.len(), tr(lang, "found", "موجود")))
             .size(12)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
@@ -1250,8 +1333,8 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
             tr(lang, "Open Saves Folder", "فتح مجلد الحفظ"),
             13,
         )
-            .padding([4, 8])
-            .on_press(Message::CoreOpenPath(saves_dir.clone())),
+        .padding([4, 8])
+        .on_press(Message::CoreOpenPath(saves_dir.clone())),
     ]
     .spacing(10)
     .align_y(Alignment::Center);
@@ -1282,10 +1365,10 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
         .map(|world| {
             let icon: Element<'static> = match &world.icon {
                 Some(path) => widget::image(widget::image::Handle::from_path(path.clone()))
-                    .width(40)
+                    .width(48)
                     .into(),
                 None => widget::image(instance_icon_handle("grass").unwrap())
-                    .width(40)
+                    .width(48)
                     .into(),
             };
             row![
@@ -1301,9 +1384,9 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
                                 tr(lang, "Last played:", "آخر لعب:"),
                                 format_datetime(world.modified)
                             ))
-                                .size(11)
-                                .style(tsubtitle)
-                                .shaping(widget::text::Shaping::Advanced),
+                            .size(11)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
                         ]
                         .spacing(2),
                     ]
@@ -1319,8 +1402,8 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
                     tr(lang, "Backup", "نسخ احتياطي"),
                     12,
                 )
-                    .padding([4, 8])
-                    .on_press(Message::WorldBackup(world.path.clone())),
+                .padding([4, 8])
+                .on_press(Message::WorldBackup(world.path.clone())),
             ]
             .spacing(8)
             .into()
@@ -1408,16 +1491,19 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
             let mut row = row![].spacing(10);
             for (name, kind) in chunk {
                 let icon = instance_icon_handle(
-                    instance_icon_id(&Instance::new(name, *kind)).as_deref().unwrap_or(""),
+                    instance_icon_id(&Instance::new(name, *kind))
+                        .as_deref()
+                        .unwrap_or(""),
                 )
+                .or_else(|| instance_icon_handle(edition_icon_id(*kind)))
                 .unwrap_or_else(|| instance_icon_handle("grass").unwrap());
                 // Uniform card: fixed width button (hoverable RoundDark),
                 // icon seated in an inner tile, name above the kind label.
                 row = row.push(
                     widget::button(
                         column![
-                            widget::container(widget::image(icon).width(36))
-                                .padding(4)
+                            widget::container(widget::image(icon).width(52))
+                                .padding(6)
                                 .style(|t: &LauncherTheme| {
                                     t.style_container_bg(8.0, Some(Color::SecondDark))
                                 }),
@@ -1440,14 +1526,10 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
                         .spacing(6)
                         .align_x(Alignment::Center),
                     )
-                    .width(116)
-                    .padding([12, 10])
-                    .style(|t: &LauncherTheme, s| {
-                        t.style_button(s, StyleButton::RoundDark)
-                    })
-                    .on_press(
-                        MainMenuMessage::InstanceSelected(Instance::new(name, *kind)).into(),
-                    ),
+                    .width(132)
+                    .padding([14, 12])
+                    .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                    .on_press(MainMenuMessage::InstanceSelected(Instance::new(name, *kind)).into()),
                 );
             }
             row.into()
@@ -1456,14 +1538,10 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
 
     Some(
         column![
-            widget::text(tr(
-                launcher.config.c_language(),
-                "Your instances",
-                "نسخك",
-            ))
-            .size(16)
-            .style(|t: &LauncherTheme| t.style_text(Color::Light))
-            .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(launcher.config.c_language(), "Your instances", "نسخك",))
+                .size(16)
+                .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                .shaping(widget::text::Shaping::Advanced),
             widget::scrollable(widget::column(rows).spacing(10).padding(5))
                 .height(Length::Fill)
                 .width(Length::Fill),
@@ -1473,11 +1551,7 @@ fn get_instance_cards(launcher: &Launcher) -> Option<Element<'static>> {
     )
 }
 
-fn get_command_palette(
-    query: &str,
-    selected: Option<&Instance>,
-    lang: &str,
-) -> Element<'static> {
+fn get_command_palette(query: &str, selected: Option<&Instance>, lang: &str) -> Element<'static> {
     // (english search key, arabic label, message)
     let mut commands: Vec<(&'static str, &'static str, Message)> = vec![
         (
@@ -1533,9 +1607,7 @@ fn get_command_palette(
     let query_lower = query.trim().to_lowercase();
     let buttons: Vec<Element<'static>> = commands
         .into_iter()
-        .filter(|(en, ar, _)| {
-            en.to_lowercase().contains(&query_lower) || ar.contains(query.trim())
-        })
+        .filter(|(en, ar, _)| en.to_lowercase().contains(&query_lower) || ar.contains(query.trim()))
         .take(8)
         .map(|(en, ar, msg)| {
             ctx_button_icon(icons::play_s(12), tr(lang, en, ar))
@@ -1569,9 +1641,9 @@ fn get_command_palette(
                 "Tip: filter by typing, e.g. \"logs\" or \"files\".",
                 "تلميح: صفِّ بالكتابة، مثال «logs» أو «files».",
             ))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
+            .size(11)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
         ]
         .spacing(6)
         .padding(10)
@@ -1659,15 +1731,12 @@ fn screenshots_for(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
     if let Ok(read_dir) = std::fs::read_dir(dir) {
         for entry in read_dir.flatten() {
             let path = entry.path();
-            let is_image = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| {
-                    matches!(
-                        e.to_ascii_lowercase().as_str(),
-                        "png" | "jpg" | "jpeg" | "webp"
-                    )
-                });
+            let is_image = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "png" | "jpg" | "jpeg" | "webp"
+                )
+            });
             if is_image {
                 let modified = entry
                     .metadata()
@@ -1693,11 +1762,7 @@ fn get_tab_screenshots<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a>
         widget::text(tr(lang, "Screenshots", "اللقطات"))
             .size(20)
             .shaping(widget::text::Shaping::Advanced),
-        widget::text(format!(
-            "{} {}",
-            shots.len(),
-            tr(lang, "found", "موجود")
-        ))
+        widget::text(format!("{} {}", shots.len(), tr(lang, "found", "موجود")))
             .size(12)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
@@ -1707,8 +1772,8 @@ fn get_tab_screenshots<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a>
             tr(lang, "Open Folder", "فتح المجلد"),
             13,
         )
-            .padding([4, 8])
-            .on_press(Message::CoreOpenPath(dir.clone())),
+        .padding([4, 8])
+        .on_press(Message::CoreOpenPath(dir.clone())),
     ]
     .spacing(10)
     .align_y(Alignment::Center);
@@ -1775,8 +1840,8 @@ fn get_tab_screenshots<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a>
                                     .size(10)
                                     .shaping(widget::text::Shaping::Advanced),
                             )
-                                .padding([2, 6])
-                                .on_press(Message::DeleteScreenshot(path.clone())),
+                            .padding([2, 6])
+                            .on_press(Message::DeleteScreenshot(path.clone())),
                         ]
                         .spacing(6)
                         .align_y(Alignment::Center),
@@ -1923,21 +1988,21 @@ fn get_tab_files<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
 }
 
 fn get_no_logs_message<'a>(lang: &str) -> Column<'a> {
-    column![widget::text(tr(lang, "No logs found", "لا سجلات موجودة"))
-        .style(|t: &LauncherTheme| t.style_text(Color::Mid))
-        .shaping(widget::text::Shaping::Advanced)]
-        // WARN: non x86_64
-        .push_maybe(
-            cfg!(not(target_arch = "x86_64")).then_some(widget::text(tr(
-                lang,
-                "This version is experimental.",
-                "هذه النسخة تجريبية.",
-            ))),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(10)
-        .spacing(10)
+    column![
+        widget::text(tr(lang, "No logs found", "لا سجلات موجودة"))
+            .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+            .shaping(widget::text::Shaping::Advanced)
+    ]
+    // WARN: non x86_64
+    .push_maybe(cfg!(not(target_arch = "x86_64")).then_some(widget::text(tr(
+        lang,
+        "This version is experimental.",
+        "هذه النسخة تجريبية.",
+    ))))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .padding(10)
+    .spacing(10)
 }
 
 fn get_footer_text(lang: &str) -> widget::Column<'static, Message, LauncherTheme> {
@@ -1994,8 +2059,8 @@ fn get_sidebar_new_button(lang: &str) -> widget::Button<'static, Message, Launch
                 .size(14)
                 .shaping(widget::text::Shaping::Advanced)
         ]
-            .align_y(Alignment::Center)
-            .spacing(8),
+        .align_y(Alignment::Center)
+        .spacing(8),
     )
     .padding([4, 10])
     .style(move |n, status| n.style_button(status, StyleButton::RoundDark))

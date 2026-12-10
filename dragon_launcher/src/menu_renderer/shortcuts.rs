@@ -102,10 +102,13 @@ impl MenuShortcut {
                         .on_toggle(|t| ShortcutMessage::ToggleAddToMenu(t).into())
                         .size(12)
                         .text_size(12),
-                    widget::checkbox(tr(lang, "Add to Desktop", "إضافة إلى سطح المكتب"), self.add_to_desktop)
-                        .on_toggle(|t| ShortcutMessage::ToggleAddToDesktop(t).into())
-                        .size(12)
-                        .text_size(12),
+                    widget::checkbox(
+                        tr(lang, "Add to Desktop", "إضافة إلى سطح المكتب"),
+                        self.add_to_desktop
+                    )
+                    .on_toggle(|t| ShortcutMessage::ToggleAddToDesktop(t).into())
+                    .size(12)
+                    .text_size(12),
                     widget::Space::with_height(4),
                     tooltip_maybe(
                         disabled_tooltip,
@@ -114,11 +117,11 @@ impl MenuShortcut {
                             tr(lang, "Create Shortcut", "إنشاء الاختصار"),
                             14
                         )
-                            .on_press_maybe(
-                                disabled_tooltip
-                                    .is_none()
-                                    .then_some(ShortcutMessage::SaveMenu.into())
-                            )
+                        .on_press_maybe(
+                            disabled_tooltip
+                                .is_none()
+                                .then_some(ShortcutMessage::SaveMenu.into())
+                        )
                     ),
                 ]
                 .spacing(1)
@@ -130,13 +133,17 @@ impl MenuShortcut {
                     "Or save a shortcut file to use anywhere",
                     "أو احفظ ملف اختصار لاستخدامه في أي مكان"
                 ))
-                    .size(14)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
-                widget::text(tr(lang, "(May not work everywhere)", "(قد لا يعمل في كل مكان)"))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                .size(14)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "(May not work everywhere)",
+                    "(قد لا يعمل في كل مكان)"
+                ))
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
                 widget::Space::with_height(5),
                 tooltip_maybe(
                     disabled_tooltip,
@@ -145,11 +152,11 @@ impl MenuShortcut {
                         tr(lang, "Export Shortcut File...", "تصدير ملف الاختصار..."),
                         14
                     )
-                        .on_press_maybe(
-                            disabled_tooltip
-                                .is_none()
-                                .then_some(ShortcutMessage::SaveCustom.into())
-                        )
+                    .on_press_maybe(
+                        disabled_tooltip
+                            .is_none()
+                            .then_some(ShortcutMessage::SaveCustom.into())
+                    )
                 ),
             ])
             .padding(10)
@@ -165,7 +172,11 @@ impl MenuShortcut {
             if self.account_offline.trim().is_empty() {
                 Some(tr(lang, "Username is empty", "اسم المستخدم فارغ"))
             } else if self.account_offline.contains(' ') {
-                Some(tr(lang, "Username has spaces", "اسم المستخدم يحتوي على مسافات"))
+                Some(tr(
+                    lang,
+                    "Username has spaces",
+                    "اسم المستخدم يحتوي على مسافات",
+                ))
             } else {
                 None
             }
@@ -203,7 +214,7 @@ impl MenuShortcut {
                 tr(lang, "Description:", "الوصف:"),
                 widget::text_input(
                     tr(lang, "Leave blank for none", "اتركه فارغًا لعدم وجود وصف"),
-                    &self.shortcut.description
+                    &self.shortcut.description,
                 )
                 .size(14)
                 .on_input(|n| ShortcutMessage::EditDescription(n).into()),
@@ -222,7 +233,7 @@ impl MenuShortcut {
                 (self.account == AccountState::OFFLINE_ACCOUNT_NAME).then_some(
                     widget::text_input(
                         tr(lang, "Enter username...", "أدخل اسم المستخدم..."),
-                        &self.account_offline
+                        &self.account_offline,
                     )
                     .size(14)
                     .width(Length::Fill)

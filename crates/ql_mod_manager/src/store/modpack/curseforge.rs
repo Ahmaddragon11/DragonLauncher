@@ -78,10 +78,11 @@ impl PackFile {
             return Ok(());
         };
 
-        let path = dirs
-            .get(query_type)
-            .ok_or(PackError::ModpackInModpack)?
-            .join(&query.data.fileName);
+        let path = ql_core::file_utils::safe_file_join(
+            dirs.get(query_type).ok_or(PackError::ModpackInModpack)?,
+            &query.data.fileName,
+        )
+        .ok_or(PackError::ModpackInModpack)?;
         if path.is_file() {
             let metadata = tokio::fs::metadata(&path).await.path(&path)?;
             let got_len = metadata.len();

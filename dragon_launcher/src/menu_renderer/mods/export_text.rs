@@ -64,9 +64,9 @@ impl MenuExportModsText {
                         "Simple text file with mod names, one per line",
                         "ملف نصي بسيط بأسماء المودات، اسم في كل سطر"
                     ))
-                        .size(13)
-                        .style(tsubtitle)
-                        .shaping(widget::text::Shaping::Advanced),
+                    .size(13)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
                 ]
                 .spacing(4),
                 widget::horizontal_space(),
@@ -76,18 +76,18 @@ impl MenuExportModsText {
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .padding([8, 16])
-                        .on_press(ExportModsTextMessage::CopyPlainTextToClipboard.into()),
+                    .padding([8, 16])
+                    .on_press(ExportModsTextMessage::CopyPlainTextToClipboard.into()),
                     widget::button(
                         widget::text(tr(lang, "Save", "حفظ"))
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .padding([8, 16])
-                        .style(|theme: &LauncherTheme, status| {
-                            theme.style_button(status, StyleButton::FlatDark)
-                        })
-                        .on_press(ExportModsTextMessage::ExportAsPlainText.into()),
+                    .padding([8, 16])
+                    .style(|theme: &LauncherTheme, status| {
+                        theme.style_button(status, StyleButton::FlatDark)
+                    })
+                    .on_press(ExportModsTextMessage::ExportAsPlainText.into()),
                 ]
                 .spacing(12)
             ]
@@ -106,9 +106,9 @@ impl MenuExportModsText {
                         "Markdown file with clickable mod links",
                         "ملف Markdown بروابط مودات قابلة للنقر"
                     ))
-                        .size(13)
-                        .style(tsubtitle)
-                        .shaping(widget::text::Shaping::Advanced),
+                    .size(13)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
                 ]
                 .spacing(4),
                 widget::horizontal_space(),
@@ -118,19 +118,19 @@ impl MenuExportModsText {
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .padding([8, 16])
-                        .on_press(ExportModsTextMessage::CopyMarkdownToClipboard.into()),
+                    .padding([8, 16])
+                    .on_press(ExportModsTextMessage::CopyMarkdownToClipboard.into()),
                     widget::button(
                         widget::text(tr(lang, "Save", "حفظ"))
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .padding([8, 16])
-                        .style(|theme: &LauncherTheme, status| {
-                            use crate::stylesheet::widgets::StyleButton;
-                            theme.style_button(status, StyleButton::FlatDark)
-                        })
-                        .on_press(ExportModsTextMessage::ExportAsMarkdown.into())
+                    .padding([8, 16])
+                    .style(|theme: &LauncherTheme, status| {
+                        use crate::stylesheet::widgets::StyleButton;
+                        theme.style_button(status, StyleButton::FlatDark)
+                    })
+                    .on_press(ExportModsTextMessage::ExportAsMarkdown.into())
                 ]
                 .spacing(12)
             ]
@@ -159,7 +159,7 @@ impl MenuExportModsText {
                 tr(
                     lang,
                     "No mods selected - please select some mods first",
-                    "لم يتم تحديد مودات - يُرجى تحديد بعض المودات أولًا"
+                    "لم يتم تحديد مودات - يُرجى تحديد بعض المودات أولًا",
                 )
                 .to_string()
             } else if lang == "ar" {

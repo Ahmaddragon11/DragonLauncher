@@ -41,6 +41,8 @@ pub enum ForgeInstallError {
     #[error("NeoForge only supports Minecraft 1.20.2 and above, your version is outdated")]
     NeoForgeOutdatedMinecraft,
 
+    #[error("{FORGE_INSTALL_ERR_PREFIX}invalid data from installer/server: {0}")]
+    InvalidData(String),
     #[error("{FORGE_INSTALL_ERR_PREFIX}zip: {0}")]
     Zip(#[from] zip::result::ZipError),
     #[error("{FORGE_INSTALL_ERR_PREFIX}couldn't read file {1} from zip:\n{0}")]

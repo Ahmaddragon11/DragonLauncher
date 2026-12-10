@@ -343,11 +343,7 @@ impl LauncherConfig {
 
     /// UI language code: "ar" for Arabic, "en" otherwise.
     pub fn c_language(&self) -> &str {
-        match self
-            .ui
-            .as_ref()
-            .and_then(|n| n.language.as_deref())
-        {
+        match self.ui.as_ref().and_then(|n| n.language.as_deref()) {
             Some("ar") => "ar",
             _ => "en",
         }

@@ -4,7 +4,7 @@ use std::{
 };
 
 use ql_core::{
-    GenericProgress, Instance, InstanceConfigJson, download, err, file_utils, info,
+    GenericProgress, Instance, InstanceConfigJson, RequestError, download, err, file_utils, info,
     json::VersionDetails, pt,
 };
 
@@ -100,6 +100,7 @@ impl ModDownloader {
         dependent: Option<&str>,
         manually_installed: bool,
     ) -> Result<(), ModError> {
+        self.ensure_not_cancelled(&id)?;
         let project_info = if let Some(n) = self.info.get(&id) {
             info!("Getting project info (name: {})", n.title);
             n.clone()
@@ -130,6 +131,7 @@ impl ModDownloader {
         }
 
         print_downloading_message(&project_info, dependent);
+        self.ensure_not_cancelled(&id)?;
         let download_version = self
             .get_download_version(&id, Some(&project_info.title), query_type)
             .await?;
@@ -142,15 +144,21 @@ impl ModDownloader {
         }
 
         if !self.index.mods.contains_key(&ModId::Modrinth(id.clone())) {
+            self.ensure_not_cancelled(&id)?;
             if let Some(primary_file) = download_version.files.iter().find(|file| file.primary) {
                 self.download_file(query_type, primary_file).await?;
             } else {
                 pt!("Didn't find primary file, checking secondary files...");
                 for file in &download_version.files {
+                    self.ensure_not_cancelled(&id)?;
                     self.download_file(query_type, file).await?;
                 }
             }
 
+            // Last checkpoint before recording the mod as installed: a
+            // cancel requested mid-copy aborts here (the copied file is
+            // left orphaned on disk, but the index stays consistent).
+            self.ensure_not_cancelled(&id)?;
             self.add_mod_to_index(
                 &project_info,
                 &download_version,
@@ -182,9 +190,25 @@ impl ModDownloader {
                 );
                 continue;
             }
+            // Cancelling the parent also stops its dependency chain at
+            // the next sibling; an in-flight dependency finishes first.
+            self.ensure_not_cancelled(id)?;
             if dependency_list.insert(mid(dep_id)) {
                 Box::pin(self.download(dep_id.clone(), Some(id), false)).await?;
             }
+        }
+        Ok(())
+    }
+
+    /// Cooperative cancellation checkpoint for background downloads.
+    /// The flag is cleared by the caller when a download *starts*, so a
+    /// stale flag from a previous attempt never aborts a fresh one.
+    fn ensure_not_cancelled(&self, id: &str) -> Result<(), ModError> {
+        if crate::rate_limiter::download_cancelled(id) {
+            return Err(ModError::RequestError(RequestError::Message(format!(
+                "{}: {id}",
+                crate::rate_limiter::DOWNLOAD_CANCELLED_MESSAGE
+            ))));
         }
         Ok(())
     }
@@ -293,7 +317,14 @@ impl ModDownloader {
             return Ok(());
         };
 
-        let file_path = dir.join(&file.filename);
+        // The filename comes from the Modrinth API response; confine it to
+        // `dir` so a crafted name like "../../x.jar" cannot escape.
+        let file_path = file_utils::safe_file_join(&dir, &file.filename).ok_or_else(|| {
+            ModError::RequestError(RequestError::Message(format!(
+                "Invalid file name in Modrinth response: {:?}",
+                file.filename
+            )))
+        })?;
         download(&file.url).user_agent_ql().path(&file_path).await?;
         Ok(())
     }

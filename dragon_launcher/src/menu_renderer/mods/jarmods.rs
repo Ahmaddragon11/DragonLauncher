@@ -24,19 +24,17 @@ impl MenuEditJarMods {
                                 icons::folder_s(14),
                                 tr(lang, "Open Folder", "فتح المجلد"),
                                 14
-                            ).on_press_with(
-                                || {
-                                    let path =
-                                        selected_instance.get_instance_path().join("jarmods");
-                                    Message::CoreOpenPath(path)
-                                }
-                            ),
+                            )
+                            .on_press_with(|| {
+                                let path = selected_instance.get_instance_path().join("jarmods");
+                                Message::CoreOpenPath(path)
+                            }),
                             button_with_icon(
                                 icons::new_s(14),
                                 tr(lang, "Add file", "إضافة ملف"),
                                 14
                             )
-                                .on_press(ManageJarModsMessage::AddFile.into()),
+                            .on_press(ManageJarModsMessage::AddFile.into()),
                         ]
                         .spacing(5),
                         row![
@@ -108,13 +106,17 @@ impl MenuEditJarMods {
         let lang = &self.ui_lang;
         if self.jarmods.mods.is_empty() {
             return column![
-                widget::text(tr(lang, "Add some mods to get started", "أضف بعض المودات للبدء"))
-                    .shaping(widget::text::Shaping::Advanced)
+                widget::text(tr(
+                    lang,
+                    "Add some mods to get started",
+                    "أضف بعض المودات للبدء"
+                ))
+                .shaping(widget::text::Shaping::Advanced)
             ]
-                .spacing(10)
-                .padding(10)
-                .width(Length::Fill)
-                .into();
+            .spacing(10)
+            .padding(10)
+            .width(Length::Fill)
+            .into();
         }
 
         widget::container(
@@ -132,20 +134,20 @@ impl MenuEditJarMods {
                             widget::text(tr(lang, "Delete", "حذف"))
                                 .shaping(widget::text::Shaping::Advanced)
                         )
-                            .on_press(ManageJarModsMessage::DeleteSelected.into()),
+                        .on_press(ManageJarModsMessage::DeleteSelected.into()),
                         widget::button(
                             widget::text(tr(lang, "Toggle", "تبديل"))
                                 .shaping(widget::text::Shaping::Advanced)
                         )
-                            .on_press(ManageJarModsMessage::ToggleSelected.into()),
-                        widget::button(widget::text(
-                            if matches!(self.selected_state, SelectedState::All) {
+                        .on_press(ManageJarModsMessage::ToggleSelected.into()),
+                        widget::button(
+                            widget::text(if matches!(self.selected_state, SelectedState::All) {
                                 tr(lang, "Unselect All", "إلغاء تحديد الكل")
                             } else {
                                 tr(lang, "Select All", "تحديد الكل")
-                            }
+                            })
+                            .shaping(widget::text::Shaping::Advanced)
                         )
-                        .shaping(widget::text::Shaping::Advanced))
                         .on_press(ManageJarModsMessage::SelectAll.into()),
                         widget::button(icons::arrow_up())
                             .on_press(ManageJarModsMessage::MoveUp.into()),

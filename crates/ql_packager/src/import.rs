@@ -99,6 +99,15 @@ async fn import_quantumlauncher(
     info!("Importing DragonLauncher instance...");
 
     let instance_info: InstanceInfo = serde_json::from_str(&instance_info).json(instance_info)?;
+
+    // The name comes from the (possibly untrusted) zip metadata and
+    // becomes a directory name; refuse anything that could escape the
+    // instances directory instead of creating the instance elsewhere.
+    let name = &instance_info.instance_name;
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
+        return Err(InstancePackageError::InvalidInstanceName(name.clone()));
+    }
+
     let version_json: VersionDetails = VersionDetails::load_from_path(temp_dir).await?;
     let config_json: InstanceConfigJson = {
         let path = temp_dir.join("config.json");

@@ -49,13 +49,13 @@ impl InstanceRecipe {
     async fn setup_lwjgl3(&mut self) -> Result<(), InstancePackageError> {
         async fn adjust_for_lwjgl3(mc_version: &str) -> Result<bool, InstancePackageError> {
             let manifest = Manifest::download().await?;
-            if let Some(version) = manifest.find_name(mc_version) {
-                let v1_12_2 =
-                    DateTime::parse_from_rfc3339(V_1_12_2).expect("statically known to be valid");
-
-                if version.releaseTime <= v1_12_2 {
-                    return Ok(true);
-                }
+            if let Some(version) = manifest.find_name(mc_version)
+                // Statically known valid; degrade gracefully rather than
+                // panicking if the constant is ever mistyped.
+                && let Ok(v1_12_2) = DateTime::parse_from_rfc3339(V_1_12_2)
+                && version.releaseTime <= v1_12_2
+            {
+                return Ok(true);
             }
             Ok(false)
         }
@@ -184,7 +184,19 @@ fn general_get<'a>(ini: &'a Ini, key: &str) -> Result<&'a str, InstancePackageEr
 }
 
 async fn get_instance(ini: &Ini) -> Result<Instance, InstancePackageError> {
-    let mut instance_name = general_get(ini, "name")?.to_owned();
+    let mut instance_name = general_get(ini, "name")?.trim().to_owned();
+
+    // The name comes from the imported pack and becomes a directory
+    // name; fall back to a safe name rather than letting separators
+    // (e.g. "../foo") escape the instances directory.
+    if instance_name.is_empty()
+        || instance_name == "."
+        || instance_name == ".."
+        || instance_name.contains(['/', '\\', '\0'])
+    {
+        err!("Invalid MultiMC instance name, using \"Imported Instance\" instead");
+        instance_name = "Imported Instance".to_owned();
+    }
 
     // If `MyInstance` exists, try `MyInstance (1)`, `(2)`...
     let instance_dir = LAUNCHER_DIR.join("instances");
@@ -213,7 +225,7 @@ async fn read_config_ini(temp_dir: &Path) -> Result<Ini, InstancePackageError> {
 async fn get_instance_recipe(mmc_pack: &MmcPack) -> Result<InstanceRecipe, InstancePackageError> {
     let mut recipe = InstanceRecipe {
         is_lwjgl3: false,
-        mc_version: "(MultiMC) Couldn't find minecraft version".to_owned(),
+        mc_version: String::new(),
         loader: None,
         loader_version: None,
         force_vanilla_launch: false,
@@ -256,6 +268,10 @@ async fn get_instance_recipe(mmc_pack: &MmcPack) -> Result<InstanceRecipe, Insta
             }
             name => err!("Unknown MultiMC Component: {name}"),
         }
+    }
+
+    if recipe.mc_version.trim().is_empty() {
+        return Err(InstancePackageError::MissingMinecraftComponent);
     }
 
     recipe.setup_lwjgl3().await?;
@@ -356,7 +372,7 @@ async fn install_fabric(
         ql_core::libraries::download_library_file(&url, &path).await?;
 
         {
-            let mut i = i.lock().unwrap();
+            let mut i = i.lock().unwrap_or_else(|err| err.into_inner());
             *i += 1;
             pt!(
                 "({i}/{len}) {}\n    Path: {path_str}\n    Url: {url}",

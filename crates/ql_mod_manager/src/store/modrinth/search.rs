@@ -50,13 +50,12 @@ pub async fn do_request(query: &Query, offset: usize) -> Result<Search, ModError
     let filters = serde_json::to_string(&filters).json_to()?;
     params.insert("facets", filters);
 
-    let text = ql_core::CLIENT
-        .get(SEARCH_URL)
-        .query(&params)
-        .send()
-        .await?
-        .text()
-        .await?;
+    // Shared API client with timeouts + User-Agent, bounded retries on
+    // transient failures, and friendly errors. This used to be a bare
+    // `ql_core::CLIENT` request with no timeout, no retry and no
+    // User-Agent — one dropped connection (`UnexpectedEof`) failed the
+    // whole store load with a raw hyper error.
+    let text = super::fetch_text_with_retry(|| super::api_get(SEARCH_URL).query(&params)).await?;
 
     let json: Search = match serde_json::from_str(&text) {
         Ok(json) => json,

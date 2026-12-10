@@ -27,54 +27,95 @@ pub struct Library {
 }
 
 impl Library {
+    /// Splits a Maven-style `group:artifact:version` name, validating
+    /// every component. Returns `None` for malformed names (missing
+    /// components, empty pieces, `.`/`..`, or path separators) instead
+    /// of panicking on indexing or producing a traversal path. The
+    /// name comes from downloaded JSON, i.e. untrusted input.
+    fn maven_parts(&self) -> Option<(&str, &str, &str)> {
+        let mut parts = self.name.split(':');
+        let group = parts.next()?;
+        let artifact = parts.next()?;
+        let version = parts.next()?;
+
+        fn valid_part(part: &str) -> bool {
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && !part.contains(['/', '\\'])
+                && !part.chars().any(|c| c.is_control())
+        }
+        // The group is dotted (`net.fabricmc`); each segment must be a
+        // plain non-empty component too.
+        if !valid_part(group)
+            || group
+                .split('.')
+                .any(|seg| seg.is_empty() || seg == ".." || seg.contains(['/', '\\']))
+            || !valid_part(artifact)
+            || !valid_part(version)
+        {
+            return None;
+        }
+        Some((group, artifact, version))
+    }
+
     /// DragonLauncher 0.5.1 and below stored fabric libraries in incorrect locations.
     ///
     /// It still worked then, but is ugly and confusing so we've switched to the new convention
     /// matching other launchers. ([`Library::get_path`]).
     ///
     /// This function exists only for migration.
+    ///
+    /// Returns an empty string for malformed library names (which then
+    /// simply matches nothing on disk instead of panicking).
     pub fn get_old_path(&self) -> String {
-        let parts: Vec<&str> = self.name.split(':').collect();
+        let Some((group, one, two)) = self.maven_parts() else {
+            return String::new();
+        };
         format!(
             "{}{MAIN_SEPARATOR}{one}{MAIN_SEPARATOR}{two}{MAIN_SEPARATOR}{one}-{two}{MAIN_SEPARATOR}{}.jar",
-            parts[0].replace('.', MAIN_SEPARATOR_STR),
-            parts[0].replace(' ', "_"),
-            one = parts[1],
-            two = parts[2],
+            group.replace('.', MAIN_SEPARATOR_STR),
+            group.replace(' ', "_"),
+            one = one,
+            two = two,
         )
     }
 
     #[must_use]
     pub fn get_path_dir(&self) -> String {
-        let parts: Vec<&str> = self.name.split(':').collect();
+        let Some((group, one, two)) = self.maven_parts() else {
+            return String::new();
+        };
         format!(
             "{}{MAIN_SEPARATOR}{one}{MAIN_SEPARATOR}{two}",
-            parts[0].replace('.', MAIN_SEPARATOR_STR),
-            one = parts[1],
-            two = parts[2],
+            group.replace('.', MAIN_SEPARATOR_STR),
+            one = one,
+            two = two,
         )
     }
 
     #[must_use]
     pub fn get_path(&self) -> String {
-        let parts: Vec<&str> = self.name.split(':').collect();
+        let Some((group, one, two)) = self.maven_parts() else {
+            return String::new();
+        };
         format!(
             "{}{MAIN_SEPARATOR}{one}{MAIN_SEPARATOR}{two}{MAIN_SEPARATOR}{one}-{two}.jar",
-            parts[0].replace('.', MAIN_SEPARATOR_STR),
-            one = parts[1],
-            two = parts[2],
+            group.replace('.', MAIN_SEPARATOR_STR),
+            one = one,
+            two = two,
         )
     }
 
     #[must_use]
     pub fn get_url(&self) -> Option<String> {
-        let parts: Vec<&str> = self.name.split(':').collect();
+        let (group, p1, p2) = self.maven_parts()?;
         self.url.as_deref().map(|url| {
             format!(
                 "{url}{}/{p1}/{p2}/{p1}-{p2}.jar",
-                parts[0].replace('.', "/"),
-                p1 = parts[1],
-                p2 = parts[2],
+                group.replace('.', "/"),
+                p1 = p1,
+                p2 = p2,
             )
         })
     }

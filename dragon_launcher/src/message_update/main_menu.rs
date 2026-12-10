@@ -28,7 +28,12 @@ impl Launcher {
             }
             LaunchMessage::Start => self.launch_start(),
             LaunchMessage::End(result) => self.finish_launching(result),
-            LaunchMessage::Kill => self.instances.terminate_instance(self.instance().clone()),
+            LaunchMessage::Kill => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
+                self.instances.terminate_instance(instance)
+            }
         }
     }
 
@@ -39,6 +44,12 @@ impl Launcher {
         if self.instances.is_running(selected_instance) {
             return Task::none();
         }
+        if self.is_launching_game {
+            // A launch (or the account refresh done for it) is already in
+            // flight; ignore repeated Play clicks / Ctrl+Enter presses
+            // instead of starting a second launch.
+            return Task::none();
+        }
         self.instances.logs_clear(selected_instance);
 
         match selected_instance.kind {
@@ -46,6 +57,19 @@ impl Launcher {
                 if self.accounts.has_selected_offline()
                     && (self.config.username.is_empty() || self.config.username.contains(' '))
                 {
+                    // The Play button shows this as a tooltip, but keyboard
+                    // launches (Ctrl+Enter) bypass it; say it inline instead
+                    // of silently doing nothing.
+                    let text = if self.config.username.is_empty() {
+                        "Enter a username first to play offline."
+                    } else {
+                        "Your offline username can't contain spaces."
+                    };
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(InfoMessage::error(text));
+                    } else {
+                        self.pending_info_message = Some(InfoMessage::error(text));
+                    }
                     return Task::none();
                 }
 
@@ -63,6 +87,7 @@ impl Launcher {
                 self.launch_game(account_data)
             }
             InstanceKind::Server => {
+                self.is_launching_game = true;
                 let (sender, receiver) = std::sync::mpsc::channel();
                 self.java_recv = Some(ProgressBar::with_recv(receiver));
                 self.library_recv = None;
@@ -267,6 +292,11 @@ impl Launcher {
                 self.config.username = username;
                 self.autosave.remove(&AutoSaveKind::LauncherConfig);
             }
+            MainMenuMessage::ToggleSidebar => {
+                if let State::Launch(menu) = &mut self.state {
+                    menu.sidebar_collapsed = !menu.sidebar_collapsed;
+                }
+            }
             MainMenuMessage::SetInfoMessage(msg) => {
                 if let State::Launch(menu) = &mut self.state {
                     menu.message = msg;
@@ -291,15 +321,10 @@ impl Launcher {
                     let window_width = self.window_state.size.0;
                     // `ratio` is the left pane's fraction; in RTL the sidebar
                     // is the right pane, so invert to get its width fraction.
-                    let sidebar_ratio = if menu.sidebar_rtl {
-                        1.0 - ratio
-                    } else {
-                        ratio
-                    };
+                    let sidebar_ratio = if menu.sidebar_rtl { 1.0 - ratio } else { ratio };
                     let sidebar_px = sidebar_ratio * window_width;
                     menu.resize_sidebar(
-                        sidebar_px
-                            .clamp(SIDEBAR_LIMIT_LEFT, window_width - SIDEBAR_LIMIT_RIGHT)
+                        sidebar_px.clamp(SIDEBAR_LIMIT_LEFT, window_width - SIDEBAR_LIMIT_RIGHT)
                             / window_width,
                     );
                 }

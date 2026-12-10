@@ -94,9 +94,9 @@ impl MenuCreateInstanceChoosing {
                             tr(&self.ui_lang, "Loading versions", "جارٍ تحميل الإصدارات"),
                             dots(timer)
                         ))
-                            .style(tsubtitle)
-                            .size(12)
-                            .shaping(widget::text::Shaping::Advanced)
+                        .style(tsubtitle)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
                     ]
                     .spacing(10)
                     .padding(10),
@@ -108,11 +108,15 @@ impl MenuCreateInstanceChoosing {
                         header,
                         widget::text(format!(
                             "{}\n\n{err}",
-                            tr(&self.ui_lang, "Failed to load versions:", "فشل تحميل الإصدارات:")
+                            tr(
+                                &self.ui_lang,
+                                "Failed to load versions:",
+                                "فشل تحميل الإصدارات:"
+                            )
                         ))
-                            .style(tsubtitle)
-                            .size(12)
-                            .shaping(widget::text::Shaping::Advanced)
+                        .style(tsubtitle)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
                     ]
                     .spacing(10)
                     .padding(10),
@@ -163,26 +167,27 @@ impl MenuCreateInstanceChoosing {
     fn get_sidebar_header(&self) -> Column<'_> {
         let pb = [4, 10];
 
-        let back_button = button_with_icon(
-            icons::back_s(12),
-            tr(&self.ui_lang, "Back", "رجوع"),
-            13,
-        )
-            .padding(pb)
-            .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
-            .on_press(back_to_launch_screen(None));
+        let back_button =
+            button_with_icon(icons::back_s(12), tr(&self.ui_lang, "Back", "رجوع"), 13)
+                .padding(pb)
+                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                .on_press(back_to_launch_screen(None));
 
         let enabled_servers = EXPERIMENTAL_SERVERS.read().is_ok_and(|n| *n);
 
         column![
             back_button,
             widget::text_input(
-                tr(&self.ui_lang, "Search versions (e.g. 1.21)...", "بحث الإصدارات (مثال 1.21)..."),
+                tr(
+                    &self.ui_lang,
+                    "Search versions (e.g. 1.21)...",
+                    "بحث الإصدارات (مثال 1.21)..."
+                ),
                 &self.search_box,
             )
-                .size(14)
-                .on_input(|t| CreateInstanceMessage::SearchInput(t).into())
-                .on_submit(CreateInstanceMessage::SearchSubmit.into()),
+            .size(14)
+            .on_input(|t| CreateInstanceMessage::SearchInput(t).into())
+            .on_submit(CreateInstanceMessage::SearchSubmit.into()),
         ]
         .push_maybe(
             (!self.search_box.trim().is_empty()).then_some(
@@ -205,10 +210,7 @@ impl MenuCreateInstanceChoosing {
                 widget::text(tr(&self.ui_lang, "Create:", "إنشاء:"))
                     .size(12)
                     .shaping(widget::text::Shaping::Advanced),
-                radio(
-                    tr(&self.ui_lang, "Instance", "نسخة"),
-                    InstanceKind::Client,
-                ),
+                radio(tr(&self.ui_lang, "Instance", "نسخة"), InstanceKind::Client,),
                 radio(tr(&self.ui_lang, "Server", "سيرفر"), InstanceKind::Server)
             ]
             .spacing(4)
@@ -402,16 +404,16 @@ impl MenuCreateInstanceChoosing {
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
             ]
-                .push_maybe(some_versions_are_hidden),
+            .push_maybe(some_versions_are_hidden),
             list,
             widget::text(tr(
                 lang,
                 "Untick a type to hide those versions from the sidebar.",
                 "ألغِ تحديد نوع لإخفاء إصداراته من الشريط الجانبي.",
             ))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
+            .size(11)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
         ]
         .spacing(5)
         .padding(10)
@@ -422,10 +424,9 @@ fn get_create_button(
     already_exists: bool,
     lang: &str,
 ) -> widget::Tooltip<'static, Message, LauncherTheme> {
-    let create_button =
-        button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 16)
-            .padding([8, 16])
-            .on_press_maybe((!already_exists).then_some(CreateInstanceMessage::Start.into()));
+    let create_button = button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 16)
+        .padding([8, 16])
+        .on_press_maybe((!already_exists).then_some(CreateInstanceMessage::Start.into()));
 
     if already_exists {
         tooltip(

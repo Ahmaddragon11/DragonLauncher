@@ -74,6 +74,18 @@ pub struct Launcher {
     pub custom_jar: Option<CustomJarState>,
     /// See [`AutoSaveKind`]
     pub autosave: HashSet<AutoSaveKind>,
+    /// Serialized launcher config as of the last save (or load).
+    /// Lets the tick skip redundant `config.json` writes when nothing
+    /// actually changed, including for the settings mutations that
+    /// don't clear the [`AutoSaveKind::LauncherConfig`] flag.
+    pub launcher_config_snapshot: Option<String>,
+    /// Same idea for the edit-instance config, keyed by instance so
+    /// switching instances can't produce a false "unchanged" hit.
+    pub instance_config_snapshot: Option<(Instance, String)>,
+    /// Config version found at startup when it differs from the
+    /// current one; the (potentially slow) migration is deferred to
+    /// an async task in `Launcher::new` instead of blocking boot.
+    pub migration_from: Option<String>,
 
     pub accounts: AccountState,
 
@@ -122,16 +134,45 @@ impl CustomJarState {
 pub struct FsWatcher {
     recv: Receiver<notify::Event>,
     _watcher: notify::RecommendedWatcher,
+    /// Count of (non-bogus) events delivered by the `notify` callback.
+    /// Incremented *after* the event is queued on the channel, so
+    /// `events != consumed` always implies a queued event exists.
+    /// This lets `peek_changed` test for pending changes without
+    /// draining the channel (used to throttle/coalesce reloads).
+    events: Arc<std::sync::atomic::AtomicU64>,
+    /// Value of `events` last consumed by `has_changed`.
+    consumed: std::sync::atomic::AtomicU64,
 }
 
 impl FsWatcher {
     pub fn new<P: AsRef<Path>>(path: P) -> notify::Result<FsWatcher> {
         let (tx, recv) = mpsc::channel();
+        let events = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let cb_events = events.clone();
 
         // `notify` runs callbacks in its own thread.
         let mut watcher: notify::RecommendedWatcher = notify::recommended_watcher(move |res| {
             if let Ok(event) = res {
-                _ = tx.send(event);
+                if let notify::EventKind::Access(notify::event::AccessKind::Open(
+                    notify::event::AccessMode::Any,
+                )) = event.kind
+                {
+                    let a = &event.attrs;
+                    if a.tracker().is_none()
+                        && a.flag().is_none()
+                        && a.info().is_none()
+                        && a.source().is_none()
+                    {
+                        // Bogus spam event (filtered here, in the
+                        // callback, so it never counts as a change)
+                        // TODO: Test on Windows and macOS
+                        // (tested on Linux)
+                        return;
+                    }
+                }
+                if tx.send(event).is_ok() {
+                    cb_events.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
             }
         })?;
         let path = path.as_ref();
@@ -140,32 +181,31 @@ impl FsWatcher {
         Ok(FsWatcher {
             recv,
             _watcher: watcher,
+            events,
+            consumed: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
+    /// Drains pending events; returns true if any arrived since the
+    /// last call. Events arriving during the drain may leave the
+    /// counter ahead of `consumed`, causing one extra `true` next
+    /// call — the safe direction (an extra reload, never a lost one).
     pub fn has_changed(&self) -> bool {
-        let mut has_changed = false;
-        while let Ok(event) = self.recv.try_recv() {
-            if let notify::EventKind::Access(notify::event::AccessKind::Open(
-                notify::event::AccessMode::Any,
-            )) = event.kind
-            {
-                let a = &event.attrs;
-                if a.tracker().is_none()
-                    && a.flag().is_none()
-                    && a.info().is_none()
-                    && a.source().is_none()
-                {
-                    // Bogus spam event
-                    // TODO: Test on Windows and macOS
-                    // (tested on Linux)
-                    continue;
-                }
-            }
-
-            has_changed = true;
+        use std::sync::atomic::Ordering;
+        let seen = self.events.load(Ordering::SeqCst);
+        if seen == self.consumed.load(Ordering::SeqCst) {
+            return false;
         }
-        has_changed
+        while self.recv.try_recv().is_ok() {}
+        self.consumed.store(seen, Ordering::SeqCst);
+        true
+    }
+
+    /// Like [`Self::has_changed`] but without draining: pending
+    /// events stay queued for a later `has_changed` call.
+    pub fn peek_changed(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.events.load(Ordering::SeqCst) != self.consumed.load(Ordering::SeqCst)
     }
 }
 
@@ -198,14 +238,15 @@ impl Launcher {
         // The version field was added in 0.3
         let version = config.version.as_deref().unwrap_or("0.3.0");
 
+        // Defer the migration (sync `remove_dir_all` on disk) to a
+        // task started in `Launcher::new`; it used to block startup.
+        let mut migration_from = None;
         let state = if is_new_user {
             State::Welcome(MenuWelcome::P1InitialScreen)
         } else if version == LAUNCHER_VERSION_NAME {
             launch
         } else {
-            if let Err(err) = migration(version) {
-                err!(no_log, "{err}");
-            }
+            migration_from = Some(version.to_owned());
             config.version = Some(LAUNCHER_VERSION_NAME.to_owned());
             State::ChangeLog
         };
@@ -226,6 +267,8 @@ impl Launcher {
                 )
             });
 
+        let launcher_config_snapshot = serde_json::to_string(&config).ok();
+
         Ok(Self {
             selected_instance,
             state,
@@ -233,6 +276,10 @@ impl Launcher {
             config,
             theme,
             accounts,
+
+            launcher_config_snapshot,
+            instance_config_snapshot: None,
+            migration_from,
 
             window_state: WindowState {
                 size: (window_width, window_height),
@@ -287,10 +334,15 @@ impl Launcher {
             .unwrap_or((LauncherConfig::default(), LauncherTheme::default()));
 
         let (window_width, window_height) = config.c_window_size();
+        let launcher_config_snapshot = serde_json::to_string(&config).ok();
 
         Self {
             config,
             theme,
+
+            launcher_config_snapshot,
+            instance_config_snapshot: None,
+            migration_from: None,
 
             state: State::Error { error },
             pending_info_message: None,
@@ -430,6 +482,16 @@ pub async fn load_custom_jars() -> Result<Vec<String>, IoError> {
     list.push(OPEN_FOLDER_JAR_NAME.to_owned());
 
     Ok(list)
+}
+
+/// Runs the sync disk migration off the UI thread (see
+/// [`Launcher::migration_from`], consumed in `Launcher::new`).
+pub async fn run_migration(version: String) {
+    match tokio::task::spawn_blocking(move || migration(&version)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => err!(no_log, "{err}"),
+        Err(err) => err!(no_log, "Migration task failed: {err}"),
+    }
 }
 
 fn migration(version: &str) -> Result<(), String> {

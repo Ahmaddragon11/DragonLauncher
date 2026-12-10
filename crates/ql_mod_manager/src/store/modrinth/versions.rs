@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use chrono::DateTime;
-use ql_core::file_utils;
 use serde::Deserialize;
 
 use crate::{rate_limiter::RATE_LIMITER, store::local_json::ModFile};
@@ -35,7 +34,7 @@ impl ModVersion {
         let url = format!(
             "https://api.modrinth.com/v2/project/{project_id}/version?include_changelog=false"
         );
-        Ok(file_utils::download_file_to_json(&url, true).await?)
+        super::fetch_json_with_retry(|| super::api_get(&url)).await
     }
 
     // pub async fn is_compatible(

@@ -78,6 +78,11 @@ impl Launcher {
                 );
             }
             ManageModsMessage::AddFileSelected(delete_files, paths, project_type) => {
+                if paths.is_empty() {
+                    // User cancelled the file picker; don't reload the
+                    // whole mods screen (losing selection/scroll).
+                    return Task::none();
+                }
                 return self.add_file_selected(delete_files, paths, project_type);
             }
             ManageModsMessage::AddFileDone(Ok(not_allowed)) => {
@@ -178,6 +183,12 @@ impl Launcher {
             }
 
             ManageModsMessage::UpdateCheck => {
+                if let State::EditMods(menu) = &self.state
+                    && menu.updates.check_handle.is_some()
+                {
+                    // A check is already running; don't stack a second one.
+                    return Task::none();
+                }
                 let (task, handle) = Task::perform(
                     ql_mod_manager::store::check_for_updates(
                         self.selected_instance.clone().unwrap(),
@@ -217,7 +228,9 @@ impl Launcher {
                                 .collect();
                         }
                         Err(err) => {
-                            err!(no_log, "Could not check for updates: {err}");
+                            menu.ui_state.info_message = Some(InfoMessage::error(format!(
+                                "Couldn't check for mod updates: {err}"
+                            )));
                         }
                     }
                 }
@@ -342,7 +355,13 @@ impl Launcher {
                                     Some(InfoMessage::success("Saved mod profile"));
                             }
                         }
-                        Err(err) => err!("While saving mod profile: {err}"),
+                        Err(err) => {
+                            if let State::EditMods(menu) = &mut self.state {
+                                menu.ui_state.info_message = Some(InfoMessage::error(format!(
+                                    "Couldn't save mod profile: {err}"
+                                )));
+                            }
+                        }
                     }
                 }
             }
@@ -351,6 +370,12 @@ impl Launcher {
                     return Task::none();
                 };
                 let Ok(text) = std::fs::read_to_string(&path) else {
+                    if let State::EditMods(menu) = &mut self.state {
+                        menu.ui_state.info_message = Some(InfoMessage::error(format!(
+                            "Couldn't read mod profile: {}",
+                            path.display()
+                        )));
+                    }
                     return Task::none();
                 };
                 let wanted: HashSet<String> = text
@@ -390,14 +415,26 @@ impl Launcher {
                 );
             }
             ManageModsMessage::DeleteProfile(path) => {
-                let _ = std::fs::remove_file(path);
+                if let Err(err) = std::fs::remove_file(&path)
+                    && err.kind() != std::io::ErrorKind::NotFound
+                    && let State::EditMods(menu) = &mut self.state
+                {
+                    menu.ui_state.info_message = Some(InfoMessage::error(format!(
+                        "Couldn't delete mod profile: {err}"
+                    )));
+                }
             }
             ManageModsMessage::ToggleOne(id) => {
+                let mut toggled = false;
                 if let State::EditMods(menu) = &mut self.state
                     && let Some(m) = menu.file_data.mod_index.mods.get_mut(&id)
                     && m.project_type.is_toggleable()
                 {
                     m.enabled = !m.enabled;
+                    toggled = true;
+                }
+                if !toggled {
+                    return Task::none();
                 }
                 return Task::perform(
                     ql_mod_manager::store::toggle_mods(
@@ -425,13 +462,24 @@ impl Launcher {
 
     fn apply_mod_updates(&mut self) -> Task<Message> {
         if let State::EditMods(menu) = &mut self.state {
-            let updates = menu
+            if menu.updates.progress.is_some() {
+                return Task::none();
+            }
+            // Respect the per-update checkboxes: only apply the updates
+            // the user left checked.
+            let updates: Vec<(ModId, String)> = menu
                 .updates
                 .available
-                .clone()
-                .into_iter()
-                .map(|(id, version, _)| (id, version))
+                .iter()
+                .filter(|(_, _, enabled)| *enabled)
+                .map(|(id, version, _)| (id.clone(), version.clone()))
                 .collect();
+            if updates.is_empty() {
+                menu.ui_state.info_message = Some(InfoMessage::error(
+                    "No updates selected. Check at least one update, then try again.",
+                ));
+                return Task::none();
+            }
             let write_changelog = self.config.c_persistent().write_mod_update_changelog;
             let (sender, receiver) = std::sync::mpsc::channel();
             menu.updates.progress = Some(ProgressBar::with_recv_and_msg(
@@ -759,10 +807,10 @@ impl Launcher {
                     // Optionally, we could show a success message
                     Task::none()
                 }
-                Err(_err) => {
-                    // Handle the error by setting an error message
-                    Task::none() // For now, just return none
-                }
+                Err(err) => Task::done(Message::Error(format!(
+                    "Couldn't save exported mod list to {}: {err}",
+                    path.display()
+                ))),
             }
         } else {
             Task::none()

@@ -273,8 +273,25 @@ fn send_progress(
 }
 
 pub async fn login_2_wait(response: AuthCodeResponse) -> Result<AuthTokenResponse, Error> {
+    // `interval`/`expires_in` come from the server response: guard
+    // against overflow (`interval + 1`) and against polling forever
+    // past the device code's expiry.
+    let deadline = (response.expires_in > 0).then(|| {
+        std::time::Instant::now()
+            + std::time::Duration::from_secs(response.expires_in.min(i64::from(u32::MAX)) as u64)
+    });
     loop {
-        tokio::time::sleep(std::time::Duration::from_secs(response.interval + 1)).await;
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return Err(Error::InvalidAccessToken);
+        }
+        // Sleep in bounded chunks so a huge server-supplied interval
+        // can't park this loop (near-)forever; the deadline above is
+        // re-checked between chunks.
+        let wait = response.interval.saturating_add(1).min(60);
+        tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+            return Err(Error::InvalidAccessToken);
+        }
 
         let code_resp = CLIENT_UNCACHED
             .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")

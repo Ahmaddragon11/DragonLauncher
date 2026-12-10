@@ -39,9 +39,11 @@ async fn create_inner(shortcut: &Shortcut, path: &Path) -> std::io::Result<PathB
     let script = format!(
         r#"#!/usr/bin/env sh
 
-exec {:?} {}
+exec {} {}
 "#,
-        shortcut.exec,
+        // Shell-quote (not Rust `{:?}`): double quotes would still allow
+        // `$()`/backtick substitution from the exec path contents.
+        crate::shell_quote(&shortcut.exec),
         shortcut.get_formatted_args()
     );
     create_exec(&exec_dir.join("ql_shortcut"), script.as_bytes()).await?;

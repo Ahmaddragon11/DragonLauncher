@@ -173,7 +173,12 @@ impl<'a> ModDownloader<'a> {
             return Ok(());
         };
 
-        let file_dir = dir.join(&file_query.data.fileName);
+        // Filename comes from the CurseForge API response: confine it
+        // to the content directory (bare file name only).
+        let Some(file_dir) = ql_core::file_utils::safe_file_join(dir, &file_query.data.fileName)
+        else {
+            return Err(ModError::NoFilesFound);
+        };
         download(&url).user_agent_ql().path(&file_dir).await?;
 
         let id_str = response.id.to_string();

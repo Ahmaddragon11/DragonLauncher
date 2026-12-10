@@ -8,7 +8,7 @@ use std::{
 
 use ql_core::{
     CLASSPATH_SEPARATOR, GenericProgress, Instance, InstanceKind, IntoIoError, IoError, JsonError,
-    LAUNCHER_DIR, Loader, OptifineUniqueVersion, Progress, RequestError, download,
+    LAUNCHER_DIR, Loader, OptifineUniqueVersion, Progress, RequestError, download, err,
     file_utils::{self, exists},
     impl_3_errs_jri, info, jarmod,
     json::{InstanceConfigJson, VersionDetails, optifine::JsonOptifine},
@@ -224,7 +224,17 @@ async fn create_hook_java_file(
     dot_minecraft_path: &Path,
     optifine_path: &Path,
 ) -> Result<(), OptifineError> {
-    let mc_path = dot_minecraft_path.to_str().unwrap().replace('\\', "\\\\");
+    // The path is interpolated into a Java string literal that gets
+    // compiled and run: escape backslashes, quotes and control chars
+    // so a crafted path cannot break out of the literal (code
+    // injection), and never panic on non-UTF-8 paths.
+    let mc_path = dot_minecraft_path
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t");
     let hook = include_str!("../../../../assets/installers/OptifineInstaller.java")
         .replace("REPLACE_WITH_MC_PATH", &mc_path);
     let hook_path = optifine_path.join("OptifineInstaller.java");
@@ -252,22 +262,38 @@ async fn download_libraries(
         // path = com/mojang/netty/1.8.8/netty-1.8.8.jar
         // url = https://libraries.minecraft.net/com/mojang/netty/1.8.8/netty-1.8.8.jar
 
-        // Split in colon
-        let parts: Vec<&str> = library.split(':').collect();
+        // Split in colon. Malformed names (from the OptiFine JSON)
+        // must be skipped, not indexed into (panic) or joined into a
+        // traversal path.
+        let mut parts = library.split(':');
+        let (Some(group), Some(artifact), Some(version)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            err!("Skipping OptiFine library with malformed name: {library:?}");
+            continue;
+        };
 
         info!("Downloading library ({i}/{len}): {}", library);
 
-        let url_parent_path = format!("{}/{}/{}", parts[0].replace('.', "/"), parts[1], parts[2]);
-        let url_final_part = format!("{url_parent_path}/{}-{}.jar", parts[1], parts[2]);
+        let url_parent_path = format!("{}/{}/{}", group.replace('.', "/"), artifact, version);
+        let url_final_part = format!("{url_parent_path}/{artifact}-{version}.jar");
 
-        let parent_path = libraries_path.join(&url_parent_path);
+        let Some(parent_path) = file_utils::safe_join(&libraries_path, Path::new(&url_parent_path))
+        else {
+            err!("Skipping OptiFine library with unsafe path: {library:?}");
+            continue;
+        };
         tokio::fs::create_dir_all(&parent_path)
             .await
             .path(parent_path)?;
 
         let url = format!("https://libraries.minecraft.net/{url_final_part}");
 
-        let jar_path = libraries_path.join(&url_final_part);
+        let Some(jar_path) = file_utils::safe_join(&libraries_path, Path::new(&url_final_part))
+        else {
+            err!("Skipping OptiFine library with unsafe path: {library:?}");
+            continue;
+        };
 
         if let Some(progress) = progress_sender {
             _ = progress.send(OptifineInstallProgress::P4DownloadingLibraries {
@@ -301,8 +327,8 @@ async fn run_hook(new_installer_path: &Path, optifine_path: &Path) -> Result<(),
     let output = command.output().path(java_path)?;
     if !output.status.success() {
         return Err(OptifineError::JavaFail(
-            String::from_utf8(output.stdout).unwrap(),
-            String::from_utf8(output.stderr).unwrap(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
         ));
     }
     Ok(())
@@ -325,8 +351,8 @@ async fn compile_hook(
     let output = command.output().path(javac_path)?;
     if !output.status.success() {
         return Err(OptifineError::JavacFail(
-            String::from_utf8(output.stdout).unwrap(),
-            String::from_utf8(output.stderr).unwrap(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
         ));
     }
     Ok(())

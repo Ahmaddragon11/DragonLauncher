@@ -2,7 +2,7 @@ use std::{
     collections::HashSet,
     ffi::OsStr,
     io::{Cursor, Write},
-    path::{MAIN_SEPARATOR, Path, PathBuf},
+    path::{Component, MAIN_SEPARATOR, Path, PathBuf},
     sync::LazyLock,
 };
 
@@ -528,22 +528,154 @@ pub async fn extract_zip_archive_filtered<
     strip_toplevel: bool,
     filter: impl Fn(&Path) -> bool + Send + 'static,
 ) -> Result<(), zip::result::ZipError> {
-    let mut archive = ZipArchive::new(reader)?;
+    let archive = ZipArchive::new(reader)?;
     let extract_to = canonicalize_a(extract_to).await;
 
-    if strip_toplevel {
-        tokio::task::spawn_blocking(move || {
-            archive.extract_unwrapped_root_dir(extract_to, |p| {
-                zip::read::root_dir_common_filter(p) && filter(p)
-            })
-        })
-        .await
-    } else {
-        tokio::task::spawn_blocking(move || archive.extract(extract_to)).await
-    }
+    tokio::task::spawn_blocking(move || {
+        extract_zip_archive_blocking(archive, &extract_to, strip_toplevel, &filter)
+    })
+    .await
     .map_err(|n| zip::result::ZipError::Io(n.into()))??;
 
     Ok(())
+}
+
+/// Blocking zip extraction used by [`extract_zip_archive_filtered`].
+///
+/// Extracts manually instead of using `ZipArchive::extract` so that:
+/// - the caller's `filter` actually excludes entries in both modes
+///   (the old code passed it only as a root-dir-detection filter when
+///   `strip_toplevel` was set, and ignored it entirely otherwise),
+/// - symlink entries are never created, so a later entry cannot write
+///   through a symlink planted by an earlier one,
+/// - pre-existing symlinked ancestors of the destination are refused.
+fn extract_zip_archive_blocking<R: std::io::Read + std::io::Seek, F: Fn(&Path) -> bool>(
+    mut archive: ZipArchive<R>,
+    extract_to: &Path,
+    strip_toplevel: bool,
+    filter: &F,
+) -> Result<(), zip::result::ZipError> {
+    use zip::result::ZipError;
+
+    std::fs::create_dir_all(extract_to)?;
+
+    let root_dir = if strip_toplevel {
+        archive
+            .root_dir(|p| zip::read::root_dir_common_filter(p) && filter(p))
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i)?;
+
+        // `enclosed_name` is `None` for absolute/`..` paths: skip those
+        // entries entirely rather than letting them escape `extract_to`.
+        let Some(enclosed) = file.enclosed_name() else {
+            continue;
+        };
+        if !filter(&enclosed) {
+            continue;
+        }
+        // Never create symlinks from an archive: a symlink entry followed
+        // by a file entry underneath it is the classic zip-slip variant.
+        if file.is_symlink() {
+            continue;
+        }
+
+        let rel = match &root_dir {
+            Some(root) => enclosed.strip_prefix(root).unwrap_or(&enclosed),
+            None => &enclosed,
+        };
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err(ZipError::InvalidArchive("unsafe path in zip entry".into()));
+        }
+
+        let outpath = extract_to.join(rel);
+        if let Some(parent) = outpath.parent() {
+            std::fs::create_dir_all(parent)?;
+            ensure_no_symlink_ancestors(extract_to, parent)?;
+        }
+
+        if file.is_dir() {
+            std::fs::create_dir_all(&outpath)?;
+            continue;
+        }
+
+        // Do not write through a pre-existing symlink at the destination.
+        if std::fs::symlink_metadata(&outpath).is_ok_and(|m| m.file_type().is_symlink()) {
+            std::fs::remove_file(&outpath)?;
+        }
+
+        let mut outfile = std::fs::File::create(&outpath)?;
+        std::io::copy(&mut file, &mut outfile)?;
+
+        #[cfg(unix)]
+        if file.unix_mode().is_some_and(|mode| mode & 0o111 != 0) {
+            use std::os::unix::fs::PermissionsExt;
+            _ = outfile.set_permissions(std::fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns an error if any existing component of `path` (relative to
+/// `base`) is a symlink, so extraction cannot be redirected outside
+/// `base` through a pre-existing link.
+fn ensure_no_symlink_ancestors(base: &Path, path: &Path) -> Result<(), zip::result::ZipError> {
+    if let Ok(rel) = path.strip_prefix(base) {
+        let mut cur = base.to_path_buf();
+        for component in rel.components() {
+            if let Component::Normal(os) = component {
+                cur.push(os);
+                if std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(zip::result::ZipError::InvalidArchive(
+                        "zip entry would be extracted through a symlink".into(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Joins `rel` onto `base`, returning `None` if `rel` is empty, absolute,
+/// or contains any `..`/root/prefix component. Use this instead of
+/// `base.join(untrusted)` for paths coming from network JSON, modpack
+/// manifests or zip/tar entries.
+#[must_use]
+pub fn safe_join(base: &Path, rel: &Path) -> Option<PathBuf> {
+    let mut out = base.to_path_buf();
+    let mut any = false;
+    for component in rel.components() {
+        match component {
+            Component::Normal(os) => {
+                out.push(os);
+                any = true;
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    any.then_some(out)
+}
+
+/// Joins a bare file name onto `dir`, discarding any directory components
+/// in `name` (e.g. from a store API response). Returns `None` if `name`
+/// has no usable final component.
+#[must_use]
+pub fn safe_file_join(dir: &Path, name: &str) -> Option<PathBuf> {
+    let file_name = Path::new(name).file_name()?;
+    if file_name.is_empty() || file_name == ".." {
+        return None;
+    }
+    Some(dir.join(file_name))
 }
 
 pub async fn zip_directory_to_bytes<P: AsRef<Path>>(dir: P) -> std::io::Result<Vec<u8>> {
@@ -660,8 +792,10 @@ pub async fn exists(p: impl AsRef<Path>) -> bool {
 
 /// Extracts a `.tar.gz` file from a `&[u8]` buffer into the given directory.
 ///
-/// Does not create a top-level directory,
-/// extracting files directly into the target directory.
+/// Entry paths are kept as-is (no top-level directory is stripped).
+/// Entries that would escape `output_dir` (absolute paths, `..`
+/// components, or paths through a symlink pointing outside) are
+/// skipped by `tar`'s safe unpacking.
 ///
 /// # Arguments
 /// - `data`: A reference to the `.tar.gz` file as a byte slice.
@@ -670,44 +804,18 @@ pub async fn exists(p: impl AsRef<Path>) -> bool {
 /// # Errors
 /// - `std::io::Error` if the `.tar.gz` file was invalid.
 pub fn extract_tar_gz(archive: &[u8], output_dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(output_dir)?;
+
     // For extracting the `.gz`
     let decoder = GzDecoder::new(Cursor::new(archive));
     // For extracting the `.tar`
     let mut tar = tar::Archive::new(decoder);
 
-    // Get the first entry path to determine the top-level directory
-    let mut entries = tar.entries()?;
-    let top_level_dir = if let Some(entry) = entries.next()
-        && let None = entries.next()
-    {
-        entry?
-            .path()?
-            .components()
-            .next()
-            .map(|c| c.as_os_str().to_os_string())
-    } else {
-        None
-    };
-
-    let decoder = GzDecoder::new(Cursor::new(archive));
-    let mut tar = tar::Archive::new(decoder);
-
     for entry in tar.entries()? {
         let mut entry = entry?;
-        let entry_path = entry.path()?;
-
-        let new_path = top_level_dir
-            .as_ref()
-            .and_then(|top_level| entry_path.strip_prefix(top_level).ok())
-            .unwrap_or(&entry_path);
-        let full_path = output_dir.join(new_path);
-
-        if let Some(parent) = full_path.parent() {
-            // Not using async due to some weird thread safety error
-            std::fs::create_dir_all(parent)?;
-        }
-
-        entry.unpack(full_path)?;
+        // `unpack_in` (unlike `unpack`) refuses to write outside
+        // `output_dir` and validates symlink/hardlink targets.
+        entry.unpack_in(output_dir)?;
     }
 
     Ok(())

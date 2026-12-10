@@ -89,7 +89,7 @@ async fn delete_files(mut total_size: u64, files: &[(DirEntry, Metadata)]) -> Re
         let path = file.path();
         fs::remove_file(&path).await.path(path)?;
         let len = metadata.len();
-        total_size -= len;
+        total_size = total_size.saturating_sub(len);
         cleaned_amount += len;
 
         if total_size <= SIZE_LIMIT_BYTES {

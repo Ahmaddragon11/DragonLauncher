@@ -136,8 +136,7 @@ impl Launcher {
                 if let Some(instance) = self.selected_instance.clone() {
                     return Task::perform(
                         async move {
-                            let backups_dir =
-                                instance.get_dot_minecraft_path().join("backups");
+                            let backups_dir = instance.get_dot_minecraft_path().join("backups");
                             tokio::fs::create_dir_all(&backups_dir)
                                 .await
                                 .map_err(|e| e.to_string())?;

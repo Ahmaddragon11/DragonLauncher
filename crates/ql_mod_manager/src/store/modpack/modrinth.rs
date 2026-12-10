@@ -101,7 +101,20 @@ pub async fn install(
                     url
                 };
 
-                let bytes_path = mc_dir.join(&file.path);
+                // `file.path` comes from the modpack's index JSON:
+                // confine the download to the instance dir so a
+                // crafted pack cannot overwrite arbitrary files.
+                let Some(bytes_path) =
+                    ql_core::file_utils::safe_join(mc_dir, std::path::Path::new(&file.path))
+                else {
+                    return Err(PackError::ZipIoError(
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            format!("unsafe path in Modrinth modpack: {:?}", file.path),
+                        ),
+                        file.path.clone(),
+                    ));
+                };
                 download(url).user_agent_ql().path(&bytes_path).await?;
 
                 send_progress(sender, i, len, file).await;

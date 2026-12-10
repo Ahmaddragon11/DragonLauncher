@@ -138,6 +138,18 @@ impl Launcher {
             Launcher::load_new(is_new_user, config).unwrap_or_else(Launcher::with_error);
         // let mut launcher = Launcher::with_error("test");
 
+        // Version-upgrade migration (sync disk work) deferred from
+        // boot; see `Launcher::migration_from`.
+        let task_migration = match &launcher.migration_from {
+            Some(version) => {
+                let version = version.clone();
+                Task::perform(async move { state::run_migration(version).await }, |()| {
+                    Message::Nothing
+                })
+            }
+            None => Task::none(),
+        };
+
         let task_load_notes = if let (Some(instance), State::Launch(menu)) =
             (launcher.selected_instance.clone(), &mut launcher.state)
         {
@@ -164,6 +176,7 @@ impl Launcher {
                 presence_task,
                 task_auto_cleanup,
                 task_clean_logs,
+                task_migration,
                 CustomJarState::load(),
             ]),
         )
@@ -171,8 +184,11 @@ impl Launcher {
 
     #[allow(clippy::unused_self)]
     fn subscription(&self) -> iced::Subscription<Message> {
-        let tick = iced::time::every(Duration::from_millis(1000 / self.tick_interval()))
-            .map(|_| Message::CoreTick);
+        // Clamp the fps so `1000 / fps` can never become 0ms
+        // (busy-loop) — e.g. from a hand-edited config with a huge
+        // `idle_fps`, the UI slider itself only goes up to 20.
+        let tick_ms = (1000 / self.tick_interval().clamp(1, 250)).max(1);
+        let tick = iced::time::every(Duration::from_millis(tick_ms)).map(|_| Message::CoreTick);
         let events = iced::event::listen_with(|a, b, _| Some(Message::CoreEvent(a, b)));
 
         let theme = iced::Subscription::run(|| {
@@ -235,11 +251,17 @@ fn main() {
     let icon = load_icon();
     let config = load_config(launcher_dir.is_some());
 
-    let c = config.as_ref().cloned().unwrap_or_default();
-    let decorations = c.uses_system_decorations();
-    let (width, height) = c.c_window_size();
+    // Read window settings by reference instead of cloning the
+    // whole config just for this.
+    let (decorations, (width, height)) = match config.as_ref() {
+        Ok(c) => (c.uses_system_decorations(), c.c_window_size()),
+        Err(_) => {
+            let c = LauncherConfig::default();
+            (c.uses_system_decorations(), c.c_window_size())
+        }
+    };
 
-    iced::application("DragonLauncher", Launcher::update, Launcher::view)
+    let app = iced::application("DragonLauncher", Launcher::update, Launcher::view)
         .subscription(Launcher::subscription)
         .scale_factor(Launcher::scale_factor)
         .theme(Launcher::theme)
@@ -271,8 +293,13 @@ fn main() {
             },
             ..Default::default()
         })
-        .run_with(move || Launcher::new(is_new_user, config))
-        .unwrap();
+        .run_with(move || Launcher::new(is_new_user, config));
+
+    // Don't panic if the window/GPU/display can't be initialized;
+    // report and exit instead of crashing with a backtrace.
+    if let Err(err) = app {
+        eprintln!("Failed to start DragonLauncher: {err}");
+    }
 }
 
 fn load_launcher_dir() -> (Option<std::path::PathBuf>, bool) {

@@ -159,8 +159,10 @@ impl LoggingState {
 }
 
 pub fn set_config(c: LogConfig) {
-    if let Some(l) = &*LOGGER {
-        l.write().unwrap().config = c;
+    if let Some(l) = &*LOGGER
+        && let Ok(mut lock) = l.write()
+    {
+        lock.config = c;
     }
 }
 
@@ -229,7 +231,7 @@ pub fn print_to_memory(msg: &str, t: LogType) {
 #[must_use]
 pub fn is_print() -> bool {
     if let Some(l) = &*LOGGER {
-        l.read().unwrap().config.terminal
+        l.read().map_or(true, |lock| lock.config.terminal)
     } else {
         true
     }

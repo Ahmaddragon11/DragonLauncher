@@ -55,6 +55,13 @@ pub enum InstancePackageError {
     Ini(#[from] ini::ParseError),
     #[error("{PKG_ERR_PREFIX}in ini file:\nentry {1:?} of section {0:?} is missing!")]
     IniFieldMissing(String, String),
+
+    #[error(
+        "{PKG_ERR_PREFIX}invalid instance name {0:?}: names must be non-empty and must not contain path separators"
+    )]
+    InvalidInstanceName(String),
+    #[error("{PKG_ERR_PREFIX}MultiMC pack has no Minecraft component (no version to install)")]
+    MissingMinecraftComponent,
 }
 
 impl_3_errs_jri!(InstancePackageError, Json, Request, Io);

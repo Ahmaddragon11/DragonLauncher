@@ -170,13 +170,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             };
 
             let mut notes: Vec<String> = Vec::new();
-            notes.push(
-                if ar {
-                    format!("تم التثبيت في: {}", exe.display())
-                } else {
-                    format!("Installed to: {}", exe.display())
-                },
-            );
+            notes.push(if ar {
+                format!("تم التثبيت في: {}", exe.display())
+            } else {
+                format!("Installed to: {}", exe.display())
+            });
             if app.desktop_shortcut {
                 notes.push(
                     if create_desktop_shortcut(&exe) {
@@ -298,15 +296,28 @@ fn install_dir() -> Option<PathBuf> {
 fn install_copy(source: &Path) -> Option<PathBuf> {
     let dir = install_dir()?;
     let dest = dir.join(exe_file_name());
-    let same = std::fs::canonicalize(source).ok() == std::fs::canonicalize(&dest).ok()
-        && std::fs::canonicalize(source).is_ok();
+    let source_canon = std::fs::canonicalize(source).ok();
+    let same = source_canon.is_some() && source_canon == std::fs::canonicalize(&dest).ok();
     if same {
         return Some(dest);
     }
-    stop_running_launcher();
+    // Create the directory before stopping the running launcher, so a
+    // trivial failure here does not kill a working session for nothing.
     std::fs::create_dir_all(&dir).ok()?;
-    std::fs::copy(source, &dest).ok()?;
-    Some(dest)
+    stop_running_launcher();
+    // The OS may need a moment to release the old executable's file
+    // lock after taskkill/pkill; retry briefly instead of failing at
+    // once with a spurious "is it running?" error.
+    for attempt in 0..3 {
+        match std::fs::copy(source, &dest) {
+            Ok(_) => return Some(dest),
+            Err(_) if attempt < 2 => {
+                std::thread::sleep(std::time::Duration::from_millis(250 * (attempt + 1)));
+            }
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 fn stop_running_launcher() {
@@ -329,14 +340,20 @@ fn stop_running_launcher() {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("USERPROFILE")
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        })
+    fn nonempty(v: std::ffi::OsString) -> Option<PathBuf> {
+        (!v.is_empty()).then(|| PathBuf::from(v))
+    }
+    // On Windows USERPROFILE is authoritative (HOME may be set by
+    // Git Bash/MSYS to a different directory); elsewhere HOME wins.
+    if cfg!(target_os = "windows") {
+        std::env::var_os("USERPROFILE")
+            .and_then(nonempty)
+            .or_else(|| std::env::var_os("HOME").and_then(nonempty))
+    } else {
+        std::env::var_os("HOME")
+            .and_then(nonempty)
+            .or_else(|| std::env::var_os("USERPROFILE").and_then(nonempty))
+    }
 }
 
 fn desktop_dir() -> Option<PathBuf> {
@@ -385,10 +402,27 @@ fn remove_desktop_shortcut(_exe: &Path) {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn desktop_entry(exe: &Path) -> String {
+    // Escape for a quoted freedesktop Exec value, and keep the path on
+    // a single line (a newline in a path would corrupt the entry).
+    let exec_quoted = exe
+        .display()
+        .to_string()
+        .chars()
+        .map(|c| match c {
+            '"' | '\\' | '$' | '`' => format!("\\{c}"),
+            '%' => "%%".to_owned(),
+            c if c.is_control() => " ".to_owned(),
+            c => c.to_string(),
+        })
+        .collect::<String>();
+    let icon = exe
+        .display()
+        .to_string()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>();
     format!(
-        "[Desktop Entry]\nType=Application\nName=DragonLauncher\nExec=\"{}\"\nIcon={}\nCategories=Game;\nTerminal=false\n",
-        exe.display(),
-        exe.display(),
+        "[Desktop Entry]\nType=Application\nName=DragonLauncher\nExec=\"{exec_quoted}\"\nIcon={icon}\nCategories=Game;\nTerminal=false\n",
     )
 }
 
@@ -466,8 +500,33 @@ fn set_autostart(exe: &Path, enable: bool) -> bool {
             .args(["delete", KEY, "/v", "DragonLauncher", "/f"])
             .status()
     };
-    // For disabling, success means "the value is gone" either way.
-    result.map(|s| s.success() || !enable).unwrap_or(false)
+    match result {
+        Ok(status) if status.success() => true,
+        Ok(_) if !enable => {
+            // `reg delete` also fails when the value was never there;
+            // that still means "disabled". Verify by querying: if the
+            // value is still present, the delete genuinely failed.
+            std::process::Command::new("reg")
+                .args(["query", KEY, "/v", "DragonLauncher"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| !s.success())
+                .unwrap_or(false)
+        }
+        _ => false,
+    }
+}
+
+/// True when the file was removed or was already gone; false only on a
+/// real failure (so "disabled" is not reported when removal failed).
+#[cfg(unix)]
+fn remove_file_ok(path: &Path) -> bool {
+    match std::fs::remove_file(path) {
+        Ok(()) => true,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => false,
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -478,8 +537,7 @@ fn set_autostart(exe: &Path, enable: bool) -> bool {
     let dir = home.join(".config").join("autostart");
     let path = dir.join("dragon-launcher.desktop");
     if !enable {
-        let _ = std::fs::remove_file(&path);
-        return true;
+        return remove_file_ok(&path);
     }
     std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, desktop_entry(exe)).is_ok()
 }
@@ -492,8 +550,7 @@ fn set_autostart(exe: &Path, enable: bool) -> bool {
     let dir = home.join("Library").join("LaunchAgents");
     let path = dir.join("io.github.AHMADDRAGON.DragonLauncher.plist");
     if !enable {
-        let _ = std::fs::remove_file(&path);
-        return true;
+        return remove_file_ok(&path);
     }
     let escaped = exe
         .display()

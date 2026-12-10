@@ -1,7 +1,10 @@
 use iced::widget::{self, column, text};
 use ql_core::LAUNCHER_VERSION_NAME;
 
-use crate::{config::LauncherConfig, menu_renderer::{Element, tr, tsubtitle}};
+use crate::{
+    config::LauncherConfig,
+    menu_renderer::{Element, tr, tsubtitle},
+};
 
 pub fn changelog(config: &LauncherConfig) -> Element<'static> {
     let lang = config.c_language();
@@ -55,7 +58,7 @@ pub fn changelog(config: &LauncherConfig) -> Element<'static> {
         .style(tsubtitle)
         .shaping(widget::text::Shaping::Advanced),
         widget::horizontal_rule(1),
-        column(rows).spacing(6),
+        column(rows).spacing(8),
         widget::horizontal_rule(1),
         text(tr(
             lang,
@@ -65,7 +68,7 @@ pub fn changelog(config: &LauncherConfig) -> Element<'static> {
         .size(16)
         .shaping(widget::text::Shaping::Advanced),
     ]
-    .padding(10)
+    .padding(16)
     .spacing(12)
     .into()
 }

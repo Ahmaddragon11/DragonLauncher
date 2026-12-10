@@ -241,6 +241,31 @@ impl GameLauncher {
         Ok(())
     }
 
+    /// Applies the instance's performance-profile `options.txt` tweaks
+    /// (clients only; no-op for the `Default` profile or when the toggle
+    /// is off). Failures are logged, not fatal: a broken `options.txt`
+    /// must not stop the game from launching.
+    pub fn apply_performance_options_txt(&self) {
+        if !self
+            .config
+            .should_apply_performance_options_txt(self.global_settings.as_ref())
+        {
+            return;
+        }
+        let profile = self
+            .config
+            .resolved_performance_profile(self.global_settings.as_ref());
+        match crate::performance::apply_performance_options_txt_for_config(
+            &self.minecraft_dir,
+            &self.config,
+            self.global_settings.as_ref(),
+        ) {
+            Ok(true) => info!("Applied {profile} options.txt performance tweaks"),
+            Ok(false) => {}
+            Err(err) => err!("Failed to apply options.txt performance tweaks: {err}"),
+        }
+    }
+
     pub async fn init_java_arguments(
         &mut self,
         auth: Option<&AccountData>,
@@ -291,6 +316,19 @@ impl GameLauncher {
         }
 
         self.java_arguments_betacraft(&mut args);
+
+        // Performance-profile JVM preset: appended only where it does not
+        // conflict with (duplicate or override) user/global-supplied args.
+        let java_version = self.get_java_version();
+        let preset_args = crate::performance::preset_jvm_args_for_config(
+            &self.config,
+            self.global_settings.as_ref(),
+            java_version,
+        );
+        if !preset_args.is_empty() {
+            info!("Performance profile JVM presets: {preset_args:?}");
+            args = crate::performance::merge_jvm_args(&args, &preset_args);
+        }
 
         Ok(args)
     }

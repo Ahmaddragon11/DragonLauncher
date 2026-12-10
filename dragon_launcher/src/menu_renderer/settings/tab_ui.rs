@@ -202,9 +202,9 @@ fn get_ui_opacity(config: &LauncherConfig) -> widget::Column<'static, Message, L
                 "{} ({ui_opacity:.2}x)",
                 tr(lang, "Window Opacity", "شفافية النافذة")
             ))
-                .width(SETTING_WIDTH)
-                .size(15)
-                .shaping(widget::text::Shaping::Advanced),
+            .width(SETTING_WIDTH)
+            .size(15)
+            .shaping(widget::text::Shaping::Advanced),
             widget::slider(0.5..=1.0, ui_opacity, |n| {
                 LauncherSettingsMessage::UiOpacity(n).into()
             })
@@ -217,7 +217,11 @@ fn get_ui_opacity(config: &LauncherConfig) -> widget::Column<'static, Message, L
             "Window background transparency\n(May not work on all systems/GPUs)",
             "شفافية خلفية النافذة\n(قد لا تعمل على كل الأنظمة/كرت الشاشات)",
         )),
-        t(tr(lang, "0.5 (translucent) ..  1.0 (opaque)", "0.5 (شفاف جزئيًا) ..  1.0 (معتم)")),
+        t(tr(
+            lang,
+            "0.5 (translucent) ..  1.0 (opaque)",
+            "0.5 (شفاف جزئيًا) ..  1.0 (معتم)"
+        )),
     ]
     .spacing(5)
 }

@@ -16,10 +16,8 @@ pub(super) fn view(lang: &str) -> Column<'static> {
     .on_press(Message::LicenseChangeTab(crate::state::LicenseTab::Gpl3));
 
     let menus = row![
-        widget::button(
-            widget::text(tr(lang, "Welcome Screen", "شاشة الترحيب")).size(14)
-        )
-        .on_press(Message::CoreOpenIntro),
+        widget::button(widget::text(tr(lang, "Welcome Screen", "شاشة الترحيب")).size(14))
+            .on_press(Message::CoreOpenIntro),
         widget::button(widget::text(tr(lang, "Licenses", "التراخيص")).size(14))
             .on_press(Message::LicenseOpen),
     ]

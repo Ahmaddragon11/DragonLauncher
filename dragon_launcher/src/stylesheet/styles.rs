@@ -287,11 +287,7 @@ impl LauncherTheme {
             background,
             border,
             scroller: widget::scrollable::Scroller {
-                color: mix(
-                    mix(self.get(Color::SecondDark), self.get(Color::Dark)),
-                    // self.get(Color::Dark),
-                    self.get(Color::SecondDark),
-                ),
+                color: mix(self.get(Color::Mid), self.get(Color::SecondDark)),
                 border: self.get_border(Color::SecondDark),
             },
         };
@@ -712,7 +708,13 @@ impl LauncherTheme {
                         self.get_bg(color)
                     }),
                     text_color: self.get(match style {
-                        StyleButton::Round | StyleButton::Flat => Color::Dark,
+                        StyleButton::Round | StyleButton::Flat => {
+                            if self.is_light() {
+                                Color::Light
+                            } else {
+                                Color::Dark
+                            }
+                        }
                         _ => Color::White,
                     }),
                     border: self.get_border_style(&style, color),
@@ -721,7 +723,11 @@ impl LauncherTheme {
             }
             widget::button::Status::Pressed => widget::button::Style {
                 background: Some(self.get_bg(Color::Mid)),
-                text_color: self.get(Color::Dark),
+                text_color: self.get(if self.is_light() {
+                    Color::Light
+                } else {
+                    Color::Dark
+                }),
                 border: self.get_border_style(&style, Color::White),
                 ..Default::default()
             },
@@ -760,7 +766,7 @@ impl LauncherTheme {
                     } else {
                         self.get_bg(color)
                     }),
-                    text_color: self.get(Color::ExtraDark),
+                    text_color: self.get(Color::Light),
                     border: if let StyleButton::Round = style {
                         let (palette, color) = self.get_base(Color::SecondDark);
                         Border {
@@ -866,7 +872,7 @@ impl LauncherTheme {
             },
             widget::text_editor::Status::Focused => widget::text_editor::Style {
                 background: self.get_bg(Color::ExtraDark),
-                border: self.get_border(Color::SecondDark),
+                border: self.get_border(Color::Mid),
                 icon: self.get(Color::Light),
                 placeholder: self.get(Color::Light),
                 value: self.get(Color::White),
@@ -874,7 +880,7 @@ impl LauncherTheme {
             },
             widget::text_editor::Status::Disabled => widget::text_editor::Style {
                 background: self.get_bg(Color::SecondDark),
-                border: self.get_border(Color::Mid),
+                border: self.get_border(Color::SecondDark),
                 icon: self.get(Color::Light),
                 placeholder: self.get(Color::Light),
                 value: self.get(Color::White),

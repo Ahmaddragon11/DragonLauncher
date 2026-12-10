@@ -43,8 +43,12 @@ pub async fn remove(instance: &Instance, filename: &str) -> Result<(), JsonFileE
         jarmods.mods.remove(idx);
     }
 
-    let mod_path = instance.get_instance_path().join("jarmods").join(filename);
-    if mod_path.is_file() {
+    // `filename` comes from `jarmods.json`; confine deletion to the
+    // jarmods directory so a crafted entry can't delete arbitrary files.
+    let jarmods_dir = instance.get_instance_path().join("jarmods");
+    if let Some(mod_path) = crate::file_utils::safe_file_join(&jarmods_dir, filename)
+        && mod_path.is_file()
+    {
         tokio::fs::remove_file(&mod_path).await.path(&mod_path)?;
     }
 
@@ -109,7 +113,12 @@ pub async fn build(instance: &Instance) -> Result<PathBuf, JarModError> {
         }
 
         pt!("{}", jar.filename);
-        let path = jarmods_dir.join(&jar.filename);
+        // `filename` comes from `jarmods.json`; refuse entries that
+        // would read (and extract) outside the jarmods directory.
+        let Some(path) = crate::file_utils::safe_file_join(&jarmods_dir, &jar.filename) else {
+            crate::err!("Skipping jarmod with unsafe filename: {:?}", jar.filename);
+            continue;
+        };
         let bytes = tokio::fs::read(&path).await.path(&path)?;
         extract_zip_archive(std::io::Cursor::new(bytes), &tmp_dir, true).await?;
     }

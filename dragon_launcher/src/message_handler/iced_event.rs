@@ -2,8 +2,7 @@ use crate::message_handler::arrow_keys::InstSelectOperation;
 use crate::message_update::MSG_RESIZE;
 use crate::state::{
     AutoSaveKind, CreateInstanceMessage, InfoMessage, LaunchMessage, LaunchModal, LaunchTab,
-    Launcher,
-    LauncherSettingsMessage, LauncherSettingsTab, MainMenuMessage, ManageModsMessage,
+    Launcher, LauncherSettingsMessage, LauncherSettingsTab, MainMenuMessage, ManageModsMessage,
     MenuCreateInstance, MenuCreateInstanceChoosing, MenuEditPresets, MenuExportInstance,
     MenuInstallFabric, MenuInstallOptifine, MenuInstallPaper, MenuLoginAlternate, MenuLoginMS,
     MenuRecommendedMods, MenuWelcome, Message, State,
@@ -182,8 +181,7 @@ impl Launcher {
                     MainMenuMessage::ChangeTab(LaunchTab::Worlds).into()
                 }
                 ("k", true, _, _, State::Launch(_)) => Message::Multiple(vec![
-                    MainMenuMessage::Modal(Some(LaunchModal::CommandPalette(String::new())))
-                        .into(),
+                    MainMenuMessage::Modal(Some(LaunchModal::CommandPalette(String::new()))).into(),
                     Message::CoreFocusNext,
                 ]),
                 (",", true, _, _, State::Launch(_)) => {
@@ -194,15 +192,17 @@ impl Launcher {
             };
             return Task::done(msg);
         } else if let State::LauncherSettings(menu) = &mut self.state {
-            if let Key::Named(Named::ArrowUp) = key {
+            // Only when no text field/slider captured the key; otherwise
+            // arrow keys should move the text cursor, not switch tabs.
+            if ignored && let Key::Named(Named::ArrowUp) = key {
                 return Task::done(LauncherSettingsMessage::Open(menu.selected_tab.prev()).into());
-            } else if let Key::Named(Named::ArrowDown) = key {
+            } else if ignored && let Key::Named(Named::ArrowDown) = key {
                 return Task::done(LauncherSettingsMessage::Open(menu.selected_tab.next()).into());
             }
         } else if let State::License(menu) = &mut self.state {
-            if let Key::Named(Named::ArrowUp) = key {
+            if ignored && let Key::Named(Named::ArrowUp) = key {
                 return Task::done(Message::LicenseChangeTab(menu.selected_tab.prev()));
-            } else if let Key::Named(Named::ArrowDown) = key {
+            } else if ignored && let Key::Named(Named::ArrowDown) = key {
                 return Task::done(Message::LicenseChangeTab(menu.selected_tab.next()));
             }
         } else if let State::Launch(_) = &self.state
@@ -262,6 +262,13 @@ impl Launcher {
             } else if extension == "zip" || extension == "mrpack" {
                 self.load_modpack_from_path(path.to_owned())
             } else {
+                if let State::EditMods(menu) = &mut self.state {
+                    menu.ui_state.info_message = Some(InfoMessage::error(format!(
+                        "Unsupported file type \"{}\". \
+                         Drop a .jar, .qmp, .zip or .mrpack file instead.",
+                        extension.to_string_lossy()
+                    )));
+                }
                 Task::none()
             }
         } else if let State::ManagePresets(_) = &self.state {

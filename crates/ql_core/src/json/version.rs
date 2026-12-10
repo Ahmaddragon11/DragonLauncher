@@ -978,7 +978,7 @@ impl Debug for LibraryDownloadArtifact {
 impl LibraryDownloadArtifact {
     #[must_use]
     pub fn get_path(&self) -> String {
-        self.path.clone().unwrap_or_else(|| {
+        let raw = self.path.clone().unwrap_or_else(|| {
             // https://libraries.minecraft.net/net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar
             // -> libraries.minecraft.net/net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar
             let url = self
@@ -994,7 +994,21 @@ impl LibraryDownloadArtifact {
             } else {
                 url.to_string()
             }
-        })
+        });
+
+        // The path/URL comes from downloaded version JSON. Strip any
+        // absolute/`..` components so joining it onto the libraries
+        // directory can never escape that directory (path traversal
+        // via a crafted version/manifest JSON). Well-formed Maven
+        // paths contain only normal components and are unchanged.
+        use std::path::{Component, PathBuf};
+        let mut safe = PathBuf::new();
+        for component in Path::new(&raw).components() {
+            if let Component::Normal(os) = component {
+                safe.push(os);
+            }
+        }
+        safe.to_string_lossy().into_owned()
     }
 }
 

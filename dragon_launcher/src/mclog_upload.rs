@@ -46,31 +46,45 @@ pub async fn upload_log(content: String, instance: Instance) -> Result<String, S
         });
     }
 
-    let response = CLIENT
-        .post("https://api.mclo.gs/1/log")
-        .json(&serde_json::json!({
-            "content": content,
-            "source": "github.com/AHMADDRAGON/DragonLauncher",
-            "metadata": metadata,
-        }))
-        .send()
-        .await
-        .strerr()?;
+    // Bound the upload so a hung connection cannot spin the
+    // "uploading" UI forever; surface a clear error instead.
+    const UPLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+    let upload = async move {
+        let response = CLIENT
+            .post("https://api.mclo.gs/1/log")
+            .json(&serde_json::json!({
+                "content": content,
+                "source": "github.com/AHMADDRAGON/DragonLauncher",
+                "metadata": metadata,
+            }))
+            .send()
+            .await
+            .strerr()?;
 
-    check_for_success(&response).strerr()?;
-    let response_text = response.text().await.strerr()?;
+        check_for_success(&response).strerr()?;
+        response.text().await.strerr()
+    };
+    let response_text = tokio::time::timeout(UPLOAD_TIMEOUT, upload)
+        .await
+        .map_err(|_| {
+            "Timed out uploading log to mclo.gs after 30 seconds. \
+             Check your internet connection and try again."
+                .to_owned()
+        })??;
 
     let mclog_response: MclogsResponse = serde_json::from_str(&response_text)
         .json(response_text)
         .strerr()?;
 
     if mclog_response.success {
-        mclog_response
-            .url
-            .ok_or_else(|| "No URL in response".to_string())
+        match mclog_response.url {
+            Some(url) if !url.trim().is_empty() => Ok(url),
+            _ => Err("mclo.gs reported success but returned no URL".to_string()),
+        }
     } else {
-        Err(mclog_response
-            .error
-            .unwrap_or_else(|| "Unknown error".to_string()))
+        Err(match mclog_response.error {
+            Some(error) if !error.trim().is_empty() => error,
+            _ => "mclo.gs rejected the upload (no further details given)".to_string(),
+        })
     }
 }

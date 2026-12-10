@@ -224,7 +224,7 @@ impl widget::pick_list::Catalog for LauncherTheme {
             widget::pick_list::Status::Active | widget::pick_list::Status::Opened => {
                 widget::pick_list::Style {
                     text_color: self.get(Color::Light),
-                    placeholder_color: self.get(Color::SecondLight),
+                    placeholder_color: mix(self.get(Color::SecondLight), self.get(Color::Light)),
                     handle_color: self.get(Color::Light),
                     background: self.gradient_raw(
                         Degrees(180.0),
@@ -250,7 +250,7 @@ impl widget::pick_list::Catalog for LauncherTheme {
             }
             widget::pick_list::Status::Hovered => widget::pick_list::Style {
                 text_color: self.get(Color::Light),
-                placeholder_color: self.get(Color::SecondLight),
+                placeholder_color: mix(self.get(Color::SecondLight), self.get(Color::Light)),
                 handle_color: self.get(Color::Light),
                 background: self.gradient_raw(
                     Degrees(180.0),
@@ -319,7 +319,7 @@ impl widget::text_input::Catalog for LauncherTheme {
                 background: self.get_bg(Color::ExtraDark),
                 border: self.get_border(Color::SecondDark),
                 icon: self.get(Color::Light),
-                placeholder: self.get(Color::Mid),
+                placeholder: self.get(Color::SecondLight),
                 value: self.get(Color::White),
                 selection: self.get(Color::Mid),
             },
@@ -327,25 +327,25 @@ impl widget::text_input::Catalog for LauncherTheme {
                 background: self.get_bg(Color::ExtraDark),
                 border: self.get_border(Color::Mid),
                 icon: self.get(Color::Light),
-                placeholder: self.get(Color::Mid),
+                placeholder: self.get(Color::SecondLight),
                 value: self.get(Color::White),
                 selection: self.get(Color::Mid),
             },
             widget::text_input::Status::Focused => widget::text_input::Style {
                 background: self.get_bg(Color::Dark),
-                border: self.get_border(Color::Mid),
+                border: self.get_border(Color::SecondLight),
                 icon: self.get(Color::Light),
-                placeholder: self.get(Color::Mid),
+                placeholder: self.get(Color::SecondLight),
                 value: self.get(Color::White),
                 selection: self.get(Color::Mid),
             },
             widget::text_input::Status::Disabled => widget::text_input::Style {
-                background: self.get_bg(Color::ExtraDark),
-                border: iced::border::rounded(BORDER_RADIUS),
-                icon: self.get(Color::Light),
-                placeholder: self.get(Color::Mid),
-                value: self.get(Color::White),
-                selection: self.get(Color::Mid),
+                background: self.get_bg(Color::Dark),
+                border: self.get_border(Color::SecondDark),
+                icon: self.get(Color::SecondLight),
+                placeholder: self.get(Color::SecondLight),
+                value: self.get(Color::SecondLight),
+                selection: self.get(Color::SecondDark),
             },
         }
     }
@@ -397,7 +397,7 @@ impl widget::slider::Catalog for LauncherTheme {
                 handle: widget::slider::Handle {
                     shape: widget::slider::HandleShape::Circle { radius: 6.0 },
                     background: self.get_bg(Color::SecondLight),
-                    border_width: 0.0,
+                    border_width: 1.0,
                     border_color: self.get(Color::Light),
                 },
             },

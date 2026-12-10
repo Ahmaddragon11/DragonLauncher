@@ -125,7 +125,11 @@ impl ServerLauncher {
     async fn get_server_jar(&self) -> Result<PathBuf, ServerError> {
         Ok(if let Some(custom_jar) = &self.config.custom_jar {
             // Should I prioritize Fabric/Forge/Paper over a custom JAR?
-            PathBuf::from(&custom_jar.name)
+            // Confine to the server dir: a crafted config value must not
+            // make the launcher execute an arbitrary jar elsewhere.
+            Path::new(&custom_jar.name)
+                .file_name()
+                .map_or_else(|| self.dir.join("server.jar"), |n| self.dir.join(n))
         } else {
             let regular = self.dir.join("server.jar");
             match self.config.mod_type {
@@ -185,8 +189,14 @@ impl ServerLauncher {
                 .mod_type_info
                 .as_ref()
                 .and_then(|n| n.version.as_deref())
+                // Only a single normal component may be joined: a
+                // config-supplied `../../x` would otherwise read an
+                // attacker-chosen args file and pass its contents as
+                // JVM arguments.
+                && let Some(file_name) = Path::new(ver).file_name()
+                && Path::new(ver).components().count() == 1
             {
-                args_path = args_path.join(ver);
+                args_path = args_path.join(file_name);
             }
             let args_path = args_path.join(FILENAME);
 

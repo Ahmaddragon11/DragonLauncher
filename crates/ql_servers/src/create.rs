@@ -136,9 +136,8 @@ async fn get_server_dir(name: &str) -> Result<std::path::PathBuf, ServerError> {
 fn progress_manifest(sender: Option<&Sender<DownloadProgress>>) {
     pt!("Downloading Manifest");
     if let Some(sender) = sender {
-        sender
-            .send(DownloadProgress::DownloadingJsonManifest)
-            .unwrap();
+        // Receiver may have been dropped (e.g. UI closed): never panic.
+        _ = sender.send(DownloadProgress::DownloadingJsonManifest);
     }
 }
 
@@ -153,16 +152,14 @@ async fn write_eula(server_dir: &std::path::Path) -> Result<(), ServerError> {
 fn progress_server_jar(sender: Option<&Sender<DownloadProgress>>) {
     pt!("Downloading server jar");
     if let Some(sender) = sender {
-        sender.send(DownloadProgress::DownloadingJar).unwrap();
+        let _ = sender.send(DownloadProgress::DownloadingJar);
     }
 }
 
 fn progress_json(sender: Option<&Sender<DownloadProgress>>) {
     pt!("Downloading version JSON");
     if let Some(sender) = sender {
-        sender
-            .send(DownloadProgress::DownloadingVersionJson)
-            .unwrap();
+        let _ = sender.send(DownloadProgress::DownloadingVersionJson);
     }
 }
 
@@ -173,6 +170,12 @@ fn progress_json(sender: Option<&Sender<DownloadProgress>>) {
 /// - If the server directory couldn't be deleted.
 /// - If the launcher directory couldn't be found or created.
 pub fn delete_server(name: &str) -> Result<(), String> {
+    // Destructive operation: sanitize and reject `.`/`..` so a crafted
+    // name (`../..`, absolute paths) can never delete outside `servers/`.
+    let name = sanitize_instance_name(name.to_owned());
+    if name.is_empty() || name == "." || name == ".." {
+        return Err("Invalid server name".to_owned());
+    }
     let server_dir = LAUNCHER_DIR.join("servers").join(name);
     std::fs::remove_dir_all(&server_dir)
         .path(server_dir)

@@ -1,4 +1,11 @@
-use crate::alt::AccountResponse;
+use crate::alt::{AccountResponse, AccountResponseError};
+
+fn unsupported_account_type() -> Error {
+    Error::Response(AccountResponseError {
+        error: "UnsupportedOperation".to_owned(),
+        errorMessage: "Microsoft accounts cannot use Yggdrasil authentication endpoints".to_owned(),
+    })
+}
 
 use super::{AccountData, AccountType};
 use ql_core::{IntoJsonError, info, pt, request::CLIENT_UNCACHED};
@@ -35,7 +42,11 @@ pub async fn login_new(
     insert_agent_field(account_type, &mut value);
 
     let response = CLIENT_UNCACHED
-        .post(account_type.yggdrasil_authenticate())
+        .post(
+            account_type
+                .yggdrasil_authenticate()
+                .ok_or_else(unsupported_account_type)?,
+        )
         .json(&value)
         .send()
         .await?;
@@ -96,7 +107,11 @@ pub async fn login_refresh(
     });
     insert_agent_field(account_type, &mut value);
     let response = CLIENT_UNCACHED
-        .post(account_type.yggdrasil_refresh())
+        .post(
+            account_type
+                .yggdrasil_refresh()
+                .ok_or_else(unsupported_account_type)?,
+        )
         .json(&value)
         .send()
         .await?;

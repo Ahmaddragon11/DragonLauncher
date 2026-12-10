@@ -34,7 +34,15 @@ impl SidebarConfig {
                 f.is_expanded = true;
                 return;
             }
-            self.list.insert(index + location.offset as usize, yoinked);
+            // "Inside" is only meaningful for folders; on any other node
+            // fall back to inserting after it. Clamp so a stale location
+            // can never make `Vec::insert` panic.
+            let insert_at = match location.offset {
+                SDragTo::Before => index,
+                SDragTo::After | SDragTo::Inside => index + 1,
+            }
+            .min(self.list.len());
+            self.list.insert(insert_at, yoinked);
             return;
         }
 
@@ -110,15 +118,19 @@ impl SidebarNode {
             .enumerate()
             .find(|(_, n)| **n == location.sel)
         {
-            if location.offset == SDragTo::Inside {
-                if let SidebarNodeKind::Folder(f) = &mut folder.kind {
-                    f.children.push(node.clone());
-                    f.is_expanded = true;
-                    return true;
-                }
-                debug_assert!(false, "can't drop item \"inside\" an instance");
+            if location.offset == SDragTo::Inside
+                && let SidebarNodeKind::Folder(f) = &mut folder.kind
+            {
+                f.children.push(node.clone());
+                f.is_expanded = true;
+                return true;
             }
-            f.children.insert(index + offset, node.clone());
+            // "Inside" on a non-folder falls back to "after" (the UI only
+            // offers Inside for folders, but a stale drop location must
+            // never panic or insert at a bogus index).
+            let clamped = offset.min(1);
+            let insert_at = (index + clamped).min(f.children.len());
+            f.children.insert(insert_at, node.clone());
             f.is_expanded = true;
             return true;
         }

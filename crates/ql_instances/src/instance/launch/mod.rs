@@ -55,6 +55,7 @@ pub async fn launch(
 
     game_launcher.migrate_old_instances().await?;
     game_launcher.create_mods_dir().await?;
+    game_launcher.apply_performance_options_txt();
 
     let mut game_arguments = game_launcher.init_game_arguments(auth.as_ref())?;
     let mut java_arguments = game_launcher.init_java_arguments(auth.as_ref()).await?;

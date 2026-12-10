@@ -10,7 +10,10 @@ pub use changelog::changelog;
 use crate::{
     menu_renderer::{tr, tsubtitle},
     state::Message,
-    stylesheet::styles::LauncherTheme,
+    stylesheet::{
+        color::Color,
+        styles::{BORDER_RADIUS, BORDER_WIDTH, LauncherTheme},
+    },
 };
 
 pub static IMG_LOGO: LazyLock<Handle> = LazyLock::new(|| {
@@ -50,10 +53,14 @@ pub fn x86_warning_lang(lang: &str) -> widget::Container<'static, Message, Launc
                 widget::text(tr(lang, "Open Website", "فتح الموقع"))
                     .shaping(widget::text::Shaping::Advanced)
             )
+            .padding([6, 12])
             .on_press(Message::CoreOpenLink(ql_core::WEBSITE.to_owned()))
         ]
         .align_x(iced::Alignment::Center)
-        .padding(5)
-        .spacing(5),
+        .padding(12)
+        .spacing(8),
     )
+    .style(|t: &LauncherTheme| {
+        t.style_container_round_box(BORDER_WIDTH, Color::Dark, BORDER_RADIUS)
+    })
 }

@@ -25,11 +25,9 @@ impl MenuModDescription {
             } else {
                 format!("Loading mod description{dots}")
             };
-            return column![
-                widget::text(loading).shaping(widget::text::Shaping::Advanced)
-            ]
-            .padding(10)
-            .into();
+            return column![widget::text(loading).shaping(widget::text::Shaping::Advanced)]
+                .padding(10)
+                .into();
         };
 
         view_project_description_lang(
@@ -54,7 +52,13 @@ pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
     tick_timer: usize,
 ) -> Element<'a> {
     view_project_description_lang(
-        description, backend, back_msg, hit, images, tick_timer, "en",
+        description,
+        backend,
+        back_msg,
+        hit,
+        images,
+        tick_timer,
+        "en",
     )
 }
 
@@ -136,8 +140,8 @@ pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'
                     tr(lang, "Open Mod Page", "فتح صفحة المود"),
                     13
                 )
-                    .padding([5, 8])
-                    .on_press(Message::CoreOpenLink(url.clone())),
+                .padding([5, 8])
+                .on_press(Message::CoreOpenLink(url.clone())),
                 widget::text(url),
                 widget::tooltip::Position::Bottom
             )
@@ -148,8 +152,8 @@ pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'
                     .wrapping(Wrapping::None)
                     .shaping(widget::text::Shaping::Advanced)
             )
-                .padding([5, 8])
-                .on_press_with(|| Message::CoreCopyText(hit.id.to_string())),
+            .padding([5, 8])
+            .on_press_with(|| Message::CoreCopyText(hit.id.to_string())),
         ]
         .align_y(Alignment::Center)
         .spacing(10),

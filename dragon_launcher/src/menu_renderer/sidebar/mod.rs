@@ -10,8 +10,9 @@ use crate::{
     config::sidebar::{FolderId, SidebarFolder, SidebarNode, SidebarNodeKind, SidebarSelection},
     icons,
     menu_renderer::{
-        CTXI_SIZE, Element, FONT_MONO, ctx_button_icon, ctxbox, instance_icon_handle,
-        instance_icon_id, offset, sidebar::drop_recv::drag_drop_receiver, tr, underline,
+        CTXI_SIZE, Element, FONT_MONO, ctx_button_icon, ctxbox, edition_icon_id,
+        instance_icon_handle, instance_icon_id, offset, sidebar::drop_recv::drag_drop_receiver,
+        tr, underline,
         underline_maybe,
     },
     state::{
@@ -159,17 +160,20 @@ impl Launcher {
         // Icon tile: every instance gets the same tile slot (custom icon or a
         // muted jar glyph) so names stay aligned; the selected instance's
         // tile uses the deeper accent tone.
+        // Custom icon, else the edition icon for this instance kind
+        // (Java Edition for clients, multiplayer/server for servers).
         let icon_inner: Element = instance_icon_id(&instance)
             .and_then(|id| instance_icon_handle(&id))
-            .map(|handle| widget::image(handle).width(20).into())
+            .or_else(|| instance_icon_handle(edition_icon_id(kind)))
+            .map(|handle| widget::image(handle).width(28).into())
             .unwrap_or_else(|| {
-                icons::file_jar_s(20)
+                icons::file_jar_s(26)
                     .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
                     .into()
             });
         let icon_tile: Element = widget::container(icon_inner)
-            .width(26)
-            .padding(3)
+            .width(38)
+            .padding(5)
             .style(move |t: &LauncherTheme| {
                 t.style_container_bg(
                     6.0,
@@ -183,8 +187,8 @@ impl Launcher {
             .into();
         // Leading accent bar: always rendered (tone reserved at the same
         // width) so the selected row pops in `Mid` without shifting text.
-        let accent_bar = widget::container(
-            widget::vertical_rule(3).style(move |t: &LauncherTheme| {
+        let accent_bar =
+            widget::container(widget::vertical_rule(3).style(move |t: &LauncherTheme| {
                 t.style_rule(
                     if is_selected {
                         Color::Mid
@@ -193,9 +197,8 @@ impl Launcher {
                     },
                     3,
                 )
-            }),
-        )
-        .height(20);
+            }))
+            .height(20);
 
         let view = widget::stack!(underline_maybe(
             row![accent_bar, icon_tile, text]
@@ -277,11 +280,11 @@ impl Launcher {
 
         let instance = instance.as_ref();
 
-        let new_folder_b = ctx_button_icon(
-            icons::new_s(CTXI_SIZE),
-            tr(lang, "New Folder", "مجلد جديد"),
-        )
-            .on_press_with(move || SidebarMessage::NewFolder(instance.map(|n| n.0.clone())).into());
+        let new_folder_b =
+            ctx_button_icon(icons::new_s(CTXI_SIZE), tr(lang, "New Folder", "مجلد جديد"))
+                .on_press_with(move || {
+                    SidebarMessage::NewFolder(instance.map(|n| n.0.clone())).into()
+                });
 
         let Some((inst, name)) = instance else {
             // Right clicked in empty space
@@ -296,24 +299,25 @@ impl Launcher {
                     widget::horizontal_rule(2),
                     widget::Space::with_height(6),
                     // ctx_button_icon(icons::file_s(CTXI_SIZE), "Change Icon"),
-                    ctx_button_icon(
-                        icons::edit_s(CTXI_SIZE),
-                        tr(lang, "Rename", "إعادة تسمية"),
-                    )
-                    .on_press_with(move || {
-                        match inst {
-                            SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
-                                MainMenuMessage::InstanceSelected(Instance::new(name, *kind))
-                                    .into(),
-                                MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
-                                EditInstanceMessage::RenameToggle.into(),
-                            ]),
-                            SidebarSelection::Folder(folder_id) => MainMenuMessage::Modal(Some(
-                                LaunchModal::SRenamingFolder(*folder_id, name.to_string(), false),
-                            ))
-                            .into(),
-                        }
-                    }),
+                    ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"),)
+                        .on_press_with(move || {
+                            match inst {
+                                SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
+                                    MainMenuMessage::InstanceSelected(Instance::new(name, *kind))
+                                        .into(),
+                                    MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
+                                    EditInstanceMessage::RenameToggle.into(),
+                                ]),
+                                SidebarSelection::Folder(folder_id) => {
+                                    MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(
+                                        *folder_id,
+                                        name.to_string(),
+                                        false,
+                                    )))
+                                    .into()
+                                }
+                            }
+                        }),
                 ]
                 .push_maybe(if let SidebarSelection::Folder(id) = inst {
                     Some(
@@ -321,7 +325,7 @@ impl Launcher {
                             icons::bin_s(CTXI_SIZE),
                             tr(lang, "Delete Folder", "حذف المجلد"),
                         )
-                            .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
+                        .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
                     )
                 } else {
                     None
@@ -399,8 +403,7 @@ fn renaming_folder<'a>(
     is_creating: bool,
     lang: &str,
 ) -> widget::Row<'a, Message, LauncherTheme> {
-    let text_input =
-        widget::text_input(tr(lang, "Enter name...", "أدخل الاسم..."), name)
+    let text_input = widget::text_input(tr(lang, "Enter name...", "أدخل الاسم..."), name)
         .id("MenuLaunch:rename_folder")
         .on_input(move |s| {
             MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(id, s, is_creating))).into()

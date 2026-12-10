@@ -107,6 +107,12 @@ impl SidebarConfig {
     }
 
     pub fn rename(&mut self, selection: &SidebarSelection, new_name: &str) {
+        // An empty/whitespace name would leave an invisible, unclickable
+        // node; ignore such renames instead of blanking the node.
+        if new_name.trim().is_empty() {
+            return;
+        }
+
         fn walk(node: &mut SidebarNode, selection: &SidebarSelection, new_name: &str) -> bool {
             if node == selection {
                 node.name = Arc::from(new_name);
@@ -179,13 +185,23 @@ impl SidebarConfig {
     // (most likely caused by an incorrect `contains_instance` implementation).
     // But never can be too safe!
     pub fn fix(&mut self) {
-        fn visit(n: &mut SidebarNode, visited: &mut HashSet<SidebarSelection>) {
+        // The sidebar is loaded from a (possibly hand-edited) JSON file,
+        // and most operations on it recurse over the folder tree. Prune
+        // absurdly deep nesting here so a malformed config cannot stack
+        // overflow the launcher on load.
+        const MAX_DEPTH: usize = 64;
+
+        fn visit(n: &mut SidebarNode, visited: &mut HashSet<SidebarSelection>, depth: usize) {
             if let SidebarNodeKind::Folder(f) = &mut n.kind {
+                if depth >= MAX_DEPTH {
+                    f.children.clear();
+                    return;
+                }
                 f.children.retain_mut(|n| {
                     if !visited.insert(SidebarSelection::from_node(n)) {
                         return false;
                     }
-                    visit(n, visited);
+                    visit(n, visited, depth + 1);
                     true
                 });
             }
@@ -196,7 +212,7 @@ impl SidebarConfig {
             if !visited.insert(SidebarSelection::from_node(n)) {
                 return false;
             }
-            visit(n, &mut visited);
+            visit(n, &mut visited, 1);
             true
         });
     }

@@ -20,18 +20,16 @@ use crate::{menu_renderer::Column, stylesheet::color::Color};
 impl MenuInstallOptifine {
     pub fn view(&'_ self) -> Element<'_> {
         match self {
-            MenuInstallOptifine::InstallingB173 { ui_lang } => {
-                column![
-                    widget::text(if ui_lang == "ar" {
-                        "جارٍ تثبيت OptiFine للإصدار Beta 1.7.3...".to_string()
-                    } else {
-                        "Installing OptiFine for Beta 1.7.3...".to_string()
-                    })
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced)
-                ]
-                .padding(10)
-            }
+            MenuInstallOptifine::InstallingB173 { ui_lang } => column![
+                widget::text(if ui_lang == "ar" {
+                    "جارٍ تثبيت OptiFine للإصدار Beta 1.7.3...".to_string()
+                } else {
+                    "Installing OptiFine for Beta 1.7.3...".to_string()
+                })
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced)
+            ]
+            .padding(10),
             MenuInstallOptifine::Installing {
                 ui_lang,
                 optifine_install_progress,
@@ -148,7 +146,9 @@ impl MenuInstallOptifine {
 impl MenuInstallFabric {
     pub fn view(&'_ self, selected_instance: &Instance, tick_timer: usize) -> Element<'_> {
         match self {
-            MenuInstallFabric::Loading { ui_lang, is_quilt, .. } => {
+            MenuInstallFabric::Loading {
+                ui_lang, is_quilt, ..
+            } => {
                 let loader_name = if *is_quilt { "Quilt" } else { "Fabric" };
                 let dots = ".".repeat((tick_timer % 3) + 1);
                 let text = if ui_lang == "ar" {
@@ -215,7 +215,13 @@ impl MenuInstallFabric {
                 fabric_version,
                 fabric_versions,
                 ..
-            } => install_fabric_main(selected_instance, backend, fabric_version, fabric_versions, ui_lang),
+            } => install_fabric_main(
+                selected_instance,
+                backend,
+                fabric_version,
+                fabric_versions,
+                ui_lang,
+            ),
         }
         .padding(10)
         .spacing(10)
@@ -317,23 +323,26 @@ fn install_fabric_main<'a>(
     ]
 }
 
-fn version_list<'a>(list: &'a [FabricVersionListItem], selected: &'a str, lang: &str) -> Column<'a> {
+fn version_list<'a>(
+    list: &'a [FabricVersionListItem],
+    selected: &'a str,
+    lang: &str,
+) -> Column<'a> {
     let selected = FabricVersionListItem {
         loader: fabric::FabricVersion {
             version: selected.to_owned(),
         },
     };
     column![
-        widget::text(tr(lang, "Version:", "الإصدار:"))
-            .shaping(widget::text::Shaping::Advanced),
+        widget::text(tr(lang, "Version:", "الإصدار:")).shaping(widget::text::Shaping::Advanced),
         row![widget::pick_list(list, Some(selected.clone()), |n| {
             InstallFabricMessage::VersionSelected(n.loader.version).into()
         })]
-        .push_maybe(
-            list.first()
-                .filter(|n| **n == selected)
-                .map(|_| tr(lang, "(latest, recommended)", "(الأحدث، موصى به)"))
-        )
+        .push_maybe(list.first().filter(|n| **n == selected).map(|_| tr(
+            lang,
+            "(latest, recommended)",
+            "(الأحدث، موصى به)"
+        )))
         .spacing(5)
         .align_y(Alignment::Center),
     ]
@@ -344,9 +353,13 @@ impl MenuInstallForge {
     pub fn view(&'_ self) -> Element<'_> {
         let lang = &self.ui_lang;
         let main_block = column![
-            widget::text(tr(lang, "Installing Forge/NeoForge...", "جارٍ تثبيت Forge/NeoForge..."))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(
+                lang,
+                "Installing Forge/NeoForge...",
+                "جارٍ تثبيت Forge/NeoForge..."
+            ))
+            .size(20)
+            .shaping(widget::text::Shaping::Advanced),
             self.forge_progress.view()
         ]
         .spacing(10);
@@ -388,7 +401,11 @@ impl MenuInstallPaper {
             .padding(10)
             .spacing(10)
             .into(),
-            MenuInstallPaper::Loaded { ui_lang, version, versions } => column![
+            MenuInstallPaper::Loaded {
+                ui_lang,
+                version,
+                versions,
+            } => column![
                 back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
                 widget::text(tr(ui_lang, "Select Version", "اختر الإصدار"))
                     .size(20)
@@ -396,12 +413,11 @@ impl MenuInstallPaper {
                 row![widget::pick_list(versions.clone(), Some(version), |v| {
                     Message::InstallPaper(InstallPaperMessage::VersionSelected(v))
                 })]
-                .push_maybe(
-                    versions
-                        .first()
-                        .is_some_and(|n| n == version)
-                        .then_some(tr(ui_lang, "(latest, recommended)", "(الأحدث، موصى به)")),
-                )
+                .push_maybe(versions.first().is_some_and(|n| n == version).then_some(tr(
+                    ui_lang,
+                    "(latest, recommended)",
+                    "(الأحدث، موصى به)"
+                )),)
                 .align_y(Alignment::Center),
                 button_with_icon(icons::download(), tr(ui_lang, "Install", "تثبيت"), 16)
                     .on_press(Message::InstallPaper(InstallPaperMessage::ButtonClicked)),
@@ -421,8 +437,8 @@ impl MenuInstallPaper {
                         .size(20)
                         .shaping(widget::text::Shaping::Advanced)
                 ]
-                    .padding(10)
-                    .into()
+                .padding(10)
+                .into()
             }
         }
     }
