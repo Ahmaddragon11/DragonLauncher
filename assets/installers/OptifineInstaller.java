@@ -1,6 +1,7 @@
 /*
-QuantumLauncher
-Copyright (C) 2026 Mrmayman & Contributors
+DragonLauncher — modified fork of QuantumLauncher
+Modified by AHMADDRAGON, 2026-12-09. MADE WITH AHMADDRAGON.
+Original QuantumLauncher Copyright (C) 2026 Mrmayman & Contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

@@ -39,4 +39,4 @@ if [ $# -ne 1 ]; then
 fi
 
 # Process the given directory
-process_dir "${HOME}/.local/share/QuantumLauncher/instances/$1/libraries"
+process_dir "${HOME}/.local/share/DragonLauncher/instances/$1/libraries"

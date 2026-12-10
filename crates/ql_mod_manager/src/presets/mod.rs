@@ -172,7 +172,7 @@ impl Preset {
     /// # Errors
     /// - The provided `zip` is not a valid `.zip` file.
     /// - `index.json` in the zip file isn't valid JSON
-    /// - User lacks permission to access `QuantumLauncher/` folder
+    /// - User lacks permission to access `DragonLauncher/` folder
     /// - instance directory is outside the launcher directory (escape attack)
     /// ---
     /// `details.json` and `config.json` (in instance dir):

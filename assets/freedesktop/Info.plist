@@ -4,13 +4,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>quantum_launcher</string>
+    <string>dragon_launcher</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.Mrmayman.QuantumLauncher</string>
+    <string>io.github.AHMADDRAGON.DragonLauncher</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Quantum Launcher</string>
+    <string>DragonLauncher</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -20,6 +20,6 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>CFBundleIconFile</key>
-    <string>ql_logo</string>
+    <string>dragon_logo</string>
 </dict>
 </plist>

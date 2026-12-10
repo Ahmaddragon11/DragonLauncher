@@ -22,7 +22,7 @@ use super::CurseforgeNotAllowed;
 
 /// Installs a Curseforge or Modrinth modpack.
 ///
-/// Unlike [`crate::Preset`] (`.qmp`) which are QuantumLauncher-only,
+/// Unlike [`crate::Preset`] (`.qmp`) which are DragonLauncher-only,
 /// these are standard modpack files.
 ///
 /// Returns:

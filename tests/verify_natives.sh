@@ -1,12 +1,12 @@
 #!/usr/bin/env sh
 
 # Path to the directory where you want to start searching
-if [ -d "./tests/QuantumLauncher/instances" ]; then
-    root_dir="./tests/QuantumLauncher/instances"
-elif [ -d "./QuantumLauncher/instances" ]; then
-    root_dir="./QuantumLauncher/instances"
+if [ -d "./tests/DragonLauncher/instances" ]; then
+    root_dir="./tests/DragonLauncher/instances"
+elif [ -d "./DragonLauncher/instances" ]; then
+    root_dir="./DragonLauncher/instances"
 else
-    echo "Error: Neither './tests/QuantumLauncher/instances' nor './QuantumLauncher/instances' exists. Exiting."
+    echo "Error: Neither './tests/DragonLauncher/instances' nor './DragonLauncher/instances' exists. Exiting."
     exit 1
 fi
 

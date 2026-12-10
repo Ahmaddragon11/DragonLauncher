@@ -76,7 +76,7 @@ pub use error::{Error, MsaResponseError, ResponseError};
 /// It's (kinda) safe to leave this public,
 /// as the worst that can happen is someone
 /// uses this for auth in their own launcher.
-/// If you're working on Quantum Launcher or
+/// If you're working on DragonLauncher or
 /// just playing around with your own code
 /// **for testing purposes** feel free to use this.
 ///
@@ -171,7 +171,7 @@ pub async fn login_refresh(
 
     let data: RefreshResponse = parse_json(&response)?;
 
-    let entry = keyring::Entry::new("QuantumLauncher", &username)?;
+    let entry = keyring::Entry::new("DragonLauncher", &username)?;
     entry.set_password(&data.refresh_token)?;
 
     let data = login_3_xbox(
@@ -236,7 +236,7 @@ pub async fn login_3_xbox(
         }
     }
 
-    let entry = keyring::Entry::new("QuantumLauncher", &final_details.name)?;
+    let entry = keyring::Entry::new("DragonLauncher", &final_details.name)?;
     entry.set_password(&data.refresh_token)?;
 
     let data = AccountData {

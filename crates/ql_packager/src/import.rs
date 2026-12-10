@@ -96,7 +96,7 @@ async fn import_quantumlauncher(
     instance_info: String,
     sender: Option<Arc<Sender<GenericProgress>>>,
 ) -> Result<Instance, InstancePackageError> {
-    info!("Importing QuantumLauncher instance...");
+    info!("Importing DragonLauncher instance...");
 
     let instance_info: InstanceInfo = serde_json::from_str(&instance_info).json(instance_info)?;
     let version_json: VersionDetails = VersionDetails::load_from_path(temp_dir).await?;
@@ -160,7 +160,7 @@ async fn import_quantumlauncher(
         });
     }
     file_utils::copy_dir_recursive(temp_dir, &instance_path).await?;
-    info!("Finished importing QuantumLauncher instance");
+    info!("Finished importing DragonLauncher instance");
     Ok(instance)
 }
 

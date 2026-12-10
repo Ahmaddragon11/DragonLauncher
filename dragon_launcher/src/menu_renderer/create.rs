@@ -1,0 +1,443 @@
+use std::collections::HashSet;
+
+use iced::{
+    Alignment, Length,
+    widget::{self, column, row, tooltip::Position},
+};
+use ql_core::{InstanceKind, ListEntryKind};
+
+use crate::{
+    cli::{EXPERIMENTAL_MMC_IMPORT, EXPERIMENTAL_SERVERS},
+    icons,
+    menu_renderer::{
+        Column, Element, back_to_launch_screen, button_with_icon, dots, launch::import_description,
+        shortcut_ctrl, sidebar_button, tooltip, tr, tsubtitle,
+    },
+    state::{CreateInstanceMessage, MenuCreateInstance, MenuCreateInstanceChoosing, Message},
+    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+};
+
+impl MenuCreateInstance {
+    pub fn view(
+        &self,
+        existing_instances: Option<&[String]>,
+        timer: usize,
+        lang: &str,
+    ) -> Element<'_> {
+        match self {
+            MenuCreateInstance::Choosing(menu) => menu.view(existing_instances, timer).into(),
+            MenuCreateInstance::DownloadingInstance(progress, kind) => column![
+                widget::text(format!(
+                    "{} {}...",
+                    tr(lang, "Downloading", "تنزيل"),
+                    match kind {
+                        InstanceKind::Server => tr(lang, "Server", "السيرفر"),
+                        InstanceKind::Client => tr(lang, "Instance", "النسخة"),
+                    }
+                ))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
+                progress.view()
+            ]
+            .padding(10)
+            .spacing(5)
+            .into(),
+            MenuCreateInstance::ImportingInstance(progress) => column![
+                widget::text(tr(lang, "Importing Instance...", "جارٍ استيراد النسخة..."))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
+                progress.view()
+            ]
+            .padding(10)
+            .spacing(5)
+            .into(),
+        }
+    }
+}
+
+impl MenuCreateInstanceChoosing {
+    fn view(
+        &self,
+        existing_instances: Option<&[String]>,
+        timer: usize,
+    ) -> widget::PaneGrid<'_, Message, LauncherTheme> {
+        widget::pane_grid(&self.sidebar_grid_state, |_, is_sidebar, _| {
+            if *is_sidebar {
+                self.get_sidebar_contents(timer).into()
+            } else {
+                self.get_main_page(existing_instances).into()
+            }
+        })
+        .on_resize(10, |t| CreateInstanceMessage::SidebarResize(t.ratio).into())
+    }
+
+    fn get_sidebar_contents(&self, timer: usize) -> widget::Container<'_, Message, LauncherTheme> {
+        fn side_box<'a>(
+            e: impl Into<Element<'a>>,
+        ) -> widget::Container<'a, Message, LauncherTheme> {
+            widget::container(e)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark))
+        }
+
+        let header = self.get_sidebar_header();
+
+        let versions = match &self.list {
+            Ok(Some(v)) => v,
+            Ok(None) => {
+                return side_box(
+                    column![
+                        header,
+                        widget::text(format!(
+                            "{}{}",
+                            tr(&self.ui_lang, "Loading versions", "جارٍ تحميل الإصدارات"),
+                            dots(timer)
+                        ))
+                            .style(tsubtitle)
+                            .size(12)
+                            .shaping(widget::text::Shaping::Advanced)
+                    ]
+                    .spacing(10)
+                    .padding(10),
+                );
+            }
+            Err(err) => {
+                return side_box(
+                    column![
+                        header,
+                        widget::text(format!(
+                            "{}\n\n{err}",
+                            tr(&self.ui_lang, "Failed to load versions:", "فشل تحميل الإصدارات:")
+                        ))
+                            .style(tsubtitle)
+                            .size(12)
+                            .shaping(widget::text::Shaping::Advanced)
+                    ]
+                    .spacing(10)
+                    .padding(10),
+                );
+            }
+        };
+
+        let versions_iter = versions
+            .iter()
+            .filter(|n| n.supports_server || !matches!(self.kind, InstanceKind::Server))
+            .filter(|n| self.selected_categories.contains(&n.kind))
+            .filter(|n| {
+                self.search_box.trim().is_empty()
+                    || n.name
+                        .to_lowercase()
+                        .contains(&self.search_box.trim().to_lowercase())
+            });
+
+        side_box(
+            column![
+                column![header].padding(10),
+                widget::scrollable(widget::column(versions_iter.map(|n| {
+                    let label = widget::text(&n.name).size(14).style(|t: &LauncherTheme| {
+                        t.style_text(if n.kind == ListEntryKind::Snapshot {
+                            Color::Mid
+                        } else {
+                            Color::Light
+                        })
+                    });
+
+                    sidebar_button(
+                        n,
+                        &self.selected_version,
+                        label,
+                        CreateInstanceMessage::VersionSelected(n.clone()).into(),
+                    )
+                    .into()
+                })))
+                .spacing(0)
+                .style(LauncherTheme::style_scrollable_flat_extra_dark)
+                .height(Length::Fill)
+                .id(widget::scrollable::Id::new("MenuCreateInstance:sidebar"))
+            ]
+            .padding(iced::Padding::new(0.0).right(5.0)),
+        )
+    }
+
+    fn get_sidebar_header(&self) -> Column<'_> {
+        let pb = [4, 10];
+
+        let back_button = button_with_icon(
+            icons::back_s(12),
+            tr(&self.ui_lang, "Back", "رجوع"),
+            13,
+        )
+            .padding(pb)
+            .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+            .on_press(back_to_launch_screen(None));
+
+        let enabled_servers = EXPERIMENTAL_SERVERS.read().is_ok_and(|n| *n);
+
+        column![
+            back_button,
+            widget::text_input(
+                tr(&self.ui_lang, "Search versions (e.g. 1.21)...", "بحث الإصدارات (مثال 1.21)..."),
+                &self.search_box,
+            )
+                .size(14)
+                .on_input(|t| CreateInstanceMessage::SearchInput(t).into())
+                .on_submit(CreateInstanceMessage::SearchSubmit.into()),
+        ]
+        .push_maybe(
+            (!self.search_box.trim().is_empty()).then_some(
+                widget::text(tr(&self.ui_lang, "Search Results:", "نتائج البحث:"))
+                    .style(tsubtitle)
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+            ),
+        )
+        .push_maybe(enabled_servers.then(|| {
+            let radio = |l, v| {
+                widget::radio(l, v, Some(self.kind), |t| {
+                    CreateInstanceMessage::ChangeKind(t).into()
+                })
+                .spacing(4)
+                .size(12)
+                .text_size(12)
+            };
+            row![
+                widget::text(tr(&self.ui_lang, "Create:", "إنشاء:"))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+                radio(
+                    tr(&self.ui_lang, "Instance", "نسخة"),
+                    InstanceKind::Client,
+                ),
+                radio(tr(&self.ui_lang, "Server", "سيرفر"), InstanceKind::Server)
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center)
+            .wrap()
+        }))
+        .spacing(7)
+    }
+
+    fn get_main_page(&self, existing_instances: Option<&[String]>) -> Element<'_> {
+        let already_exists = existing_instances.is_some_and(|n| {
+            n.contains(&self.instance_name)
+                || (self.instance_name.is_empty() && n.contains(&self.selected_version.name))
+        });
+
+        let mmc_import = EXPERIMENTAL_MMC_IMPORT.read().unwrap();
+
+        let menu = column![
+            row![
+                widget::text(format!(
+                    "{} {}",
+                    tr(&self.ui_lang, "Create", "إنشاء"),
+                    match self.kind {
+                        InstanceKind::Client => tr(&self.ui_lang, "Instance", "نسخة"),
+                        InstanceKind::Server => tr(&self.ui_lang, "Server", "سيرفر"),
+                    }
+                ))
+                .size(24)
+                .width(Length::Fill)
+                .shaping(widget::text::Shaping::Advanced),
+            ]
+            .push_maybe(mmc_import.then_some(tooltip(
+                widget::button(import_description(&self.ui_lang))
+                    .padding([4, 8])
+                    .on_press(CreateInstanceMessage::Import.into()),
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Import Instance... (VERY EXPERIMENTAL right now)",
+                    "استيراد نسخة... (تجريبي جدًا الآن)",
+                ))
+                .size(14)
+                .shaping(widget::text::Shaping::Advanced),
+                Position::Top
+            ))),
+            widget::text(tr(
+                &self.ui_lang,
+                "Pick a version from the sidebar, give it a name, then hit Create.",
+                "اختر إصدارًا من الشريط الجانبي، أعطه اسمًا، ثم اضغط إنشاء.",
+            ))
+            .size(12)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
+            row![
+                widget::text(match self.kind {
+                    InstanceKind::Client => {
+                        tr(&self.ui_lang, "Instance name:", "اسم النسخة:")
+                    }
+                    InstanceKind::Server => {
+                        tr(&self.ui_lang, "Server name:", "اسم السيرفر:")
+                    }
+                })
+                .size(18)
+                .shaping(widget::text::Shaping::Advanced),
+                match self.kind {
+                    InstanceKind::Server => widget::text_input(&format!("{} server", self.selected_version.name), &self.instance_name),
+                    InstanceKind::Client => widget::text_input(&self.selected_version.name, &self.instance_name),
+                }
+                .on_input(|n| CreateInstanceMessage::NameInput(n).into())
+
+            ].spacing(10).align_y(Alignment::Center),
+        ]
+        .push_maybe(matches!(self.kind, InstanceKind::Client).then(|| tooltip(
+            row![
+                widget::Space::with_width(5),
+                widget::checkbox(
+                    tr(&self.ui_lang, "Download assets?", "تنزيل الأصول؟"),
+                    self.download_assets,
+                )
+                .text_size(14)
+                .size(14)
+                .on_toggle(|t| Message::CreateInstance(CreateInstanceMessage::ChangeAssetToggle(t)))
+            ],
+            widget::text(tr(
+                &self.ui_lang,
+                "If disabled, creating instance will be MUCH faster\nbut no sound or music will play",
+                "إن عُطّل، سيكون إنشاء النسخة أسرع بكثير\nلكن لن يعمل الصوت أو الموسيقى",
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+            Position::FollowCursor
+        )))
+        .push(
+            widget::text(tr(
+                &self.ui_lang,
+                "To sideload your own custom JARs, create an instance with a similar version, then go to \"Edit->Custom Jar File\"",
+                "لإضافة JAR مخصصة، أنشئ نسخة بإصدار مشابه ثم اذهب إلى «تعديل ← ملف JAR مخصص»",
+            ))
+                .size(12)
+                .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                .shaping(widget::text::Shaping::Advanced),
+        )
+        .push_maybe({
+            let real_platform = if cfg!(target_arch = "x86") { "x86_64" } else { "aarch64" };
+            cfg!(target_pointer_width = "32").then_some(column![
+                // WARN: 32-bit
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Minecraft 1.20.5 and above dropped support for 32-bit systems.",
+                    "ماين كرافت 1.20.5 وما فوق أوقفت دعم أنظمة 32-بت.",
+                ))
+                .size(20)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::text(format!(
+                    "{} ({real_platform})",
+                    tr(
+                        &self.ui_lang,
+                        "If your computer isn't outdated, you might have wanted to download DragonLauncher 64 bit",
+                        "إن لم يكن جهازك قديمًا، ربما أردت تنزيل DragonLauncher بنسخة 64-بت",
+                    )
+                ))
+                .shaping(widget::text::Shaping::Advanced),
+            ])
+        })
+        .push(widget::vertical_space())
+        .push(row![
+            widget::horizontal_space(),
+            get_create_button(already_exists, &self.ui_lang),
+        ])
+        .spacing(12).padding(16);
+
+        widget::container(column![
+            menu,
+            widget::horizontal_rule(1)
+                .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1)),
+            Self::get_version_filters(&self.ui_lang, &self.selected_categories)
+        ])
+        .padding(5)
+        .style(|t: &LauncherTheme| t.style_container_bg(0.0, None))
+        .into()
+    }
+
+    fn get_version_filters(
+        lang: &str,
+        selected_categories: &HashSet<ListEntryKind>,
+    ) -> Column<'static> {
+        let list = widget::row(ListEntryKind::ALL.iter().map(|kind| {
+            let is_checked = selected_categories.contains(kind);
+            let mut label = match kind {
+                ListEntryKind::Release => tr(lang, "Release", "إصدار").to_owned(),
+                ListEntryKind::Snapshot => tr(lang, "Snapshot", "لقطة").to_owned(),
+                ListEntryKind::Preclassic => tr(lang, "Pre-classic", "قبل الكلاسيك").to_owned(),
+                ListEntryKind::Classic => tr(lang, "Classic", "كلاسيك").to_owned(),
+                ListEntryKind::Indev => "Indev".to_owned(),
+                ListEntryKind::Infdev => "Infdev".to_owned(),
+                ListEntryKind::Alpha => "Alpha".to_owned(),
+                ListEntryKind::Beta => "Beta".to_owned(),
+                ListEntryKind::AprilFools => tr(lang, "April Fools", "كذبة أبريل").to_owned(),
+                ListEntryKind::Special => tr(lang, "Special", "خاص").to_owned(),
+            };
+            label.push(' ');
+            widget::checkbox(label, is_checked)
+                .text_size(12)
+                .size(12)
+                .spacing(4)
+                .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
+                .on_toggle(move |_| CreateInstanceMessage::CategoryToggle(*kind).into())
+                .into()
+        }))
+        .spacing(6)
+        .wrap();
+
+        let some_versions_are_hidden = (selected_categories.len() != ListEntryKind::ALL.len())
+            .then_some(
+                widget::text(format!(
+                    "{} {}",
+                    tr(lang, "Some versions are hidden", "بعض الإصدارات مخفية"),
+                    if selected_categories.contains(&ListEntryKind::Release) {
+                        ""
+                    } else {
+                        "(!)"
+                    }
+                ))
+                .size(10)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+            );
+
+        column![
+            row![
+                widget::text(tr(lang, "Version Types: ", "أنواع الإصدارات: "))
+                    .width(Length::Fill)
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+                .push_maybe(some_versions_are_hidden),
+            list,
+            widget::text(tr(
+                lang,
+                "Untick a type to hide those versions from the sidebar.",
+                "ألغِ تحديد نوع لإخفاء إصداراته من الشريط الجانبي.",
+            ))
+                .size(11)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .spacing(5)
+        .padding(10)
+    }
+}
+
+fn get_create_button(
+    already_exists: bool,
+    lang: &str,
+) -> widget::Tooltip<'static, Message, LauncherTheme> {
+    let create_button =
+        button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 16)
+            .padding([8, 16])
+            .on_press_maybe((!already_exists).then_some(CreateInstanceMessage::Start.into()));
+
+    if already_exists {
+        tooltip(
+            create_button,
+            tr(
+                lang,
+                "An instance with that name already exists!",
+                "توجد نسخة بهذا الاسم مسبقًا!",
+            ),
+            Position::FollowCursor,
+        )
+    } else {
+        tooltip(create_button, shortcut_ctrl("Enter"), Position::Bottom)
+    }
+}

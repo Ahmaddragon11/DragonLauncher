@@ -4,10 +4,10 @@ on:
   workflow_dispatch: # allows manual triggering
 
 env:
-  BIN_NAME: quantum_launcher
-  PROJECT_NAME: quantum_launcher
-  REPO_NAME: Mrmayman/quantum-launcher
-  FINAL_NAME: quantum_launcher
+  BIN_NAME: dragon_launcher
+  PROJECT_NAME: dragon_launcher
+  REPO_NAME: AHMADDRAGON/DragonLauncher
+  FINAL_NAME: dragon_launcher
   CARGO_TERM_COLOR: always # Tell cargo to always use colors
 
 jobs:
@@ -65,13 +65,13 @@ jobs:
         shell: bash
         run: |
           mkdir dist
-          APP_DIR="build/QuantumLauncher.app"
+          APP_DIR="build/DragonLauncher.app"
           MACOS_DIR="$APP_DIR/Contents/MacOS"
           RESOURCES_DIR="$APP_DIR/Contents/Resources"
           mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
           cp "target/${{ matrix.target }}/release/$BIN_NAME" "$MACOS_DIR/$BIN_NAME"
           cp assets/freedesktop/Info.plist "$APP_DIR/Contents/Info.plist"
-          sips -s format icns "assets/icon/ql_logo.png" --out "$RESOURCES_DIR/ql_logo.icns"
+          sips -s format icns "assets/icon/dragon_logo.png" --out "$RESOURCES_DIR/dragon_logo.icns"
           hdiutil create -volname "${{ env.BIN_NAME}}" -srcfolder "$APP_DIR" -ov -format UDZO "dist/${{ env.BIN_NAME }}.dmg"
 
       - name: Upload DMG

@@ -1,0 +1,19 @@
+[package]
+name = "dragon_installer"
+version = "0.5.2"
+edition = "2024"
+
+authors = ["AHMADDRAGON"]
+description = "DragonLauncher setup: desktop shortcut and autostart choices by AHMADDRAGON"
+keywords = ["minecraft", "launcher", "installer", "setup"]
+license = "GPL-3.0-only"
+homepage = "https://github.com/AHMADDRAGON/DragonLauncher"
+repository = "https://github.com/AHMADDRAGON/DragonLauncher/"
+
+[dependencies]
+iced = { version = "0.13", default-features = false, features = [
+    "tokio",
+    "image",
+    "wgpu",
+    "tiny-skia",
+] }

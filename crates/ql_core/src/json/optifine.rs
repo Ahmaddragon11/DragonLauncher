@@ -26,7 +26,7 @@ impl JsonOptifine {
     ///
     /// # Errors
     /// - If the versions dir does not exist:
-    ///   `QuantumLauncher/instances/<instance_name>/.minecraft/versions/`
+    ///   `DragonLauncher/instances/<instance_name>/.minecraft/versions/`
     /// - If any directory starting with "Opti" is not found in the versions dir
     /// - If the Optifine directory does not contain a JSON file or JAR file
     /// - If the config directory (`AppData/Roaming` or `~/.local/share`) does not exist

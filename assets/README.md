@@ -6,7 +6,8 @@
 - Password Censored font from [Password Asterisks](https://fontstruct.com/fontstructions/show/2362923/password-asterisks)
 
 # Icon
-- QuantumLauncher logo made by [Aurlt](https://github.com/Aurlt)
+- DragonLauncher logo (dragon head, ember orange) created by AHMADDRAGON for this fork (2026-12-09), generated procedurally; it replaces the original QuantumLauncher logo made by [Aurlt](https://github.com/Aurlt)
+- Per-instance icons in `instance_icons/` (grass, dirt, stone, cobblestone, TNT, diamond ore, glowstone, crafting table, bookshelf, creeper, pumpkin, chest): original procedural pixel-art textures created by AHMADDRAGON for this fork (2026-12-10), inspired by Minecraft block appearances
 
 # Installers
 - `OptifineInstaller.java` made by Mrmayman (me) for connecting to OptiFine installer.
@@ -16,7 +17,7 @@
 - `ForgeInstaller.class` `ForgeInstallerServer.class`: Compiled versions of the above file using `javac` 8.
 
 # ASCII
-ASCII art for QuantumLauncher, to be shown as an intro message to the terminal. Licensed under public domain.
+ASCII art for DragonLauncher, to be shown as an intro message to the terminal. The text logo and icon were replaced by AHMADDRAGON for this fork (2026-12-09), based on the original public-domain ASCII art for QuantumLauncher.
 
 # FreeDesktop
 Various files for deb packaging

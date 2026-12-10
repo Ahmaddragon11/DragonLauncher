@@ -1,0 +1,471 @@
+use iced::Task;
+use ql_core::{InstanceKind, IntoIoError, IntoStringError, err, file_utils::DirItem, info};
+use std::fmt::Write;
+
+#[allow(unused)]
+use owo_colors::OwoColorize;
+
+#[cfg(feature = "auto_update")]
+use crate::launcher_update::UpdateCheckInfo;
+use crate::state::{
+    AutoSaveKind, CustomJarState, InfoMessage, Launcher, ManageModsMessage, MenuExportInstance,
+    MenuLicense, MenuWelcome, Message, ProgressBar, State,
+};
+
+impl Launcher {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Nothing | Message::CoreCleanComplete(Ok(())) | Message::Done(Ok(())) => {}
+            Message::Error(err) | Message::Done(Err(err)) => self.set_error(err),
+            Message::Multiple(msgs) => {
+                let mut task = Task::none();
+                for msg in msgs {
+                    task = task.chain(self.update(msg));
+                }
+                return task;
+            }
+
+            Message::CoreTryQuit => {
+                let safe_to_exit = self.instances.safe_to_quit()
+                    && (self.key_escape_back(false).0 || matches!(self.state, State::Launch(_)));
+
+                if safe_to_exit {
+                    info!(no_log, "CTRL-Q pressed, closing launcher...");
+                    return self.close_launcher();
+                }
+            }
+
+            Message::CoreCleanComplete(Err(err)) => {
+                err!(no_log, "{err}");
+            }
+
+            Message::CoreAutoCleanupDone(bytes) => {
+                self.config.cleanup_set_now();
+                let config = self.config.clone();
+                tokio::spawn(async move { config.save().await });
+
+                if bytes > 0 {
+                    let size = crate::message_update::format_memory_bytes(bytes);
+                    info!(no_log, "Auto-cleaned {size}");
+
+                    let message =
+                        InfoMessage::success(format!("Weekly cleanup freed {size} of disk space"));
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(message);
+                    } else {
+                        self.pending_info_message = Some(message);
+                    }
+                }
+            }
+
+            Message::UninstallLoaderEnd(Err(err))
+            | Message::InstallForgeEnd(Err(err))
+            | Message::CoreListLoaded(Err(err)) => self.set_error(err),
+
+            Message::WelcomeContinueToTheme => {
+                self.state = State::Welcome(MenuWelcome::P2Theme);
+            }
+            Message::WelcomeContinueToAuth => {
+                self.state = State::Welcome(MenuWelcome::P3Auth);
+            }
+
+            Message::Launch(msg) => return self.update_launch(msg),
+            Message::MainMenu(msg) => return self.update_main_menu(msg),
+            Message::Sidebar(msg) => return self.update_sidebar(msg),
+            Message::Account(msg) => return self.update_account(msg),
+            Message::ExportMods(msg) => return self.update_export_mods(msg),
+            Message::ManageJarMods(msg) => return self.update_manage_jar_mods(msg),
+            Message::RecommendedMods(msg) => return self.update_recommended_mods(msg),
+            Message::Window(msg) => return self.update_window_msg(msg),
+            Message::Notes(msg) => return self.update_notes(msg),
+            Message::GameLog(msg) => return self.update_game_log(msg),
+            Message::LauncherSettings(msg) => return self.update_launcher_settings(msg),
+            Message::InstallOptifine(msg) => return self.update_install_optifine(msg),
+            Message::InstallPaper(msg) => return self.update_install_paper(msg),
+            Message::ModDescription(msg) => return self.update_mod_description(msg),
+            Message::CreateInstance(msg) => return self.update_create_instance(msg),
+            Message::Shortcut(msg) => match self.update_shortcut(msg) {
+                Ok(n) => return n,
+                Err(e) => self.set_error(e),
+            },
+
+            Message::ManageMods(msg) => {
+                let sort = msg.edits_mod_list();
+                let t = self.update_manage_mods(msg);
+                if sort && let State::EditMods(menu) = &mut self.state {
+                    menu.sort_mods();
+                }
+                return t;
+            }
+
+            Message::DeleteInstanceMenu => self.go_to_delete_instance_menu(),
+            Message::DeleteInstance => return self.delete_instance_confirm(),
+
+            Message::MScreenOpen {
+                message,
+                clear_selection,
+            } => {
+                if clear_selection {
+                    self.unselect_instance();
+                }
+                return self.go_to_main_menu(message);
+            }
+            Message::EditInstance(message) => {
+                if message.edits_config() {
+                    self.autosave.remove(&AutoSaveKind::InstanceConfig);
+                }
+                match self.update_edit_instance(message) {
+                    Ok(n) => return n,
+                    Err(err) => self.set_error(err),
+                }
+            }
+            Message::InstallFabric(message) => return self.update_install_fabric(message),
+            Message::CoreOpenLink(dir) => _ = open::that_detached(&dir),
+            Message::CoreOpenPath(dir) => {
+                if !dir.exists() && dir.to_string_lossy().contains("jarmods") {
+                    _ = std::fs::create_dir_all(&dir);
+                }
+                _ = open::that_detached(&dir);
+            }
+            Message::FilesNavigate(path) => {
+                if let Some(selected) = &self.selected_instance {
+                    crate::menu_renderer::files_navigate(selected.get_instance_path(), path);
+                }
+            }
+            Message::WorldBackup(world_path) => {
+                if let Some(instance) = self.selected_instance.clone() {
+                    return Task::perform(
+                        async move {
+                            let backups_dir =
+                                instance.get_dot_minecraft_path().join("backups");
+                            tokio::fs::create_dir_all(&backups_dir)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            let name = world_path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "world".to_owned());
+                            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+                            let dest = backups_dir.join(format!("{name}-{stamp}"));
+                            ql_core::file_utils::copy_dir_recursive(&world_path, &dest)
+                                .await
+                                .map_err(|e| e.to_string())
+                        },
+                        |n| Message::Done(n),
+                    );
+                }
+            }
+            Message::DeleteScreenshot(path) => {
+                let _ = std::fs::remove_file(&path);
+                if let Some(parent) = path.parent() {
+                    crate::menu_renderer::invalidate_screenshots_cache(parent);
+                }
+            }
+            Message::CoreCopyError => {
+                if let State::Error { error } = &self.state {
+                    return iced::clipboard::write(format!("(DragonLauncher): {error}"));
+                }
+            }
+            Message::CoreCopyLog => {
+                let text = ql_core::print::get();
+
+                let mut log = String::new();
+                for (line, kind) in text {
+                    _ = writeln!(log, "{kind} {line}");
+                }
+                return iced::clipboard::write(format!("DragonLauncher Log:\n{log}"));
+            }
+            Message::CoreImageDownloaded(res) => match res {
+                Ok(image) => {
+                    self.images.insert_image(image);
+                }
+                Err(err) => {
+                    err!(no_log, "Could not download image: {err}");
+                }
+            },
+            Message::CoreTick => {
+                self.tick_timer = self.tick_timer.wrapping_add(1);
+                let mut tasks = self.images.task_get_imgs_to_load();
+                tasks.push(self.tick());
+
+                // HOOK: Decorations
+                // tasks.push(
+                //     iced::window::get_latest()
+                //         .and_then(iced::window::get_maximized)
+                //         .map(|m| WindowMessage::IsMaximized(m).into()),
+                // );
+
+                let custom_jars_changed = self
+                    .custom_jar
+                    .as_ref()
+                    .is_some_and(|n| n.watcher.has_changed());
+
+                if custom_jars_changed {
+                    tasks.push(CustomJarState::load());
+                }
+
+                self.instances
+                    .tick(&mut tasks, &mut self.state, self.selected_instance.as_ref());
+
+                return Task::batch(tasks);
+            }
+            Message::UninstallLoaderStart => {
+                let instance = self.instance().clone();
+                return Task::perform(
+                    ql_mod_manager::loaders::uninstall_loader(instance),
+                    Message::UninstallLoaderEnd,
+                );
+            }
+            Message::InstallForge(kind) => {
+                return self.install_forge(kind);
+            }
+            Message::InstallForgeEnd(Ok(())) => {
+                return self
+                    .go_to_edit_mods_menu(Some(InfoMessage::success("Installed Forge/NeoForge")));
+            }
+            Message::UninstallLoaderEnd(Ok(())) => {
+                return self.go_to_edit_mods_menu(Some(InfoMessage::success("Uninstalled loader")));
+            }
+
+            #[cfg(feature = "auto_update")]
+            Message::UpdateCheckResult(res) => match res {
+                Ok(UpdateCheckInfo::UpToDate) => {
+                    self.config.update_set_now();
+                    self.autosave.remove(&AutoSaveKind::LauncherConfig);
+                    ql_core::pt!(no_log, "{}", "Latest version".bright_black());
+                }
+                Ok(UpdateCheckInfo::NewVersion { url }) => {
+                    self.state = State::UpdateFound(crate::state::MenuLauncherUpdate {
+                        url,
+                        progress: None,
+                    });
+                }
+                Err(err) => {
+                    ql_core::pt!(no_log, "{}", err.bright_black());
+                }
+            },
+            #[cfg(feature = "auto_update")]
+            Message::UpdateDownloadStart => return self.update_download_start(),
+            #[cfg(feature = "auto_update")]
+            Message::UpdateDownloadEnd(result) => {
+                if let Err(err) = result {
+                    self.set_error(format!("Update installation failed! Please obtain DragonLauncher builds from the official DragonLauncher releases page.\n\n{err}"));
+                } else {
+                    return self.close_launcher();
+                }
+            }
+
+            Message::ServerCommandEdit(command) => {
+                let server = self.selected_instance.as_ref().unwrap();
+                debug_assert!(server.is_server());
+                self.instances.server_cmd_edit(server, command);
+            }
+            Message::ServerCommandSubmit => {
+                let server = self.selected_instance.as_ref().unwrap();
+                debug_assert!(server.is_server());
+                self.instances.server_cmd_submit(server);
+            }
+            Message::CoreListLoaded(Ok((list, kind))) => {
+                self.core_list_loaded(list, kind);
+            }
+            Message::CoreCopyText(txt) => {
+                return iced::clipboard::write(txt);
+            }
+            Message::InstallMods(msg) => return self.update_install_mods(msg),
+            Message::CoreOpenChangeLog => {
+                self.state = State::ChangeLog;
+            }
+            Message::CoreOpenIntro => {
+                self.state = State::Welcome(MenuWelcome::P1InitialScreen);
+            }
+            Message::EditPresets(msg) => return self.update_edit_presets(msg),
+            Message::UninstallLoaderConfirm(msg, name) => {
+                self.state = State::ConfirmAction {
+                    msg1: format!("uninstall {name}"),
+                    msg2: "This should be fine, you can always reinstall it later".to_owned(),
+                    yes: *msg,
+                    no: ManageModsMessage::Open.into(),
+                }
+            }
+            Message::ShowScreen(msg) => {
+                self.state = State::GenericMessage(msg);
+            }
+            Message::CoreEvent(event, status) => return self.iced_event(event, status),
+            Message::CoreLogToggle => {
+                self.is_log_open = !self.is_log_open;
+            }
+            Message::CoreLogScroll(lines) => {
+                let new_scroll = self.log_scroll - lines;
+                if new_scroll >= 0 {
+                    self.log_scroll = new_scroll;
+                }
+            }
+            Message::CoreLogScrollAbsolute(lines) => {
+                self.log_scroll = lines;
+            }
+
+            Message::ExportInstanceOpen => {
+                self.state = State::ExportInstance(MenuExportInstance {
+                    entries: None,
+                    progress: None,
+                });
+                return Task::perform(
+                    ql_core::file_utils::read_filenames_from_dir(
+                        self.selected_instance
+                            .clone()
+                            .unwrap()
+                            .get_dot_minecraft_path(),
+                    ),
+                    |n| Message::ExportInstanceLoaded(n.strerr()),
+                );
+            }
+            Message::ExportInstanceLoaded(res) => {
+                let mut entries: Vec<(DirItem, bool)> = match res {
+                    Ok(n) => n
+                        .into_iter()
+                        .map(|n| {
+                            let enabled = !(n.name == ".fabric"
+                                || n.name == "logs"
+                                || n.name == "command_history.txt"
+                                || n.name == "realms_persistence.json"
+                                || n.name == "debug"
+                                || n.name == ".cache"
+                                // Common mods...
+                                || n.name == "authlib-injector.log"
+                                || n.name == "easy_npc"
+                                || n.name == "CustomSkinLoader"
+                                || n.name == ".bobby");
+                            (n, enabled)
+                        })
+                        .filter(|(n, _)| {
+                            !(n.name == "mod_index.json"
+                                || n.name == "launcher_profiles.json"
+                                || n.name == "launcher_profiles_microsoft_store.json")
+                        })
+                        .collect(),
+                    Err(err) => {
+                        self.set_error(err);
+                        return Task::none();
+                    }
+                };
+                entries.sort_by(|(a, _), (b, _)| {
+                    // Folders before files, and then sorted alphabetically
+                    a.is_file.cmp(&b.is_file).then_with(|| a.name.cmp(&b.name))
+                });
+                if let State::ExportInstance(menu) = &mut self.state {
+                    menu.entries = Some(entries);
+                }
+            }
+            Message::ExportInstanceToggleItem(idx, t) => {
+                if let State::ExportInstance(MenuExportInstance {
+                    entries: Some(entries),
+                    ..
+                }) = &mut self.state
+                    && let Some((_, b)) = entries.get_mut(idx)
+                {
+                    *b = t;
+                }
+            }
+            Message::ExportInstanceStart => {
+                if let State::ExportInstance(MenuExportInstance {
+                    entries: Some(entries),
+                    progress,
+                }) = &mut self.state
+                {
+                    let (send, recv) = std::sync::mpsc::channel();
+                    *progress = Some(ProgressBar::with_recv(recv));
+
+                    let exceptions = entries
+                        .iter()
+                        .filter_map(|(n, b)| (!b).then_some(format!(".minecraft/{}", n.name)))
+                        .collect();
+
+                    return Task::perform(
+                        ql_packager::export_instance(
+                            self.selected_instance.clone().unwrap(),
+                            exceptions,
+                            Some(send),
+                        ),
+                        |n| Message::ExportInstanceFinished(n.strerr()),
+                    );
+                }
+            }
+            Message::ExportInstanceFinished(res) => match res {
+                Ok(bytes) => {
+                    if let Some(path) = rfd::FileDialog::new().save_file() {
+                        if let Err(err) = std::fs::write(&path, bytes).path(path) {
+                            self.set_error(err);
+                        } else {
+                            return self.go_to_main_menu(None);
+                        }
+                    }
+                }
+                Err(err) => self.set_error(err),
+            },
+            Message::LicenseOpen => {
+                self.go_to_licenses_menu();
+            }
+            Message::LicenseChangeTab(tab) => {
+                self.go_to_licenses_menu();
+                if let State::License(menu) = &mut self.state {
+                    menu.selected_tab = tab;
+                    menu.content = iced::widget::text_editor::Content::with_text(tab.get_text());
+                }
+            }
+            Message::LicenseAction(action) => {
+                match action {
+                    // Stop anyone from editing the license text
+                    iced::widget::text_editor::Action::Edit(_) => {}
+                    // Allow all other actions (movement, selection, clicking, scrolling, etc.)
+                    _ => {
+                        if let State::License(menu) = &mut self.state {
+                            menu.content.perform(action);
+                        }
+                    }
+                }
+            }
+            Message::CoreFocusNext => {
+                return iced::widget::focus_next();
+            }
+            Message::CoreHideModal => {
+                self.hide_submenu();
+                if let State::EditMods(menu) = &mut self.state {
+                    return menu.scroll_fix();
+                }
+            }
+        }
+        Task::none()
+    }
+
+    fn core_list_loaded(&mut self, list: Vec<String>, kind: InstanceKind) {
+        self.config.update_sidebar(&list, kind);
+        self.autosave.remove(&AutoSaveKind::LauncherConfig);
+
+        let persistent = self.config.c_persistent();
+
+        let p_kind = persistent
+            .selected_instance_kind
+            .unwrap_or(InstanceKind::Client);
+        let selected_instance_disappeared = p_kind == kind
+            && persistent
+                .selected_instance
+                .as_ref()
+                .is_some_and(|p| !list.iter().any(|n| n == &**p));
+        if selected_instance_disappeared {
+            self.unselect_instance();
+        }
+
+        self.instances.list_loaded(list, kind);
+    }
+
+    fn go_to_licenses_menu(&mut self) {
+        if let State::License(_) = self.state {
+            return;
+        }
+        let selected_tab = crate::state::LicenseTab::Gpl3;
+        self.state = State::License(MenuLicense {
+            selected_tab,
+            content: iced::widget::text_editor::Content::with_text(selected_tab.get_text()),
+        });
+    }
+}

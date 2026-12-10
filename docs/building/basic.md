@@ -1,4 +1,4 @@
-This guide will show you how to compile **QuantumLauncher**
+This guide will show you how to compile **DragonLauncher**
 from source code. It's designed to be helpful for beginners and walks
 through the entire process.
 
@@ -23,8 +23,8 @@ although it's not strictly necessary.
 > TLDR; Here are the commands.
 >
 > ```sh
-> git clone https://github.com/Mrmayman/quantumlauncher.git
-> cd quantumlauncher
+> git clone https://github.com/AHMADDRAGON/DragonLauncher.git
+> cd DragonLauncher
 > cargo run
 > ```
 >
@@ -46,8 +46,8 @@ cd path/to/folder
 2. Clone the repository
 
 ```sh
-git clone https://github.com/Mrmayman/quantumlauncher.git
-cd quantumlauncher
+git clone https://github.com/AHMADDRAGON/DragonLauncher.git
+cd DragonLauncher
 ```
 
 To update the code in the future, run:
@@ -61,7 +61,7 @@ git pull
 If you prefer not to use Git,
 you can download the source code as a ZIP file:
 
-1. Go to the [QuantumLauncher repository](https://github.com/Mrmayman/quantumlauncher),
+1. Go to the [DragonLauncher repository](https://github.com/AHMADDRAGON/DragonLauncher) (this fork; the original project is [Mrmayman/quantumlauncher](https://github.com/Mrmayman/quantumlauncher)),
 2. Click on the green **"Code"** button, then select **"Download ZIP"**
 3. Extract the ZIP file, then open the terminal in the extracted folder
 
@@ -91,8 +91,8 @@ cargo build
 
 You can find the executable in the `target/debug/`
 or `target/release/` folder. The executable will be called
-The executable program will be called `quantum_launcher.exe`
-on Windows, and `quantum_launcher` on other platforms.
+The executable program will be called `dragon_launcher.exe`
+on Windows, and `dragon_launcher` on other platforms.
 
 ## Release vs Debug
 

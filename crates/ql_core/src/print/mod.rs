@@ -85,7 +85,7 @@ impl Default for LogConfig {
 pub struct LoggingState {
     thread: Option<std::thread::JoinHandle<()>>,
     writer: Option<BufWriter<File>>,
-    sender: Option<std::sync::mpsc::Sender<String>>,
+    sender: Option<std::sync::mpsc::Sender<(String, LogType)>>,
     config: LogConfig,
     text: Vec<(String, LogType)>,
 }
@@ -98,30 +98,44 @@ impl LoggingState {
 
     fn write_to_memory(&mut self, s: &str, t: LogType) {
         self.text.push((s.to_owned(), t));
+        // Bound the in-memory history: the log viewer clones this whole
+        // vector on every frame while open, and unbounded growth over a
+        // long session (large downloads/launches) wastes RAM and CPU.
+        const MAX_LOG_LINES: usize = 2000;
+        if self.text.len() > MAX_LOG_LINES {
+            self.text.drain(..MAX_LOG_LINES / 2);
+        }
     }
 
     fn write_to_logfile(&mut self, s: &str, t: LogType) {
         self.write_to_memory(s, t);
 
         if self.sender.is_none() {
-            let (sender, receiver) = std::sync::mpsc::channel::<String>();
+            let (sender, receiver) = std::sync::mpsc::channel::<(String, LogType)>();
 
             if self.writer.is_none()
                 && let Some(file) = get_logs_file()
             {
-                self.writer = Some(BufWriter::new(file));
+                // Large buffer + no per-line flush: the previous code flushed
+                // after every line, turning the BufWriter into a syscall per
+                // log message (very costly during downloads/launches).
+                self.writer = Some(BufWriter::with_capacity(64 * 1024, file));
             }
 
             if let Some(writer) = self.writer.take() {
                 let thread = std::thread::spawn(move || {
                     let mut writer = writer;
 
-                    while let Ok(msg) = receiver.recv() {
-                        _ = writer.write_all(t.to_string().as_bytes());
+                    while let Ok((msg, t)) = receiver.recv() {
+                        let prefix: &[u8] = match t {
+                            LogType::Info => b"[info]",
+                            LogType::Error => b"[error]",
+                            LogType::Point => b"-",
+                        };
+                        _ = writer.write_all(prefix);
                         _ = writer.write(b" ");
                         _ = writer.write_all(msg.as_bytes());
                         _ = writer.write(b"\n");
-                        _ = writer.flush();
                     }
                 });
                 self.thread = Some(thread);
@@ -133,7 +147,7 @@ impl LoggingState {
         if let Some(sender) = &self.sender
             && self.config.file
         {
-            _ = sender.send(s.to_owned());
+            _ = sender.send((s.to_owned(), t));
         }
     }
 
@@ -228,6 +242,10 @@ static ANSI_REGEX: LazyLock<Regex> =
 
 /// Removes ANSI escape codes (colors, formatting, cursor moves) from a string.
 pub fn strip_ansi_codes(input: &str) -> String {
+    // Fast path: most log lines contain no escape codes; skip the regex.
+    if !input.contains('\x1b') {
+        return input.to_owned();
+    }
     ANSI_REGEX.replace_all(input, "").to_string()
 }
 

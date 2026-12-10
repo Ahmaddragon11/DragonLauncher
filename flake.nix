@@ -1,16 +1,10 @@
 # Update using `nix flake update`
 {
-  description = "QuantumLauncher";
+  description = "DragonLauncher";
 
-  nixConfig = {
-    extra-substituters = [
-      "https://quantumlauncher.cachix.org"
-    ];
-
-    extra-trusted-public-keys = [
-      "quantumlauncher.cachix.org-1:8y+ba6VjsH9kr988wfhPEYsUt0rAxat0V6CeXLzdWCg="
-    ];
-  };
+  # NOTE: the upstream quantumlauncher.cachix.org binary cache is intentionally
+  # not reused here; this fork (DragonLauncher by AHMADDRAGON) has its own cache
+  # (see .github/workflows/nix-cache.yml, cachix name: dragonlauncher).
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -50,7 +44,7 @@
           )
         );
 
-      cargoToml = builtins.fromTOML (builtins.readFile ./quantum_launcher/Cargo.toml);
+      cargoToml = builtins.fromTOML (builtins.readFile ./dragon_launcher/Cargo.toml);
 
       commonAttrs = pkgs: {
         pname = cargoToml.package.name;
@@ -63,7 +57,7 @@
           };
         };
 
-        buildAndTestSubdir = "quantum_launcher";
+        buildAndTestSubdir = "dragon_launcher";
 
         nativeBuildInputs = with pkgs; [
           pkg-config
@@ -86,7 +80,7 @@
           ];
 
         postInstall = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-          wrapProgram $out/bin/quantum-launcher \
+          wrapProgram $out/bin/dragon-launcher \
             --prefix LD_LIBRARY_PATH : "${
               pkgs.lib.makeLibraryPath [
                 pkgs.wayland
@@ -100,7 +94,7 @@
         meta = with pkgs.lib; {
           description = cargoToml.package.description;
           homepage = cargoToml.package.homepage;
-          mainProgram = "quantum-launcher";
+          mainProgram = "dragon-launcher";
           license = licenses.gpl3Only;
         };
 
@@ -139,25 +133,25 @@
               installPhase = ''
                 runHook preInstall
                 mkdir -p $out/bin
-                cp target/release/${cargoToml.package.name} $out/bin/quantum-launcher
+                cp target/release/${cargoToml.package.name} $out/bin/dragon-launcher
 
                 mkdir -p $out/share/applications
-                cp assets/freedesktop/quantum-launcher.desktop $out/share/applications/
+                cp assets/freedesktop/dragon-launcher.desktop $out/share/applications/
 
                 mkdir -p $out/share/icons/hicolor/32x32/apps
-                cp assets/icon/32x32/ql_logo.png $out/share/icons/hicolor/32x32/apps/io.github.Mrmayman.QuantumLauncher.png
+                cp assets/icon/32x32/dragon_logo.png $out/share/icons/hicolor/32x32/apps/io.github.AHMADDRAGON.DragonLauncher.png
 
                 mkdir -p $out/share/icons/hicolor/128x128/apps
-                cp assets/icon/128x128/ql_logo.png $out/share/icons/hicolor/128x128/apps/io.github.Mrmayman.QuantumLauncher.png
+                cp assets/icon/128x128/dragon_logo.png $out/share/icons/hicolor/128x128/apps/io.github.AHMADDRAGON.DragonLauncher.png
 
                 mkdir -p $out/share/icons/hicolor/256x256/apps
-                cp assets/icon/256x256/ql_logo.png $out/share/icons/hicolor/256x256/apps/io.github.Mrmayman.QuantumLauncher.png
+                cp assets/icon/256x256/dragon_logo.png $out/share/icons/hicolor/256x256/apps/io.github.AHMADDRAGON.DragonLauncher.png
 
                 mkdir -p $out/share/icons/hicolor/512x512/apps
-                cp assets/icon/512x512/ql_logo.png $out/share/icons/hicolor/512x512/apps/io.github.Mrmayman.QuantumLauncher.png
+                cp assets/icon/512x512/dragon_logo.png $out/share/icons/hicolor/512x512/apps/io.github.AHMADDRAGON.DragonLauncher.png
 
-                mkdir -p $out/share/doc/quantum-launcher
-                cp LICENSE $out/share/doc/quantum-launcher/
+                mkdir -p $out/share/doc/dragon-launcher
+                cp LICENSE $out/share/doc/dragon-launcher/
 
                 runHook postInstall
               '';
@@ -207,15 +201,15 @@
           ...
         }:
         let
-          cfg = config.programs.quantum-launcher;
+          cfg = config.programs.dragon-launcher;
         in
         {
-          options.programs.quantum-launcher = {
-            enable = lib.mkEnableOption "the QuantumLauncher Minecraft launcher.";
+          options.programs.dragon-launcher = {
+            enable = lib.mkEnableOption "the DragonLauncher Minecraft launcher.";
             package = lib.mkOption {
               type = lib.types.package;
               default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-              description = "The QuantumLauncher package to install.";
+              description = "The DragonLauncher package to install.";
             };
           };
 
@@ -235,15 +229,15 @@
           ...
         }:
         let
-          cfg = config.programs.quantum-launcher;
+          cfg = config.programs.dragon-launcher;
         in
         {
-          options.programs.quantum-launcher = {
-            enable = lib.mkEnableOption "the QuantumLauncher Minecraft launcher.";
+          options.programs.dragon-launcher = {
+            enable = lib.mkEnableOption "the DragonLauncher Minecraft launcher.";
             package = lib.mkOption {
               type = lib.types.package;
               default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-              description = "The QuantumLauncher package to install.";
+              description = "The DragonLauncher package to install.";
             };
           };
 

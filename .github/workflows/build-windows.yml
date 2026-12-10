@@ -1,0 +1,42 @@
+name: Build Windows (fast)
+
+# Fast one-step Windows build: native MSVC on windows-latest, no LTO.
+# Produces dragon_launcher.exe + dragon_installer.exe as a workflow artifact.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: "3"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+
+jobs:
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Build DragonLauncher + installer (fast, no LTO)
+        shell: bash
+        run: |
+          cargo build --release -p dragon_launcher -p dragon_installer
+          mkdir -p dist-windows
+          cp -f target/release/dragon_launcher.exe dist-windows/
+          cp -f target/release/dragon_installer.exe dist-windows/ || true
+          ls -lh dist-windows/
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragon-windows
+          path: dist-windows/
+          if-no-files-found: error

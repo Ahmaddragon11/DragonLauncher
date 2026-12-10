@@ -519,14 +519,18 @@ impl Library {
         {
             // Fabric
             let f = self.fabric_lib(name, url);
-            let old = dir.join(f.get_old_path());
-
-            let new = dir.join(f.get_path_dir());
-            _ = tokio::fs::create_dir_all(&new).await;
-
             let new = dir.join(f.get_path());
-            _ = tokio::fs::rename(&old, &new).await;
-            // If it errored, the migration wasn't necessary anyway
+
+            // Fast path: already migrated/present — skip the migration
+            // syscalls on every launch. A failed rename is ignored anyway
+            // (migration wasn't necessary), and the caller's download
+            // check handles a still-missing library.
+            if !new.exists() {
+                let old = dir.join(f.get_old_path());
+                let new_dir = dir.join(f.get_path_dir());
+                _ = tokio::fs::create_dir_all(&new_dir).await;
+                _ = tokio::fs::rename(&old, &new).await;
+            }
         }
     }
 

@@ -1,6 +1,6 @@
-# Using QuantumLauncher with Nix
+# Using DragonLauncher with Nix
 
-QuantumLauncher ships a Nix flake providing packages, a dev shell, a NixOS
+DragonLauncher ships a Nix flake providing packages, a dev shell, a NixOS
 module, and a Home Manager module. Non-flake `nix-build` / `nix-shell` usage
 is also supported via `default.nix` / `shell.nix`.
 
@@ -16,7 +16,7 @@ nix profile add github:Mrmayman/quantumlauncher/v0.5.1
 
 # Build locally
 nix build github:Mrmayman/quantumlauncher
-./result/bin/quantum_launcher
+./result/bin/dragon_launcher
 
 # Dev shell with the pinned Rust toolchain + all native deps
 nix develop github:Mrmayman/quantumlauncher
@@ -30,7 +30,7 @@ Uses the `default.nix` / `shell.nix` compat shims (via `flake-compat`):
 git clone https://github.com/Mrmayman/quantumlauncher.git
 cd quantumlauncher
 nix-build
-./result/bin/quantum_launcher
+./result/bin/dragon_launcher
 
 # or, for a dev shell
 nix-shell
@@ -50,9 +50,9 @@ Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`,
       modules = [
         quantumlauncher.nixosModules.default
         {
-          programs.quantum-launcher.enable = true;
+          programs.dragon-launcher.enable = true;
           # Optional: override the package used
-          # programs.quantum-launcher.package = quantumlauncher.packages.x86_64-linux.release;
+          # programs.dragon-launcher.package = quantumlauncher.packages.x86_64-linux.release;
         }
       ];
     };
@@ -71,7 +71,7 @@ Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`,
       modules = [
         quantumlauncher.homeManagerModules.default
         {
-          programs.quantum-launcher.enable = true;
+          programs.dragon-launcher.enable = true;
         }
       ];
     };
@@ -83,9 +83,9 @@ Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`,
 
 If you're using Nix on a non-NixOS distro (Ubuntu, Fedora, Arch, etc. via
 the standalone Nix installer), you may hit a crash on Wayland.
-I encountered this when running QuantumLauncher.
+I encountered this when running DragonLauncher.
 
-This happens because the OpenGL/Vulkan libraries QuantumLauncher links against come
+This happens because the OpenGL/Vulkan libraries DragonLauncher links against come
 from nixpkgs, not your system's actual GPU driver. On NixOS these are
 wired together automatically, but on other distros they aren't.
 
@@ -102,9 +102,9 @@ your GPU):
 { pkgs, nixgl, quantumlauncher, ... }:
 {
   home.packages = [
-    (pkgs.writeShellScriptBin "quantum_launcher" ''
+    (pkgs.writeShellScriptBin "dragon_launcher" ''
       exec ${nixgl.packages.${pkgs.stdenv.hostPlatform.system}.nixGLIntel}/bin/nixGLIntel \
-        ${quantumlauncher.packages.${pkgs.stdenv.hostPlatform.system}.release}/bin/quantum_launcher "$@"
+        ${quantumlauncher.packages.${pkgs.stdenv.hostPlatform.system}.release}/bin/dragon_launcher "$@"
     '')
   ];
 }

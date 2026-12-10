@@ -28,6 +28,25 @@ use crate::{
 // Also, the Modrinth app is GNU GPLv3 so I guess it's
 // safe for me to take some code.
 
+/// Lines retained in `log_raw` for [`Diagnostic::generate_from_log`], which
+/// only ever scans for these substrings. Retaining only matching lines gives
+/// identical diagnostics while avoiding keeping (and cloning) every line of
+/// a potentially huge Minecraft session in RAM.
+const DIAGNOSTIC_NEEDLES: &[&str] = &[
+    "out of stack space",
+    "OutOfMemoryError: unable to create new native thread",
+    "java.lang.ArrayIndexOutOfBoundsException",
+    "org.lwjgl.opengl.LinuxDisplay.getAvailableDisplayModes",
+    "org.lwjgl.LWJGLException: Could not create pixel format",
+    "GL pipe is running in software mode",
+    "org.lwjgl.LWJGLException: Display could not be created",
+    "Failed to find a suitable pixel format",
+];
+
+fn is_diagnostic_line(line: &str) -> bool {
+    DIAGNOSTIC_NEEDLES.iter().any(|n| line.contains(n))
+}
+
 pub(crate) async fn read_logs(
     child: Arc<Mutex<Child>>,
     sender: Option<Sender<LogLine>>,
@@ -44,8 +63,8 @@ pub(crate) async fn read_logs(
 
     let uses_xml = matches!(instance.kind, InstanceKind::Client) && is_xml(&instance).await?;
 
-    let stdout = BufReader::new(stdout);
-    let stderr = BufReader::new(stderr);
+    let stdout = BufReader::with_capacity(64 * 1024, stdout);
+    let stderr = BufReader::with_capacity(64 * 1024, stderr);
 
     let stdout_read = tokio::spawn(read_log_from_stream(
         stdout,
@@ -104,7 +123,9 @@ async fn read_log_from_stream<R: AsyncBufRead + Unpin>(
             // `Lines::next_line()` already strips the trailing newline, and
             // `Display for LogLine` is responsible for adding exactly one
             // newline per line, so we don't fabricate one here.
-            log_raw.push(line.clone());
+            if is_diagnostic_line(&line) {
+                log_raw.push(line.clone());
+            }
             send(
                 sender.as_ref(),
                 if is_stderr {
@@ -118,7 +139,9 @@ async fn read_log_from_stream<R: AsyncBufRead + Unpin>(
 
     let remaining = xml_cache.trim();
     if !remaining.is_empty() {
-        log_raw.push(remaining.to_owned());
+        if is_diagnostic_line(remaining) {
+            log_raw.push(remaining.to_owned());
+        }
         // Real newlines were preserved in the cache; don't fabricate more
         // from tabs. `Display for LogLine` adds the trailing newline.
         send(
@@ -136,11 +159,18 @@ async fn read_log_from_stream<R: AsyncBufRead + Unpin>(
 
 fn censor(input: &str, censors: &[String]) -> String {
     if redact_sensitive_info() {
+        let (home_dir, username) = &*REDACTION_USERNAME;
+        // Fast path: String::replace allocates even without a match, so
+        // only run the replacements when a censor actually occurs.
+        let needs_censor = censors.iter().any(|c| input.contains(c));
+        let needs_username = home_dir.iter().any(|n| input.contains(n));
+        if !needs_censor && !needs_username {
+            return input.to_string();
+        }
         let mut out = censors.iter().fold(input.to_string(), |acc, censor| {
             acc.replace(censor, "[REDACTED]")
         });
-        let (home_dir, username) = &*REDACTION_USERNAME;
-        if home_dir.iter().any(|n| input.contains(n)) {
+        if needs_username {
             out = out.replace(username, "[REDACTED]");
         }
         out
@@ -192,7 +222,9 @@ fn xml_parse(
         Some(start) if start > 0 => {
             let other_text = xml[..start].trim();
             if !other_text.is_empty() {
-                log_raw.push(other_text.to_owned());
+                if is_diagnostic_line(other_text) {
+                    log_raw.push(other_text.to_owned());
+                }
                 send(sender, LogLine::Message(other_text.to_owned()));
             }
             xml[start..].trim()
@@ -206,7 +238,10 @@ fn xml_parse(
     }) {
         Ok(mut log_event) => {
             log_event.fix_tabs();
-            log_raw.push(log_event.to_string());
+            let event_text = log_event.to_string();
+            if is_diagnostic_line(&event_text) {
+                log_raw.push(event_text);
+            }
             send(sender, LogLine::Info(log_event));
             xml_cache.clear();
         }
@@ -438,43 +473,46 @@ impl LogEvent {
     }
 }
 
-fn parse_color(msg: &str) -> String {
-    let color_map: HashMap<char, &str> = [
-        // Colors
-        ('0', "\x1b[30m"), // Black
-        ('1', "\x1b[34m"), // Dark Blue
-        ('2', "\x1b[32m"), // Dark Green
-        ('3', "\x1b[36m"), // Dark Aqua
-        ('4', "\x1b[31m"), // Dark Red
-        ('5', "\x1b[35m"), // Dark Purple
-        ('6', "\x1b[33m"), // Gold
-        ('7', "\x1b[37m"), // Gray
-        ('8', "\x1b[90m"), // Dark Gray
-        ('9', "\x1b[94m"), // Blue
-        ('a', "\x1b[92m"), // Green
-        ('b', "\x1b[96m"), // Aqua
-        ('c', "\x1b[91m"), // Red
-        ('d', "\x1b[95m"), // Light Purple
-        ('e', "\x1b[93m"), // Yellow
-        ('f', "\x1b[97m"), // White
-        // Formatting
-        ('l', "\x1b[1m"), // Bold
-        ('m', "\x1b[9m"), // Strikethrough
-        ('n', "\x1b[4m"), // Underline
-        ('o', "\x1b[3m"), // Italic
-        ('r', "\x1b[0m"), // Reset
-    ]
-    .iter()
-    .copied()
-    .collect();
+static COLOR_MAP: std::sync::LazyLock<HashMap<char, &'static str>> =
+    std::sync::LazyLock::new(|| {
+        [
+            // Colors
+            ('0', "\x1b[30m"), // Black
+            ('1', "\x1b[34m"), // Dark Blue
+            ('2', "\x1b[32m"), // Dark Green
+            ('3', "\x1b[36m"), // Dark Aqua
+            ('4', "\x1b[31m"), // Dark Red
+            ('5', "\x1b[35m"), // Dark Purple
+            ('6', "\x1b[33m"), // Gold
+            ('7', "\x1b[37m"), // Gray
+            ('8', "\x1b[90m"), // Dark Gray
+            ('9', "\x1b[94m"), // Blue
+            ('a', "\x1b[92m"), // Green
+            ('b', "\x1b[96m"), // Aqua
+            ('c', "\x1b[91m"), // Red
+            ('d', "\x1b[95m"), // Light Purple
+            ('e', "\x1b[93m"), // Yellow
+            ('f', "\x1b[97m"), // White
+            // Formatting
+            ('l', "\x1b[1m"), // Bold
+            ('m', "\x1b[9m"), // Strikethrough
+            ('n', "\x1b[4m"), // Underline
+            ('o', "\x1b[3m"), // Italic
+            ('r', "\x1b[0m"), // Reset
+        ]
+        .iter()
+        .copied()
+        .collect()
+    });
 
+fn parse_color(msg: &str) -> String {
     let mut out = String::new();
 
     let mut iter = msg.chars();
     while let Some(c) = iter.next() {
         if c == '§' {
             let Some(format) = iter.next() else { break };
-            if let Some(color) = color_map.get(&format) {
+            if let Some(color) = COLOR_MAP.get(&format) {
                 out.push_str(color);
             } else {
                 out.push('§');

@@ -78,9 +78,9 @@ exec {:?} {}
     // TODO: Before the </dict> you could have
     // ```
     // <key>CFBundleIconFile</key>
-    // <string>ql_logo</string>
+    // <string>dragon_logo</string>
     // ```
-    // with icon in Contents/Resources/ql_logo.icns
+    // with icon in Contents/Resources/dragon_logo.icns
     // May need iconutil and sips for this
 
     let info_path = contents.join("Info.plist");

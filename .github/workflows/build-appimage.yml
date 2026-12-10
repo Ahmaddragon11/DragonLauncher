@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 env:
-  BIN_NAME: quantum_launcher
-  PROJECT_NAME: quantum_launcher
+  BIN_NAME: dragon_launcher
+  PROJECT_NAME: dragon_launcher
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -77,10 +77,10 @@ jobs:
       - name: Prepare AppDir and Build AppImage
         run: |
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/{256x256,512x512}/apps
-          cp target/${{ matrix.target }}/release/${{ env.BIN_NAME }} AppDir/usr/bin/quantum-launcher
-          cp assets/freedesktop/quantum-launcher.desktop AppDir/usr/share/applications/io.github.Mrmayman.QuantumLauncher.desktop
-          cp assets/icon/256x256/ql_logo.png AppDir/usr/share/icons/hicolor/256x256/apps/io.github.Mrmayman.QuantumLauncher.png
-          cp assets/icon/512x512/ql_logo.png AppDir/usr/share/icons/hicolor/512x512/apps/io.github.Mrmayman.QuantumLauncher.png
+          cp target/${{ matrix.target }}/release/${{ env.BIN_NAME }} AppDir/usr/bin/dragon-launcher
+          cp assets/freedesktop/dragon-launcher.desktop AppDir/usr/share/applications/io.github.AHMADDRAGON.DragonLauncher.desktop
+          cp assets/icon/256x256/dragon_logo.png AppDir/usr/share/icons/hicolor/256x256/apps/io.github.AHMADDRAGON.DragonLauncher.png
+          cp assets/icon/512x512/dragon_logo.png AppDir/usr/share/icons/hicolor/512x512/apps/io.github.AHMADDRAGON.DragonLauncher.png
           linuxdeploy --appdir AppDir
           if [ "${{ matrix.arch }}" == "x86_64" ]; then
             ARCH=x86_64 appimagetool AppDir ${{ env.BIN_NAME }}.AppImage
@@ -93,5 +93,5 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: quantum-launcher-${{ matrix.final_name }}
+          name: dragon-launcher-${{ matrix.final_name }}
           path: dist

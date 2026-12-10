@@ -1,0 +1,273 @@
+use iced::{
+    Alignment, Length,
+    widget::{self, column, row},
+};
+use std::path::Path;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use ql_core::{LAUNCHER_CACHE_DIR, LAUNCHER_DIR};
+
+use crate::{
+    config::LauncherConfig,
+    icons::{self},
+    menu_renderer::{Column, button_with_icon, checkered_list, tooltip, tr, tsubtitle},
+    state::{LauncherSettingsMessage, MenuLauncherSettings, Message, SettingsOutmsg},
+};
+
+fn format_storage_size(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.2} GB", bytes as f64 / 1_073_741_824.0)
+    } else if bytes >= 1024 * 1024 {
+        format!("{:.0} MB", bytes as f64 / 1_048_576.0)
+    } else {
+        format!("{} KB", bytes / 1024)
+    }
+}
+
+fn dir_size_bytes(path: &Path) -> u64 {
+    let Ok(metadata) = path.metadata() else {
+        return 0;
+    };
+    if metadata.is_file() {
+        return metadata.len();
+    }
+    let Ok(read_dir) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    read_dir
+        .flatten()
+        .map(|entry| dir_size_bytes(&entry.path()))
+        .sum()
+}
+
+static STORAGE_CACHE: LazyLock<Mutex<Option<(Instant, Vec<(String, u64)>)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+fn storage_rows(lang: &str) -> Vec<(String, u64)> {
+    const CACHE_TTL: Duration = Duration::from_secs(10);
+    if let Ok(cache) = STORAGE_CACHE.lock()
+        && let Some((at, rows)) = cache.as_ref()
+        && at.elapsed() < CACHE_TTL
+    {
+        return rows.clone();
+    }
+
+    let rows: Vec<(String, u64)> = vec![
+        (
+            tr(lang, "Instances", "النسخ").to_owned(),
+            dir_size_bytes(&LAUNCHER_DIR.join("instances")),
+        ),
+        (
+            tr(lang, "Servers", "السيرفرات").to_owned(),
+            dir_size_bytes(&LAUNCHER_DIR.join("servers")),
+        ),
+        (
+            tr(lang, "Download cache", "ذاكرة التنزيل المؤقتة").to_owned(),
+            dir_size_bytes(&LAUNCHER_CACHE_DIR),
+        ),
+        (
+            tr(lang, "Logs", "السجلات").to_owned(),
+            dir_size_bytes(&LAUNCHER_DIR.join("logs")),
+        ),
+        (
+            tr(lang, "Java installs", "تثبيتات Java").to_owned(),
+            dir_size_bytes(&LAUNCHER_DIR.join("java_installs")),
+        ),
+    ];
+
+    if let Ok(mut cache) = STORAGE_CACHE.lock() {
+        *cache = Some((Instant::now(), rows.clone()));
+    }
+    rows
+}
+
+impl MenuLauncherSettings {
+    pub(super) fn view_launcher_tab<'a>(&'a self, config: &'a LauncherConfig) -> Column<'a> {
+        let lang = config.c_language();
+        let storage = storage_rows(lang);
+        let storage_total: u64 = storage.iter().map(|(_, bytes)| *bytes).sum();
+
+        checkered_list([
+            column![row![
+                widget::text(tr(lang, "Launcher Settings", "إعدادات اللانشر"))
+                    .size(20)
+                    .width(Length::Fill)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::horizontal_space(),
+                button_with_icon(
+                    icons::folder_s(14),
+                    tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
+                    14,
+                )
+                    .padding([5, 10])
+                    .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
+            ]],
+            self.opt_caching(config),
+            column![
+                widget::text(tr(lang, "Storage", "التخزين"))
+                    .size(16)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    lang,
+                    "Disk usage by folder (refreshed every 10 seconds while this page is open).",
+                    "مساحة القرص حسب المجلد (تُحدَّث كل 10 ثوانٍ أثناء فتح هذه الصفحة).",
+                ))
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::column(storage.iter().map(|(label, bytes)| {
+                    row![
+                        widget::text(label.clone()).size(13).width(Length::Fill),
+                        widget::text(format_storage_size(*bytes))
+                            .size(12)
+                            .style(tsubtitle),
+                    ]
+                    .spacing(8)
+                    .into()
+                }))
+                .spacing(4),
+                row![
+                    widget::text(tr(lang, "Total", "المجموع"))
+                        .size(13)
+                        .width(Length::Fill)
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::text(format_storage_size(storage_total))
+                        .size(12)
+                        .style(tsubtitle),
+                ]
+                .spacing(8),
+            ]
+            .spacing(5),
+            column![
+                row![
+                    button_with_icon(
+                        icons::bin_s(12),
+                        tr(lang, "Clean unused assets", "تنظيف الأصول غير المستخدمة"),
+                        12,
+                    )
+                        .padding([5, 10])
+                        .on_press(LauncherSettingsMessage::CleanAssets.into()),
+                ]
+                .push_maybe(
+                    self.outmsg
+                        .as_ref()
+                        .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Assets))
+                        .map(|size| {
+                            widget::text(format!(
+                                "{} {size}!",
+                                tr(lang, "Cleaned", "تم تنظيف")
+                            ))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                        })
+                )
+                .align_y(Alignment::Center)
+                .spacing(10),
+                row![
+                    button_with_icon(
+                        icons::bin_s(12),
+                        tr(lang, "Clean unused libraries", "تنظيف المكتبات غير المستخدمة"),
+                        12,
+                    )
+                        .padding([5, 10])
+                        .on_press(LauncherSettingsMessage::CleanLibraries.into()),
+                ]
+                .push_maybe(
+                    self.outmsg
+                        .as_ref()
+                        .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Libraries))
+                        .map(|size| {
+                            widget::text(format!(
+                                "{} {size}!",
+                                tr(lang, "Cleaned", "تم تنظيف")
+                            ))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                        })
+                )
+                .align_y(Alignment::Center)
+                .spacing(10),
+                row![
+                    button_with_icon(
+                        icons::bin_s(12),
+                        tr(lang, "Clear Java installs", "مسح تثبيتات Java"),
+                        12,
+                    )
+                        .padding([5, 10])
+                        .on_press(LauncherSettingsMessage::ClearJavaInstalls.into()),
+                    widget::text(tr(
+                        lang,
+                        "Might fix some Java problems.\nPerfectly safe, will be redownloaded.",
+                        "قد يصلح بعض مشاكل Java.\nآمن تمامًا، ستُعاد إعادة التنزيل.",
+                    ))
+                    .shaping(widget::text::Shaping::Advanced)
+                    .style(tsubtitle)
+                    .size(12),
+                ]
+                .spacing(10)
+                .wrap(),
+            ]
+            .spacing(16),
+        ])
+    }
+
+    fn opt_caching(&self, config: &LauncherConfig) -> Column<'_> {
+        let lang = config.c_language();
+        column![
+            widget::checkbox(
+                tr(lang, "Cache downloaded files to disk", "تخزين الملفات المنزّلة على القرص"),
+                config.do_cache,
+            )
+                .on_toggle(|n| LauncherSettingsMessage::ToggleCaching(n).into()),
+            widget::text(tr(lang, "(Requires Restart)", "(يتطلب إعادة تشغيل)"))
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(
+                lang,
+                "- Speeds up downloads for mods, game files, etc.\n- Uses additional disk space",
+                "- يسرّع تنزيل المودات وملفات اللعبة وغيرها\n- يستخدم مساحة قرص إضافية",
+            ))
+            .size(12)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
+            widget::Space::with_height(5),
+            tooltip(
+                row![
+                    button_with_icon(
+                        icons::bin_s(12),
+                        tr(lang, "Clear Download Cache", "مسح ذاكرة التنزيل المؤقتة"),
+                        12,
+                    )
+                        .padding([5, 10])
+                        .on_press(LauncherSettingsMessage::ClearDownloadCache.into()),
+                    icons::qm_s(12)
+                ]
+                .push_maybe(
+                    self.outmsg
+                        .as_ref()
+                        .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Cache))
+                        .map(|size| {
+                            widget::text(format!(
+                                "{} {size}!",
+                                tr(lang, "Cleaned", "تم تنظيف")
+                            ))
+                            .size(14)
+                            .shaping(widget::text::Shaping::Advanced)
+                        })
+                )
+                .align_y(Alignment::Center)
+                .spacing(10),
+                widget::text(tr(
+                    lang,
+                    "Caches will be rebuilt once you\nstart downloading content again",
+                    "ستُعاد بناء الذاكرة المؤقتة عند بدء\nتنزيل المحتوى مرة أخرى",
+                ))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::tooltip::Position::Right,
+            ),
+        ]
+        .spacing(5)
+    }
+}

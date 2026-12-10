@@ -39,8 +39,8 @@ on:
         default: "none"
 
 env:
-  BIN_NAME: quantum_launcher
-  PROJECT_NAME: quantum_launcher
+  BIN_NAME: dragon_launcher
+  PROJECT_NAME: dragon_launcher
   CARGO_TERM_COLOR: always
 
 jobs:

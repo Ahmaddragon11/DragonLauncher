@@ -27,7 +27,7 @@ pub struct Library {
 }
 
 impl Library {
-    /// QuantumLauncher 0.5.1 and below stored fabric libraries in incorrect locations.
+    /// DragonLauncher 0.5.1 and below stored fabric libraries in incorrect locations.
     ///
     /// It still worked then, but is ugly and confusing so we've switched to the new convention
     /// matching other launchers. ([`Library::get_path`]).

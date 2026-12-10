@@ -39,7 +39,7 @@ macro_rules! populate_agent {
             UserAgentKind::Ql => {
                 $get = $get.header(
                     "User-Agent",
-                    "Mrmayman/quantumlauncher (https://mrmayman.github.io/quantumlauncher)",
+                    "AHMADDRAGON/DragonLauncher (https://github.com/AHMADDRAGON/DragonLauncher)",
                 );
             }
             UserAgentKind::Spoofed => {

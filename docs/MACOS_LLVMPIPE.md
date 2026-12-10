@@ -1,9 +1,9 @@
-Guide to run Minecraft via LLVMPIPE software graphics, in a macOS x86_64 VM using QuantumLauncher. GPU acceleration isn't required.
+Guide to run Minecraft via LLVMPIPE software graphics, in a macOS x86_64 VM using DragonLauncher. GPU acceleration isn't required.
 
-This is useful for testing of QuantumLauncher on macOS, for those
+This is useful for testing of DragonLauncher on macOS, for those
 who don't own a mac (like me).
 
-QuantumLauncher 0.5.0 and above are supported (including latest experimental builds).
+DragonLauncher 0.5.0 and above are supported (including latest experimental builds).
 
  Note: We assume you're using macports because brew dropped support for macOS x86_64.
 
@@ -645,5 +645,5 @@ exec "$@"
 ```
 
 5. Make it runnable: `chmod +x ~/hook/run_mc.sh`
-6. In QuantumLauncher, go to Settings -> Game -> Global Pre-Launch Prefix, then add `/Users/YOURMACUSERNAME/hook/run_mc.sh`
+6. In DragonLauncher, go to Settings -> Game -> Global Pre-Launch Prefix, then add `/Users/YOURMACUSERNAME/hook/run_mc.sh`
 7. Enjoy!

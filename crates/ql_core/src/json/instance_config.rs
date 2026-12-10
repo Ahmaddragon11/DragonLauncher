@@ -14,11 +14,11 @@ use crate::{
 /// Configuration for a specific instance.
 /// Not to be confused with [`crate::json::VersionDetails`]. That one
 /// is launcher agnostic data provided from mojang, this one is
-/// Quantum Launcher specific information.
+/// DragonLauncher specific information.
 ///
 /// Stored in:
-/// - Client: `QuantumLauncher/instances/<NAME>/config.json`
-/// - Server: `QuantumLauncher/servers/<NAME>/config.json`
+/// - Client: `DragonLauncher/instances/<NAME>/config.json`
+/// - Server: `DragonLauncher/servers/<NAME>/config.json`
 ///
 /// See the documentation of each field for more information.
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DragonLauncher
+Comment=A simple, powerful Minecraft launcher
+Exec=dragon-launcher
+Icon=dragon-launcher
+Categories=Game;
+Terminal=false

@@ -1,0 +1,934 @@
+use crate::{
+    icons,
+    menu_renderer::{
+        CTXI_SIZE, Column, Element, back_to_launch_screen, barthin, button_with_icon, ctx_button,
+        ctx_button_empty, ctx_button_icon, dots, offsetbox, onboarding::IMG_LOGO,
+        subbutton_with_icon, tr, tsubtitle,
+        view_info_message,
+    },
+    message_handler::ForgeKind,
+    state::{
+        EditPresetsMessage, ExportModsTextMessage, ImageState, InstallFabricMessage,
+        InstallModsMessage, InstallOptifineMessage, InstallPaperMessage, ManageJarModsMessage,
+        ManageModsMessage, MenuEditMods, MenuEditModsModal, Message, ModDescriptionMessage,
+        ModListEntry, SelectedState,
+    },
+    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+};
+use iced::{
+    Alignment, Length,
+    widget::{self, column, row},
+};
+use ql_core::{Instance, InstanceKind, Loader, json::InstanceConfigJson};
+use ql_mod_manager::store::QueryType;
+
+pub const MODS_SIDEBAR_WIDTH: u16 = 190;
+
+mod entry;
+
+impl MenuEditMods {
+    pub fn view<'a>(
+        &'a self,
+        selected_instance: &'a Instance,
+        tick_timer: usize,
+        images: &'a ImageState,
+        window_height: f32,
+    ) -> Element<'a> {
+        if let Some(progress) = &self.updates.progress {
+            return column![
+                widget::text(tr(&self.ui_lang, "Updating mods", "جارٍ تحديث المودات"))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
+                progress.view()
+            ]
+                .padding(10)
+                .spacing(10)
+                .into();
+        }
+
+        let menu_main = widget::Column::new()
+            .push_maybe(
+                self.ui_state
+                    .info_message
+                    .as_ref()
+                    .map(|n| view_info_message(n, ManageModsMessage::SetInfoMessage(None).into())),
+            )
+            .push_maybe(self.ui_state.info_message.as_ref().map(|_| {
+                widget::horizontal_rule(2)
+                    .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1))
+            }))
+            .push(row![
+                self.get_sidebar(selected_instance, tick_timer),
+                self.get_mod_list(images)
+            ]);
+
+        self.render_overlays(selected_instance, window_height, menu_main)
+    }
+
+    fn render_overlays<'a>(
+        &'a self,
+        selected_instance: &'a Instance,
+        window_height: f32,
+        menu_main: widget::Column<'a, Message, LauncherTheme>,
+    ) -> Element<'a> {
+        if self.ui_state.drag_and_drop_hovered {
+            return widget::stack!(
+                menu_main,
+                widget::center(widget::button(
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Drag and drop mod files to add them",
+                        "اسحب ملفات المودات وأفلتها هنا لإضافتها",
+                    ))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced)
+                ))
+            )
+            .into();
+        }
+
+        match &self.ui_state.modal {
+            Some(MenuEditModsModal::Submenu) => {
+                let submenu = column![
+                    ctx_button_icon(
+                        icons::refresh_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Check for updates", "فحص التحديثات"),
+                    )
+                        .on_press(ManageModsMessage::UpdateCheck.into()),
+                    ctx_button_icon(
+                        icons::file_info_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Export list as text", "تصدير القائمة كنص"),
+                    )
+                        .on_press(ExportModsTextMessage::Open.into()),
+                    ctx_button_icon(
+                        icons::file_zip_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Export QMP Preset", "تصدير بريسيت QMP"),
+                    )
+                        .on_press(EditPresetsMessage::Open.into()),
+                    widget::horizontal_rule(1).style(barthin),
+                    ctx_button_icon(
+                        icons::download_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "See recommended mods", "عرض المودات الموصى بها"),
+                    )
+                    .on_press(
+                        Message::RecommendedMods(crate::state::RecommendedModMessage::Open)
+                    ),
+                ]
+                .spacing(4);
+
+                offsetbox(menu_main, submenu, MODS_SIDEBAR_WIDTH + 30, 40, 200).into()
+            }
+            Some(MenuEditModsModal::RightClick(id, (x, y))) => offsetbox(
+                menu_main,
+                column![
+                    ctx_button_icon(
+                        icons::toggleon_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Toggle", "تبديل"),
+                    )
+                    .on_press_maybe(
+                        self.file_data
+                            .mod_index
+                            .mods
+                            .get(id)
+                            .is_some_and(|n| n.project_type == QueryType::Mods)
+                            .then_some(ManageModsMessage::ToggleSelected.into())
+                    ),
+                    ctx_button_icon(
+                        icons::bin_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Delete", "حذف"),
+                    )
+                        .on_press(ManageModsMessage::DeleteSelected.into()),
+                    ctx_button_icon(
+                        icons::file_info_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Mod Details", "تفاصيل المود"),
+                    )
+                        .on_press_with(|| ModDescriptionMessage::Open(id.clone()).into()),
+                    ctx_button_empty(tr(&self.ui_lang, "Copy ID", "نسخ المعرف"))
+                        .on_press_with(|| Message::CoreCopyText(id.get_internal_id().to_string())),
+                ]
+                .spacing(2),
+                *x,
+                y.clamp(0.0, window_height - 130.0),
+                150,
+            )
+            .into(),
+            Some(MenuEditModsModal::FolderMenu) => {
+                let folder_menu = column![
+                    ctx_button(tr(&self.ui_lang, "Mods Folder", "مجلد المودات")).on_press_with(|| {
+                        Message::CoreOpenPath(
+                            selected_instance.get_dot_minecraft_path().join("mods"),
+                        )
+                    }),
+                    ctx_button(tr(
+                        &self.ui_lang,
+                        "Resource Packs Folder",
+                        "مجلد حزم الموارد",
+                    ))
+                    .on_press_with(|| {
+                        Message::CoreOpenPath(
+                            selected_instance.get_dot_minecraft_path().join(
+                                if self.file_data.details.is_legacy_texturepacks() {
+                                    "texturepacks"
+                                } else {
+                                    "resourcepacks"
+                                },
+                            ),
+                        )
+                    }),
+                    ctx_button(tr(&self.ui_lang, "Shaders Folder", "مجلد الشيدرز")).on_press_with(
+                        || {
+                            Message::CoreOpenPath(
+                                selected_instance
+                                    .get_dot_minecraft_path()
+                                    .join("shaderpacks"),
+                            )
+                        },
+                    ),
+                    ctx_button(tr(&self.ui_lang, "Datapacks Folder", "مجلد الداتاباك")).on_press_with(|| {
+                        Message::CoreOpenPath(
+                            selected_instance.get_dot_minecraft_path().join("datapacks"),
+                        )
+                    }),
+                ]
+                .spacing(4);
+
+                offsetbox(menu_main, folder_menu, 84, 40, 180).into()
+            }
+            Some(MenuEditModsModal::AddFile) => {
+                let addfile_msg = |q| Message::ManageMods(ManageModsMessage::AddFile(false, q));
+
+                let menu = column![
+                    ctx_button_icon(
+                        icons::file_jar_s(CTXI_SIZE),
+                        tr(&self.ui_lang, "Mod", "مود"),
+                    )
+                        .on_press(addfile_msg(QueryType::Mods)),
+                    ctx_button_empty(tr(&self.ui_lang, "Shader Pack", "حزمة شيدر"))
+                        .on_press(addfile_msg(QueryType::Shaders)),
+                    ctx_button_empty(tr(&self.ui_lang, "Resource Pack", "حزمة موارد"))
+                        .on_press(addfile_msg(QueryType::ResourcePacks)),
+                    // HOOK: Datapack
+                    // ctx_button_empty("Datapack").on_press(addfile_msg(QueryType::DataPacks)),
+                    ctx_button_empty(tr(&self.ui_lang, "Modpack/QMP", "مودباك/QMP"))
+                        .on_press(addfile_msg(QueryType::ModPacks)),
+                ]
+                .spacing(4);
+
+                offsetbox(menu_main, menu, 30, 70, 150).into()
+            }
+            None => menu_main.into(),
+        }
+    }
+
+    fn get_sidebar<'a>(
+        &'a self,
+        selected_instance: &'a Instance,
+        tick_timer: usize,
+    ) -> widget::Scrollable<'a, Message, LauncherTheme> {
+        const TOP_PADDING: iced::Padding = iced::Padding {
+            top: 5.0,
+            right: 8.0,
+            bottom: 5.0,
+            left: 8.0,
+        };
+
+        let open_folders_btn = button_with_icon(
+            icons::folder_s(14),
+            tr(&self.ui_lang, "Open...", "فتح..."),
+            14,
+        )
+            .padding(TOP_PADDING)
+            .on_press(
+                ManageModsMessage::SetModal(
+                    if let Some(MenuEditModsModal::FolderMenu) = self.ui_state.modal {
+                        None
+                    } else {
+                        Some(MenuEditModsModal::FolderMenu)
+                    },
+                )
+                .into(),
+            );
+
+        // .on_press(ManageModsMessage::AddFile(false).into())
+        let add_file_btn = button_with_icon(
+            icons::file_s(14),
+            tr(&self.ui_lang, "Add File...", "إضافة ملف..."),
+            14,
+        )
+            .padding(TOP_PADDING)
+            .on_press(
+                ManageModsMessage::SetModal(
+                    if let Some(MenuEditModsModal::AddFile) = self.ui_state.modal {
+                        None
+                    } else {
+                        Some(MenuEditModsModal::AddFile)
+                    },
+                )
+                .into(),
+            );
+
+        widget::scrollable(
+            column![
+                column![
+                    row![
+                        button_with_icon(
+                            icons::back_s(13),
+                            tr(&self.ui_lang, "Back", "رجوع"),
+                            14,
+                        )
+                            .padding(TOP_PADDING)
+                            .on_press(back_to_launch_screen(None)),
+                        open_folders_btn,
+                    ]
+                    .spacing(5),
+                    add_file_btn,
+                ]
+                .spacing(5),
+                self.get_mod_installer_buttons(selected_instance.kind),
+                widget::text(tr(&self.ui_lang, "Content", "المحتوى"))
+                    .size(16)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Download more content or manage patches.",
+                    "نزّل محتوى إضافيًا أو أدِر الباتشات.",
+                ))
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                column![
+                    button_with_icon(
+                        icons::download_s(15),
+                        tr(&self.ui_lang, "Download Content...", "تنزيل محتوى..."),
+                        14,
+                    )
+                        .on_press(InstallModsMessage::Open.into()),
+                    button_with_icon(
+                        icons::file_jar(),
+                        tr(&self.ui_lang, "Jarmod Patches", "باتشات Jarmod"),
+                        14,
+                    )
+                        .on_press(ManageJarModsMessage::Open.into()),
+                ]
+                .spacing(5),
+                self.get_profiles_pane(selected_instance),
+                self.get_mod_update_pane(tick_timer),
+            ]
+            .padding(10)
+            .spacing(10),
+        )
+        .style(LauncherTheme::style_scrollable_flat_dark)
+        .height(Length::Fill)
+    }
+
+    fn get_profiles_pane(&self, selected_instance: &Instance) -> Column<'_> {
+        let mut col = column![
+            widget::text(tr(&self.ui_lang, "Mod profiles", "بروفايلات المودات"))
+                .size(16)
+                .shaping(widget::text::Shaping::Advanced),
+            widget::text(tr(
+                &self.ui_lang,
+                "Save the currently enabled downloaded mods as a named set, then re-apply it anytime.",
+                "احفظ المودات المنزّلة المفعّلة حاليًا كمجموعة باسم، ثم أعِد تطبيقها في أي وقت.",
+            ))
+            .size(11)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
+            button_with_icon(
+                icons::floppydisk_s(12),
+                tr(&self.ui_lang, "Save current set...", "حفظ المجموعة الحالية..."),
+                12,
+            )
+                .padding([4, 8])
+                .on_press(ManageModsMessage::SaveProfile.into()),
+        ]
+        .spacing(5);
+
+        for path in mod_profile_files(selected_instance) {
+            let name = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "profile".to_owned());
+            let label_row: Element<'_> = row![
+                icons::play_s(11),
+                widget::text(name).size(12),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .into();
+            col = col.push(
+                row![
+                    widget::button(label_row)
+                        .width(150)
+                        .padding([4, 8])
+                        .on_press(ManageModsMessage::ApplyProfile(path.clone()).into()),
+                    widget::button(icons::bin_s(11))
+                        .padding([4, 6])
+                        .on_press(ManageModsMessage::DeleteProfile(path).into()),
+                ]
+                .spacing(5),
+            );
+        }
+
+        col
+    }
+
+    fn get_mod_update_pane(&'_ self, tick_timer: usize) -> Column<'_> {
+        if self.updates.check_handle.is_some() {
+            column![widget::text(format!(
+                "{}{}",
+                tr(&self.ui_lang, "Checking for mod updates", "جارٍ فحص تحديثات المودات"),
+                dots(tick_timer)
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced)]
+        } else if self.updates.available.is_empty() {
+            column![]
+        } else {
+            column![
+                widget::horizontal_rule(1),
+                widget::text(format!(
+                    "{} {}",
+                    self.updates.available.len(),
+                    tr(
+                        &self.ui_lang,
+                        if self.updates.available.len() == 1 {
+                            "mod update available"
+                        } else {
+                            "mod updates available"
+                        },
+                        if self.updates.available.len() == 1 {
+                            "تحديث مود متاح"
+                        } else {
+                            "تحديثات مودات متاحة"
+                        },
+                    )
+                ))
+                .size(15)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Checked updates will be installed. Uncheck a mod to skip it.",
+                    "ستُثبَّت التحديثات المحددة. ألغِ تحديد مود لتخطيه.",
+                ))
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::column(self.updates.available.iter().enumerate().map(
+                    |(i, (id, update_name, is_enabled))| {
+                        let title = self
+                            .file_data
+                            .mod_index
+                            .mods
+                            .get(id)
+                            .map_or_default(|n| &*n.name);
+
+                        let toggle = move |b| ManageModsMessage::UpdateCheckToggle(i, b).into();
+
+                        widget::mouse_area(row![
+                            widget::checkbox("", *is_enabled).on_toggle(toggle),
+                            column![
+                                widget::text(title).size(12),
+                                widget::text!("{update_name}").size(10).style(tsubtitle)
+                            ]
+                        ])
+                        .on_press(toggle(!*is_enabled))
+                        .into()
+                    }
+                ))
+                .spacing(5),
+                button_with_icon(
+                    icons::version_download(),
+                    tr(&self.ui_lang, "Update", "تحديث"),
+                    16,
+                )
+                    .on_press(ManageModsMessage::UpdatePerform.into()),
+            ]
+            .padding(5)
+            .spacing(10)
+            .width(MODS_SIDEBAR_WIDTH)
+        }
+    }
+
+    fn get_mod_installer_buttons(&'_ self, kind: InstanceKind) -> Element<'_> {
+        match self.file_data.config.mod_type {
+            Loader::Vanilla => match kind {
+                InstanceKind::Client => column![
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Install a mod loader:",
+                        "تثبيت محمّل مودات:",
+                    ))
+                    .shaping(widget::text::Shaping::Advanced),
+                    row![
+                        install_ldr("Fabric")
+                            .on_press(InstallFabricMessage::ScreenOpen { is_quilt: false }.into()),
+                        install_ldr("Quilt")
+                            .on_press(InstallFabricMessage::ScreenOpen { is_quilt: true }.into()),
+                    ]
+                    .spacing(5),
+                    row![
+                        install_ldr("Forge").on_press(Message::InstallForge(ForgeKind::Normal)),
+                        install_ldr("NeoForge")
+                            .on_press(Message::InstallForge(ForgeKind::NeoForge))
+                    ]
+                    .spacing(5),
+                    install_ldr("OptiFine").on_press(InstallOptifineMessage::ScreenOpen.into())
+                ]
+                .spacing(5)
+                .into(),
+                InstanceKind::Server => column![
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Install a mod loader:",
+                        "تثبيت محمّل مودات:",
+                    ))
+                    .shaping(widget::text::Shaping::Advanced),
+                    row![
+                        install_ldr("Fabric")
+                            .on_press(InstallFabricMessage::ScreenOpen { is_quilt: false }.into()),
+                        install_ldr("Quilt")
+                            .on_press(InstallFabricMessage::ScreenOpen { is_quilt: true }.into()),
+                    ]
+                    .spacing(5),
+                    row![
+                        install_ldr("Forge").on_press(Message::InstallForge(ForgeKind::Normal)),
+                        install_ldr("NeoForge")
+                            .on_press(Message::InstallForge(ForgeKind::NeoForge))
+                    ]
+                    .spacing(5),
+                    row![
+                        install_ldr("Bukkit").width(97),
+                        install_ldr("Spigot").width(97)
+                    ]
+                    .spacing(5),
+                    install_ldr("Paper")
+                        .on_press(Message::InstallPaper(InstallPaperMessage::ScreenOpen)),
+                ]
+                .spacing(5)
+                .into(),
+            },
+
+            Loader::Forge => widget::Column::new()
+                .push_maybe(
+                    matches!(kind, InstanceKind::Client).then(|| {
+                        Self::get_optifine_install_button(
+                            &self.ui_lang,
+                            &self.file_data.config,
+                        )
+                    }),
+                )
+                .push(Self::get_uninstall_panel(
+                    &self.ui_lang,
+                    self.file_data.config.mod_type,
+                ))
+                .spacing(5)
+                .into(),
+            Loader::OptiFine => column![
+                widget::button(
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Install Forge with OptiFine",
+                        "تثبيت Forge مع OptiFine",
+                    ))
+                    .size(14)
+                    .shaping(widget::text::Shaping::Advanced),
+                )
+                    .on_press(Message::InstallForge(ForgeKind::OptiFine)),
+                Self::get_uninstall_panel(&self.ui_lang, self.file_data.config.mod_type),
+            ]
+            .spacing(5)
+            .into(),
+
+            Loader::NeoForge | Loader::Fabric | Loader::Quilt | Loader::Paper => {
+                Self::get_uninstall_panel(&self.ui_lang, self.file_data.config.mod_type).into()
+            }
+
+            _ => widget::text(format!(
+                "{} {}",
+                tr(&self.ui_lang, "Unknown mod type:", "نوع مود غير معروف:"),
+                self.file_data.config.mod_type
+            ))
+            .shaping(widget::text::Shaping::Advanced)
+            .into(),
+        }
+    }
+
+    fn get_optifine_install_button(
+        lang: &str,
+        config: &InstanceConfigJson,
+    ) -> widget::Button<'static, Message, LauncherTheme> {
+        if let Some(optifine) = config
+            .mod_type_info
+            .as_ref()
+            .and_then(|n| n.optifine_jar.clone())
+        {
+            widget::button(
+                row![
+                    icons::bin_s(14),
+                    widget::text(tr(lang, "Uninstall OptiFine", "إلغاء تثبيت OptiFine"))
+                        .size(14)
+                        .shaping(widget::text::Shaping::Advanced)
+                ]
+                .align_y(Alignment::Center)
+                .spacing(11)
+                .padding(2),
+            )
+            .on_press_with(move || {
+                Message::UninstallLoaderConfirm(
+                    Box::new(ManageModsMessage::DeleteOptiforge(optifine.clone()).into()),
+                    Loader::OptiFine,
+                )
+            })
+        } else {
+            widget::button(
+                widget::text(tr(lang, "Install OptiFine with Forge", "تثبيت OptiFine مع Forge"))
+                    .size(14)
+                    .shaping(widget::text::Shaping::Advanced),
+            )
+                .on_press(InstallOptifineMessage::ScreenOpen.into())
+        }
+    }
+
+    fn get_uninstall_panel(
+        lang: &str,
+        mod_type: Loader,
+    ) -> widget::Button<'static, Message, LauncherTheme> {
+        widget::button(
+            row![
+                icons::bin_s(14),
+                widget::text(format!(
+                    "{} {mod_type}",
+                    tr(lang, "Uninstall", "إلغاء تثبيت")
+                ))
+                .size(14)
+                .shaping(widget::text::Shaping::Advanced)
+            ]
+            .align_y(Alignment::Center)
+            .spacing(11)
+            .padding(2),
+        )
+        .on_press(Message::UninstallLoaderConfirm(
+            Box::new(Message::UninstallLoaderStart),
+            mod_type,
+        ))
+    }
+
+    fn get_mod_list<'a>(&'a self, images: &'a ImageState) -> Element<'a> {
+        if self.sorted_mods_list.is_empty() {
+            return column![
+                widget::image(IMG_LOGO.clone()).width(64),
+                widget::text(tr(&self.ui_lang, "No mods yet", "لا مودات بعد"))
+                    .size(18)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Download mods from the store, add your own files with \"Add File...\", or start with recommended mods.",
+                    "نزّل مودات من المتجر، أضف ملفاتك عبر «إضافة ملف...»، أو ابدأ بالمودات الموصى بها.",
+                ))
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::button(
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "View Recommended Mods",
+                        "عرض المودات الموصى بها",
+                    ))
+                    .size(14)
+                    .shaping(widget::text::Shaping::Advanced),
+                )
+                    .on_press(crate::state::RecommendedModMessage::Open.into())
+            ]
+            .spacing(10)
+            .padding(10)
+            .width(Length::Fill)
+            .into();
+        }
+
+        let hamburger_dropdown = widget::button(
+            row![icons::lines_s(12)]
+                .align_y(Alignment::Center)
+                .padding(1),
+        );
+
+        let hamburger_dropdown = if let Some(MenuEditModsModal::Submenu) = self.ui_state.modal {
+            hamburger_dropdown.on_press(ManageModsMessage::SetModal(None).into())
+        } else {
+            hamburger_dropdown
+                .on_press(ManageModsMessage::SetModal(Some(MenuEditModsModal::Submenu)).into())
+                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+        };
+
+        // Duplicate detection: same mod name present more than once
+        // (e.g. two versions, or enabled + .disabled copies).
+        let mut seen_names = std::collections::HashSet::new();
+        let mut duplicate_names: Vec<String> = Vec::new();
+        for entry in &self.sorted_mods_list {
+            let key = entry.name().to_lowercase();
+            if !seen_names.insert(key.clone()) && !duplicate_names.contains(&key) {
+                duplicate_names.push(entry.name().to_owned());
+            }
+        }
+
+        let warn_no_loader = self.file_data.config.mod_type.is_vanilla()
+            && self.sorted_mods_list.iter().any(|n| {
+                if let ModListEntry::Local(l) = n {
+                    l.1 == QueryType::Mods
+                } else {
+                    true
+                }
+            });
+
+        widget::container(
+            column![
+                widget::Column::new()
+                    .push_maybe(
+                        warn_no_loader.then_some(widget::container(
+                            widget::text(tr(
+                                &self.ui_lang,
+                                // WARN: No loader installed
+                                "You haven't installed any mod loader! Install Fabric/Forge/Quilt/NeoForge as per your mods",
+                                "لم تثبّت أي محمّل مودات! ثبّت Fabric/Forge/Quilt/NeoForge حسب موداتك",
+                            ))
+                            .size(12)
+                            .shaping(widget::text::Shaping::Advanced)
+                        )
+                        .width(Length::Fill)
+                        .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark)))
+                    )
+                    .push_maybe((!duplicate_names.is_empty()).then_some(
+                        widget::container(
+                            widget::text(format!(
+                                "{} {}. {}",
+                                tr(
+                                    &self.ui_lang,
+                                    "Possible duplicate mods:",
+                                    "مودات مكررة محتملة:"
+                                ),
+                                duplicate_names.join(", "),
+                                tr(
+                                    &self.ui_lang,
+                                    "Keep only one version enabled.",
+                                    "أبقِ نسخة واحدة مفعّلة فقط."
+                                )
+                            ))
+                            .size(12)
+                            .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .width(Length::Fill)
+                        .style(|n: &LauncherTheme| {
+                            n.style_container_sharp_box(0.0, Color::ExtraDark)
+                        }),
+                    ))
+                    .push(
+                        row![
+                            hamburger_dropdown,
+
+                            // Search button
+                            widget::button(
+                                row![icons::search_s(12)]
+                                    .align_y(Alignment::Center)
+                                    .padding(1),
+                            )
+                            .style(|t: &LauncherTheme, s| {
+                                t.style_button(s, if self.search.is_some() {
+                                    StyleButton::Round
+                                } else {
+                                    StyleButton::RoundDark
+                                })
+                            }).on_press(
+                                if self.search.is_some() {
+                                    ManageModsMessage::SetSearch(None).into()
+                                } else {
+                                    Message::Multiple(vec![
+                                        ManageModsMessage::SetSearch(
+                                            Some(String::new())
+                                        ).into(),
+                                        Message::CoreFocusNext
+                                    ])
+                                }
+                            ),
+
+                            subbutton_with_icon(
+                                icons::bin_s(12),
+                                tr(&self.ui_lang, "Delete", "حذف"),
+                            )
+                            .on_press_maybe((!self.selection.selected_mods.is_empty()).then_some(ManageModsMessage::DeleteSelected.into())),
+                            // Redundant?
+                            // subbutton_with_icon(icons::toggleoff_s(12), "Toggle")
+                            //     .on_press(ManageModsMessage::ToggleSelected.into()),
+                            subbutton_with_icon(
+                                icons::deselectall_s(12),
+                                if matches!(self.selection.state, SelectedState::All) {
+                                    tr(&self.ui_lang, "Unselect All", "إلغاء تحديد الكل")
+                                } else {
+                                    tr(&self.ui_lang, "Select All", "تحديد الكل")
+                                },
+                            )
+                            .on_press(ManageModsMessage::SelectAll.into()),
+                        ]
+                        .spacing(5)
+                        .wrap()
+                    )
+                    // Content filter row
+                    .push(
+                        self.get_content_filters()
+                    )
+                    .push(
+                        if self.selection.selected_mods.is_empty() {
+                            widget::text(tr(
+                                &self.ui_lang,
+                                "Tip: select items to delete several at once",
+                                "تلميح: حدّد عناصر لحذفها دفعة واحدة",
+                            ))
+                            .shaping(widget::text::Shaping::Advanced)
+                        } else {
+                            widget::text(format!(
+                                "{} {}",
+                                self.selection.selected_mods.len(),
+                                tr(
+                                    &self.ui_lang,
+                                    if self.selection.selected_mods.len() == 1 {
+                                        "item selected"
+                                    } else {
+                                        "items selected"
+                                    },
+                                    if self.selection.selected_mods.len() == 1 {
+                                        "عنصر محدد"
+                                    } else {
+                                        "عناصر محددة"
+                                    },
+                                )
+                            ))
+                            .shaping(widget::text::Shaping::Advanced)
+                        }
+                        .size(11)
+                        .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                    )
+                    .push_maybe(self.search.as_ref().map(|search|
+                        widget::text_input(
+                            tr(&self.ui_lang, "Search installed mods...", "بحث المودات المثبّتة..."),
+                            search,
+                        )
+                        .size(14)
+                        .on_input(|msg|
+                            ManageModsMessage::SetSearch(Some(msg)).into()
+                        )
+                    ))
+                    .padding(10)
+                    .spacing(5),
+                widget::responsive(|s| self.get_mod_list_contents(s, images)),
+            ],
+        )
+        .style(|n| n.style_container_sharp_box(0.0, Color::ExtraDark))
+        .into()
+    }
+
+    fn get_content_filters(&self) -> Element<'_> {
+        fn query_button(
+            label: widget::Text<'_, LauncherTheme>,
+            is_selected: bool,
+            filter: Option<QueryType>,
+        ) -> widget::Button<'_, Message, LauncherTheme> {
+            widget::button(label.size(11))
+                .padding([3, 6])
+                .style(move |t: &LauncherTheme, s| {
+                    t.style_button(
+                        s,
+                        if is_selected {
+                            StyleButton::Round
+                        } else {
+                            StyleButton::RoundDark
+                        },
+                    )
+                })
+                .on_press(Message::ManageMods(ManageModsMessage::SetContentFilter(
+                    filter,
+                )))
+        }
+
+        row![query_button(
+            widget::text(tr(&self.ui_lang, "All", "الكل"))
+                .shaping(widget::text::Shaping::Advanced),
+            self.content_filter.is_none(),
+            None
+        )]
+        // The launcher doesn't support datapacks yet, so
+        // not including that (only `INDEX_SUPPORTED`)
+        .extend(QueryType::INDEX_SUPPORTED.iter().map(|filter| {
+            let is_selected = self.content_filter.is_some_and(|n| n == *filter);
+            let label = match filter {
+                QueryType::Mods => tr(&self.ui_lang, "Mods", "المودات"),
+                QueryType::ResourcePacks => {
+                    tr(&self.ui_lang, "Resource Packs", "حزم الموارد")
+                }
+                QueryType::Shaders => tr(&self.ui_lang, "Shaders", "الشيدرز"),
+                QueryType::ModPacks => tr(&self.ui_lang, "Modpacks", "المودباكات"),
+                QueryType::DataPacks => tr(&self.ui_lang, "Data Packs", "الداتاباك"),
+            };
+            query_button(
+                widget::text(label).shaping(widget::text::Shaping::Advanced),
+                is_selected,
+                Some(*filter),
+            )
+            .into()
+        }))
+        .spacing(5)
+        .wrap()
+        .into()
+    }
+
+    fn get_mod_list_contents<'a>(
+        &'a self,
+        size: iced::Size,
+        images: &'a ImageState,
+    ) -> Element<'a> {
+        widget::scrollable(widget::column(
+            self.sorted_mods_list
+                .iter()
+                .filter(|n| {
+                    if self.content_filter.is_some_and(|f| f != n.project_type()) {
+                        return false;
+                    }
+                    let Some(search) = &self.search else {
+                        return true;
+                    };
+                    n.name().to_lowercase().contains(&search.to_lowercase())
+                })
+                .map(|mod_list_entry| self.render_mod_entry(mod_list_entry, size, images)),
+        ))
+        .direction(widget::scrollable::Direction::Both {
+            vertical: widget::scrollable::Scrollbar::new(),
+            horizontal: widget::scrollable::Scrollbar::new(),
+        })
+        .id(widget::scrollable::Id::new("MenuEditMods:mods"))
+        .on_scroll(|viewport| ManageModsMessage::ListScrolled(viewport.absolute_offset()).into())
+        .style(LauncherTheme::style_scrollable_flat_extra_dark)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+    }
+}
+
+fn mod_profile_files(instance: &Instance) -> Vec<std::path::PathBuf> {
+    let dir = instance.get_dot_minecraft_path().join("modprofiles");
+    let Ok(read_dir) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<std::path::PathBuf> = read_dir
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn install_ldr(loader: &str) -> widget::Button<'_, Message, LauncherTheme> {
+    widget::button(widget::text(loader).size(14)).width(90)
+}

@@ -35,11 +35,11 @@ pub struct GameLauncher {
     /// Sends progress updates when a missing library has to be redownloaded.
     library_progress_sender: Option<Sender<GenericProgress>>,
 
-    /// Client: `QuantumLauncher/instances/NAME/`
-    /// Server: `QuantumLauncher/servers/NAME/`
+    /// Client: `DragonLauncher/instances/NAME/`
+    /// Server: `DragonLauncher/servers/NAME/`
     pub instance_dir: PathBuf,
-    /// Client: `QuantumLauncher/instances/NAME/.minecraft/`
-    /// Server: `QuantumLauncher/servers/NAME/`
+    /// Client: `DragonLauncher/instances/NAME/.minecraft/`
+    /// Server: `DragonLauncher/servers/NAME/`
     minecraft_dir: PathBuf,
 
     config: InstanceConfigJson,
@@ -305,7 +305,7 @@ impl GameLauncher {
             return;
         }
 
-        // Backwards compatibility with Quantum Launcher v0.3.1 - v0.4.1
+        // Backwards compatibility with DragonLauncher v0.3.1 - v0.4.1
         #[allow(deprecated)]
         if self.config.omniarchive.is_some() {
             args.push("-Dhttp.proxyHost=betacraft.uk".to_owned());
@@ -583,11 +583,18 @@ impl GameLauncher {
 
             let library_path = library_dir.join(library.get_path());
 
-            // Migrate libraries stored in the old (incorrect) location.
-            let old_library_path = library_dir.join(library.get_old_path());
-            let new_dir = library_dir.join(library.get_path_dir());
-            _ = tokio::fs::create_dir_all(&new_dir).await;
-            _ = tokio::fs::rename(&old_library_path, &library_path).await;
+            // Fast path (normal launch): library already in place, so skip
+            // the migration syscalls entirely. The migration below only
+            // matters when the library is missing at its new location —
+            // the download check right after it handles the still-missing
+            // case.
+            if !exists(&library_path).await {
+                // Migrate libraries stored in the old (incorrect) location.
+                let old_library_path = library_dir.join(library.get_old_path());
+                let new_dir = library_dir.join(library.get_path_dir());
+                _ = tokio::fs::create_dir_all(&new_dir).await;
+                _ = tokio::fs::rename(&old_library_path, &library_path).await;
+            }
 
             if !exists(&library_path).await {
                 self.send_library_progress(format!("Redownloading library: {}", library.name));
@@ -990,11 +997,11 @@ async fn find_jar_files(dir_path: &Path) -> Result<Vec<PathBuf>, IoError> {
 
 /// Moves the game assets from the old path:
 ///
-/// `QuantumLauncher/instances/INSTANCE_NAME/assets/`
+/// `DragonLauncher/instances/INSTANCE_NAME/assets/`
 ///
 /// to the usual one:
 ///
-/// `QuantumLauncher/assets/ASSETS_NAME/`
+/// `DragonLauncher/assets/ASSETS_NAME/`
 ///
 /// Old versions of the launcher put the assets at the
 /// old path. This migrates it to the new path.

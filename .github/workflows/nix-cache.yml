@@ -37,9 +37,9 @@ jobs:
       - name: Setup Cachix
         uses: cachix/cachix-action@v17
         with:
-          name: quantumlauncher
+          name: dragonlauncher
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
-      - name: Build QuantumLauncher
+      - name: Build DragonLauncher
         run: |
           nix build .#packages.${{ matrix.system }}.default

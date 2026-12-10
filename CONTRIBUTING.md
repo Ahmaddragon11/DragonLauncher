@@ -1,6 +1,6 @@
-# Contributing to QuantumLauncher
+# Contributing to DragonLauncher
 
-Thanks for your interest in improving QuantumLauncher!
+Thanks for your interest in improving DragonLauncher!
 There's a codebase guide/best practices guide at
 [CODEBASE.md](docs/CODEBASE.md)
 

@@ -1,10 +1,10 @@
-This document describes how QuantumLauncher's
+This document describes how DragonLauncher's
 portable mode configuration can be used.
 
 Create a `qldir.txt` file, put it either in:
 - The current directory
 - Next to the executible
-- In the default QuantumLauncher location
+- In the default DragonLauncher location
 
 ## 1) Portable mode: Single-folder structure
 You can leave the file empty for portable mode
@@ -13,9 +13,9 @@ You can leave the file empty for portable mode
 Here the portable mode file structure will be:
 ```
 your_dir/
-├── quantum_launcher.exe
+├── dragon_launcher.exe
 ├── qldir.txt
-└── QuantumLauncher/
+└── DragonLauncher/
     ├── instances/
     ├── logs/
     └── config.json
@@ -27,7 +27,7 @@ flattened file structure in portable mode.
 
 ```
 your_dir/
-├── quantum_launcher.exe
+├── dragon_launcher.exe
 ├── qldir.txt
 ├── instances/
 ├── logs/

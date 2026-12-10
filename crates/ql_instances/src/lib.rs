@@ -1,7 +1,7 @@
 //! # A module for creating, managing and running Minecraft client instances
 //!
 //! This is a crate of
-//! [Quantum Launcher](https://mrmayman.github.io/quantumlauncher)
+//! [QuantumLauncher](https://mrmayman.github.io/quantumlauncher)
 //! for dealing with many operations of Minecraft instances.
 //!
 //! **Not recommended to use in your own projects!**

@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
 
 env:
-  BIN_NAME: quantum_launcher
-  PROJECT_NAME: quantum_launcher
+  BIN_NAME: dragon_launcher
+  PROJECT_NAME: dragon_launcher
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -58,14 +58,14 @@ jobs:
           sudo apt-get install fakeroot
           mkdir -p dist build
 
-          install -D "assets/freedesktop/quantum-launcher.desktop" "build/usr/share/applications/quantum-launcher.desktop"
-          install -D "assets/freedesktop/quantum-launcher.metainfo.xml" "build/usr/share/metainfo/quantum-launcher.metainfo.xml"
-          install -D "assets/icon/256x256/ql_logo.png" "build/usr/share/icons/hicolor/256x256/apps/io.github.Mrmayman.QuantumLauncher.png"
-          install -D "target/${{ matrix.target }}/release/${{ env.BIN_NAME }}" "build/usr/bin/quantum-launcher"
+          install -D "assets/freedesktop/dragon-launcher.desktop" "build/usr/share/applications/dragon-launcher.desktop"
+          install -D "assets/freedesktop/dragon-launcher.metainfo.xml" "build/usr/share/metainfo/dragon-launcher.metainfo.xml"
+          install -D "assets/icon/256x256/dragon_logo.png" "build/usr/share/icons/hicolor/256x256/apps/io.github.AHMADDRAGON.DragonLauncher.png"
+          install -D "target/${{ matrix.target }}/release/${{ env.BIN_NAME }}" "build/usr/bin/dragon-launcher"
           mv "assets/freedesktop/debian" "build/DEBIAN"
           fakeroot dpkg-deb --build build dist/$PROJECT_NAME-${{ matrix.build }}.deb
 
       - uses: actions/upload-artifact@v7
         with:
-          name: quantum-launcher-ubuntu-${{ matrix.arch }}
+          name: dragon-launcher-ubuntu-${{ matrix.arch }}
           path: dist

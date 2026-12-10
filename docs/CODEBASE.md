@@ -4,7 +4,7 @@ Feel free to ask any questions on [Discord](https://discord.gg/bWqRaSXar5).
 
 # Crate Structure
 
-- `quantum_launcher` - The **GUI frontend**
+- `dragon_launcher` - The **GUI frontend**
 - `ql_instances` - Instance management, authentication and launching
 - `ql_servers` - A self-hosted server management system (incomplete)
 - `ql_mod_manager` - **Mod management** and installation
@@ -89,7 +89,7 @@ enum MyError {
     #[error("{MY_ERR_PREFIX}while extracting zip:\n{0}")]
     Zip(ZipError),
 
-    // But not for QuantumLauncher-defined errors
+    // But not for DragonLauncher-defined errors
     #[error("{MY_ERR_PREFIX}{0}")]
     Io(#[from] IoError),
     #[error("{MY_ERR_PREFIX}{0}")]

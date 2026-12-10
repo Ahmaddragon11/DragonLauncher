@@ -417,7 +417,7 @@ at: {path:?}
 
 /// Deletes all the auto-installed Java installations.
 ///
-/// They are stored in `QuantumLauncher/java_installs/`
+/// They are stored in `DragonLauncher/java_installs/`
 /// and are *completely cleared*. If you try to use
 /// [`get_java_binary`] later, they will
 /// *automatically get reinstalled*.

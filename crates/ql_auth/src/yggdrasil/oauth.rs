@@ -98,7 +98,7 @@ pub async fn poll_device_token(
 
     // Store Minecraft token in keyring (same convention as password flow)
     keyring::Entry::new(
-        "QuantumLauncher",
+        "DragonLauncher",
         &format!("{}#littleskin", user_info.username),
     )
     .and_then(|e| e.set_password(&mc_token_resp.access_token))?;

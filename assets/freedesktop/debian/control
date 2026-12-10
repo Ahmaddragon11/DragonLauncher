@@ -1,6 +1,6 @@
-Package: quantum-launcher
+Package: dragon-launcher
 Version: 0.5.2
-Maintainer: Mrmayman <navneetkrishna22@gmail.com>
+Maintainer: AHMADDRAGON
 Architecture: all
-Description: A simple Minecraft Launcher written in Rust
-Source: quantum-launcher
+Description: DragonLauncher (modified fork of QuantumLauncher) - a simple Minecraft Launcher written in Rust, modified by AHMADDRAGON
+Source: dragon-launcher

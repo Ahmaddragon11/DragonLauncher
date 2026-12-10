@@ -173,7 +173,7 @@ impl GameLauncher {
 
     /// Extracts native libraries from an already-downloaded library jar.
     ///
-    /// This is only used to migrate from QuantumLauncher
+    /// This is only used to migrate from DragonLauncher
     /// v0.1/0.2 to 0.3 or above.
     async fn migrate_download_missing_native_libs(&self) -> Result<(), GameLaunchError> {
         info!("Downloading missing native libraries");
@@ -210,7 +210,7 @@ impl GameLauncher {
         Ok(())
     }
 
-    /// Old Quantum Launcher versions didn't have
+    /// Old DragonLauncher versions didn't have
     /// `classpath_entries` for Forge libraries.
     /// So this is just migration to fix a dumb
     /// mistake I made in the past.

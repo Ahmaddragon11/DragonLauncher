@@ -1238,6 +1238,47 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "dragon_launcher"
+version = "0.5.2"
+dependencies = [
+ "cfg-if",
+ "chrono",
+ "clap",
+ "constcat",
+ "dark-light",
+ "dirs",
+ "embed-resource",
+ "ezshortcut",
+ "filthy-rich",
+ "frostmark",
+ "futures",
+ "iced",
+ "notify",
+ "notify-rust",
+ "open",
+ "owo-colors",
+ "pastey",
+ "ql_auth",
+ "ql_core",
+ "ql_instances",
+ "ql_mod_manager",
+ "ql_packager",
+ "ql_servers",
+ "rand 0.10.4",
+ "rfd",
+ "semver",
+ "serde",
+ "serde_json",
+ "static_vcruntime",
+ "sysinfo",
+ "terminal_size",
+ "thiserror 2.0.21",
+ "tokio",
+ "windows 0.62.2",
+ "zip",
+]
+
+[[package]]
 name = "drm"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4290,47 +4331,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
-]
-
-[[package]]
-name = "quantum_launcher"
-version = "0.5.2"
-dependencies = [
- "cfg-if",
- "chrono",
- "clap",
- "constcat",
- "dark-light",
- "dirs",
- "embed-resource",
- "ezshortcut",
- "filthy-rich",
- "frostmark",
- "futures",
- "iced",
- "notify",
- "notify-rust",
- "open",
- "owo-colors",
- "pastey",
- "ql_auth",
- "ql_core",
- "ql_instances",
- "ql_mod_manager",
- "ql_packager",
- "ql_servers",
- "rand 0.10.4",
- "rfd",
- "semver",
- "serde",
- "serde_json",
- "static_vcruntime",
- "sysinfo",
- "terminal_size",
- "thiserror 2.0.21",
- "tokio",
- "windows 0.62.2",
- "zip",
 ]
 
 [[package]]

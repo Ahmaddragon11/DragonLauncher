@@ -1,5 +1,5 @@
 //! Core utilities for
-//! [Quantum Launcher](https://mrmayman.github.io/quantumlauncher)
+//! [QuantumLauncher](https://mrmayman.github.io/quantumlauncher)
 //! used by the various crates.
 //!
 //! **Not recommended to use in your own projects!**
@@ -102,7 +102,7 @@ pub mod flags {
     static LOG_VERBOSE: OnceLock<bool> = OnceLock::new();
 }
 
-pub const WEBSITE: &str = "https://mrmayman.github.io/quantumlauncher";
+pub const WEBSITE: &str = "https://github.com/AHMADDRAGON/DragonLauncher";
 
 /// To prevent spawning of terminal (windows only).
 ///
@@ -300,8 +300,8 @@ impl Instance {
 
     /// Gets the path where launcher-specific things are stored.
     ///
-    /// - Instances: `QuantumLauncher/instances/<NAME>/`
-    /// - Servers: `QuantumLauncher/servers/<Name>/` (identical to `dot_minecraft_path`)
+    /// - Instances: `DragonLauncher/instances/<NAME>/`
+    /// - Servers: `DragonLauncher/servers/<Name>/` (identical to `dot_minecraft_path`)
     #[must_use]
     pub fn get_instance_path(&self) -> PathBuf {
         let name = &*self.name;
@@ -314,8 +314,8 @@ impl Instance {
     /// the only requirement is that it must be equal to, or a subdirectory of,
     /// the instance path ([`Instance::get_instance_path`]).
     ///
-    /// - Instances: `QuantumLauncher/instances/<NAME>/.minecraft/`
-    /// - Servers: `QuantumLauncher/servers/<NAME>/` (identical to `instance_path`)
+    /// - Instances: `DragonLauncher/instances/<NAME>/.minecraft/`
+    /// - Servers: `DragonLauncher/servers/<NAME>/` (identical to `instance_path`)
     #[must_use]
     pub fn get_dot_minecraft_path(&self) -> PathBuf {
         let name = &*self.name;

@@ -1,5 +1,5 @@
 /*
- * This code is licensed under the Apache 2.0 license, unlike the rest of QuantumLauncher.
+ * This code is licensed under the Apache 2.0 license, unlike the rest of DragonLauncher.
  * It is taken from https://github.com/alexivkin/minecraft-launcher/blob/master/ClientInstaller36.java
  * You can view the Apache 2.0 license in the APACHE_2_LICENSE file.
  */

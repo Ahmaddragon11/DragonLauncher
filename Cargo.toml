@@ -7,13 +7,16 @@ members = [
     "crates/ql_packager",
     "crates/ql_auth",
     # Binaries
-    "quantum_launcher",
+    "dragon_launcher",
+    # Standalone setup program (desktop shortcut / autostart choices);
+    # not built by default — build with `cargo build --release -p dragon_installer`.
+    "installer",
     "tests",
     # Utility Libraries
     "crates/ql_java_handler",
     "crates/ezshortcut",
 ]
-default-members = ["quantum_launcher"]
+default-members = ["dragon_launcher"]
 resolver = "2"
 
 [workspace.dependencies]

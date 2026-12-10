@@ -333,7 +333,7 @@ fn get_test_dir() -> PathBuf {
         .unwrap()
         .parent()
         .unwrap()
-        .join("QuantumLauncher")
+        .join("DragonLauncher")
 }
 
 fn setup_dir(dir: &Path) {

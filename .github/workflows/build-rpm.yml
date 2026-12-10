@@ -4,9 +4,9 @@ on:
   workflow_dispatch: # allows manual triggering
 
 env:
-  BIN_NAME: quantum_launcher
-  PROJECT_NAME: quantum_launcher
-  REPO_NAME: Mrmayman/quantum-launcher
+  BIN_NAME: dragon_launcher
+  PROJECT_NAME: dragon_launcher
+  REPO_NAME: AHMADDRAGON/DragonLauncher
 
 jobs:
   RPM:
@@ -29,14 +29,12 @@ jobs:
         run: |
           sudo dnf install rpmdevtools rpmlint @development-tools rpkg git dnf5-plugins --refresh -y
 
-      - name: Clone Repo
-        run: |
-          git clone https://github.com/Mrmayman/quantumlauncher.git
+      - name: Checkout Repo
+        uses: actions/checkout@v7
 
       - name: Build release package
         run: |
-          cd quantumlauncher
-          sudo dnf5 builddep -y quantum_launcher.spec
+          sudo dnf5 builddep -y dragon_launcher.spec
           mkdir ~/rpmlocal && rpkg local --outdir ~/rpmlocal
           rm -f ~/rpmlocal/${{ matrix.arch }}/*debug*
 
@@ -48,5 +46,5 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: quantum-launcher-${{ matrix.os }}-${{ matrix.version }}-${{ matrix.arch }}
+          name: dragon-launcher-${{ matrix.os }}-${{ matrix.version }}-${{ matrix.arch }}
           path: dist

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+
+Name=DragonLauncher
+Comment=A simple, powerful Minecraft launcher
+Categories=Game;
+Icon=io.github.AHMADDRAGON.DragonLauncher
+Exec=dragon-launcher
+PrefersNonDefaultGPU=true
+StartupWMClass=io.github.AHMADDRAGON.DragonLauncher

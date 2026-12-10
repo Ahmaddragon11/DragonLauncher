@@ -1,4 +1,4 @@
-Plans for the future of QuantumLauncher.
+Plans for the future of DragonLauncher.
 
 # Platforms
 
@@ -33,7 +33,7 @@ Future plans:
 
 - Import MultiMC/PrismLauncher instances
 - Migrate from other launchers
-- Package QuantumLauncher instances (WIP)
+- Package DragonLauncher instances (WIP)
 - Upgrading instances to a newer Minecraft version
 
 # Mods

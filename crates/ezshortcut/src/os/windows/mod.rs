@@ -24,7 +24,7 @@ pub fn get_menu_path() -> Option<PathBuf> {
         let path = path_ptr.to_string().ok();
         CoTaskMemFree(Some(path_ptr.0 as _));
         let path = path?; // Avoid memory leak if error occurs
-        Some(std::path::PathBuf::from(path).join("QuantumLauncher"))
+        Some(std::path::PathBuf::from(path).join("DragonLauncher"))
     }
 }
 

@@ -46,11 +46,11 @@ using those backends, the underlying LLVM/DXIL parser fails, resulting in this e
 
 ### Fix
 
-Force QuantumLauncher to use the OpenGL backend instead of DirectX 12 / Vulkan.
+Force DragonLauncher to use the OpenGL backend instead of DirectX 12 / Vulkan.
 
 Either set the environment variable (temporary): `WGPU_BACKEND=gl`
 
-Or (recommended), create qldir.txt in `QuantumLauncher/` folder.
+Or (recommended), create qldir.txt in `DragonLauncher/` folder.
 (see [FAQ](https://mrmayman.github.io/quantumlauncher/faq)), and input this in it:
 
 ```txt
@@ -95,7 +95,7 @@ unable to find valid certification path to requested target
 
 Either:
 
-1) Update to QuantumLauncher 0.5.0
+1) Update to DragonLauncher 0.5.0
 2) Override the Java version of the instance with a newer build of Java 8
 3) Add the following Java argument: `--Djavax.net.ssl.trustStoreType=Windows-ROOT`
 

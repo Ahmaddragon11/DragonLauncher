@@ -87,7 +87,7 @@ impl AccountType {
 
     fn get_keyring_entry(self, username: &str) -> Result<keyring::Entry, KeyringError> {
         Ok(keyring::Entry::new(
-            "QuantumLauncher",
+            "DragonLauncher",
             &format!(
                 "{username}{}",
                 match self {
