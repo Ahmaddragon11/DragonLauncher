@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DragonLauncher — A fast, beautiful Minecraft launcher</title>
+<meta name="description" content="DragonLauncher: lightweight cross-platform Minecraft launcher by AHMADDRAGON. Instances, built-in Modrinth & CurseForge stores with background downloads, per-instance performance presets, full Arabic RTL interface." />
+<link rel="icon" href="assets/dragon_logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#0b0908; --bg2:#120e0c; --panel:#171310; --panel2:#1e1815;
+    --line:rgba(255,150,70,.14); --line2:rgba(255,255,255,.07);
+    --ember:#ff7a1a; --ember2:#ffb347; --ember3:#ff4d2e;
+    --jade:#2fd598; --text:#f5efe9; --muted:#b8a89b; --muted2:#8d7d6e;
+    --grad:linear-gradient(92deg,#ff4d2e,#ff7a1a 45%,#ffb347);
+    --radius:20px;
+    --shadow:0 24px 60px rgba(0,0,0,.55);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text);
+    overflow-x:hidden; line-height:1.65;
+  }
+  html[lang="ar"] body{font-family:'Tajawal','Inter',sans-serif}
+  html[lang="ar"] h1,html[lang="ar"] h2,html[lang="ar"] h3{font-family:'Tajawal',sans-serif}
+  h1,h2,h3,.font-display{font-family:'Space Grotesk','Inter',sans-serif}
+  ::selection{background:var(--ember);color:#1a0d04}
+  a{color:inherit;text-decoration:none}
+  img{max-width:100%}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+
+  /* ---------- ambient background ---------- */
+  .bg-glow{
+    position:fixed;inset:0;z-index:-2;pointer-events:none;
+    background:
+      radial-gradient(900px 500px at 15% -5%, rgba(255,100,30,.16), transparent 60%),
+      radial-gradient(800px 600px at 90% 10%, rgba(255,179,71,.10), transparent 60%),
+      radial-gradient(1000px 800px at 50% 115%, rgba(255,60,20,.12), transparent 60%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 40%,#0d0906);
+  }
+  #embers{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.75}
+
+  /* ---------- nav ---------- */
+  header.nav{
+    position:fixed;top:0;left:0;right:0;z-index:50;
+    backdrop-filter:blur(16px) saturate(1.3); -webkit-backdrop-filter:blur(16px);
+    background:rgba(11,9,8,.62); border-bottom:1px solid var(--line2);
+    transition:background .3s;
+  }
+  .nav-inner{display:flex;align-items:center;gap:26px;height:66px}
+  .brand{display:flex;align-items:center;gap:11px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.12rem;letter-spacing:.2px}
+  .brand img{width:34px;height:34px;filter:drop-shadow(0 0 10px rgba(255,122,26,.55))}
+  .brand .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  nav.links{display:flex;gap:22px;margin-inline-start:auto;font-size:.93rem;color:var(--muted)}
+  nav.links a{position:relative;padding:6px 2px;transition:color .25s}
+  nav.links a::after{content:"";position:absolute;inset-inline-start:0;bottom:0;height:2px;width:0;background:var(--grad);border-radius:2px;transition:width .3s}
+  nav.links a:hover{color:var(--text)}
+  nav.links a:hover::after{width:100%}
+  .nav-cta{display:flex;align-items:center;gap:10px}
+  .icon-btn{
+    display:inline-flex;align-items:center;gap:7px;cursor:pointer;border:1px solid var(--line2);
+    background:rgba(255,255,255,.04);color:var(--text);border-radius:999px;
+    padding:8px 14px;font-size:.86rem;font-weight:600;transition:.25s;font-family:inherit;
+  }
+  .icon-btn:hover{border-color:var(--line);background:rgba(255,122,26,.12);transform:translateY(-1px)}
+  .burger{display:none}
+  @media(max-width:860px){
+    nav.links{display:none;position:absolute;top:66px;inset-inline:0;flex-direction:column;gap:4px;
+      background:rgba(14,11,9,.97);padding:14px 24px;border-bottom:1px solid var(--line2)}
+    nav.links.open{display:flex}
+    .burger{display:inline-flex}
+    .nav-cta .gh-label{display:none}
+  }
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;border-radius:999px;font-weight:700;
+    padding:14px 28px;font-size:1rem;transition:transform .2s, box-shadow .25s, background .25s;
+    border:1px solid transparent;cursor:pointer;font-family:inherit;
+  }
+  .btn-primary{background:var(--grad);color:#22100a;box-shadow:0 10px 34px rgba(255,110,25,.38)}
+  .btn-primary:hover{transform:translateY(-2px) scale(1.015);box-shadow:0 16px 44px rgba(255,110,25,.5)}
+  .btn-ghost{background:rgba(255,255,255,.05);border-color:var(--line2);color:var(--text)}
+  .btn-ghost:hover{border-color:var(--line);background:rgba(255,122,26,.1);transform:translateY(-2px)}
+  .btn svg{width:19px;height:19px;flex:none}
+
+  /* ---------- hero ---------- */
+  .hero{padding:168px 0 90px;text-align:center;position:relative}
+  .hero-badge{
+    display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+    background:rgba(255,122,26,.08);color:var(--ember2);border-radius:999px;
+    padding:7px 16px;font-size:.85rem;font-weight:600;margin-bottom:26px;
+  }
+  .hero-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--jade);box-shadow:0 0 10px var(--jade);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .hero-logo{width:128px;height:128px;margin:0 auto 8px;filter:drop-shadow(0 18px 44px rgba(255,100,20,.45));animation:float 5s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  .hero h1{font-size:clamp(2.6rem,6.5vw,4.6rem);line-height:1.08;font-weight:700;letter-spacing:-.5px}
+  .hero h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lead{max-width:680px;margin:22px auto 0;color:var(--muted);font-size:clamp(1.02rem,2vw,1.22rem)}
+  .hero-cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:36px}
+  .hero-meta{margin-top:18px;color:var(--muted2);font-size:.88rem}
+  .hero-shot{
+    margin:64px auto 0;max-width:980px;border-radius:18px;padding:10px;
+    background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+    border:1px solid var(--line2);box-shadow:var(--shadow),0 0 90px rgba(255,110,25,.14);
+    transform:perspective(1400px) rotateX(4deg);transition:transform .6s cubic-bezier(.2,.8,.2,1);
+  }
+  .hero-shot:hover{transform:perspective(1400px) rotateX(0deg) translateY(-4px)}
+  .hero-shot img{border-radius:10px;display:block;width:100%}
+
+  /* ---------- stats ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:26px auto 0}
+  @media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:24px 18px;text-align:center;transition:.3s}
+  .stat:hover{border-color:var(--line);transform:translateY(-3px)}
+  .stat .num{font-family:'Space Grotesk',sans-serif;font-size:1.9rem;font-weight:700;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .lbl{color:var(--muted);font-size:.9rem;margin-top:4px}
+
+  /* ---------- sections ---------- */
+  section{padding:96px 0 8px}
+  .sec-head{text-align:center;max-width:720px;margin:0 auto 46px}
+  .sec-kicker{color:var(--ember);font-weight:700;letter-spacing:2.5px;text-transform:uppercase;font-size:.78rem}
+  html[lang="ar"] .sec-kicker{letter-spacing:0}
+  .sec-head h2{font-size:clamp(1.8rem,4vw,2.7rem);margin-top:10px;font-weight:700}
+  .sec-head p{color:var(--muted);margin-top:12px}
+
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+  .reveal.visible{opacity:1;transform:none}
+
+  /* ---------- features ---------- */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media(max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:620px){.grid{grid-template-columns:1fr}}
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);
+    border-radius:var(--radius);padding:28px;transition:transform .3s,border-color .3s,box-shadow .3s;position:relative;overflow:hidden;
+  }
+  .card::before{content:"";position:absolute;inset:0;background:radial-gradient(420px 200px at 20% -10%,rgba(255,122,26,.14),transparent 65%);opacity:0;transition:opacity .35s}
+  .card:hover{transform:translateY(-5px);border-color:var(--line);box-shadow:0 18px 44px rgba(0,0,0,.45)}
+  .card:hover::before{opacity:1}
+  .card .ic{
+    width:52px;height:52px;border-radius:15px;display:grid;place-items:center;margin-bottom:18px;
+    background:rgba(255,122,26,.12);border:1px solid var(--line);color:var(--ember2);
+  }
+  .card .ic svg{width:26px;height:26px}
+  .card h3{font-size:1.13rem;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:.95rem}
+
+  /* ---------- performance profiles ---------- */
+  .perf{display:flex;flex-direction:column;gap:12px;max-width:860px;margin:0 auto}
+  .prof{
+    display:flex;align-items:center;gap:18px;background:var(--panel);border:1px solid var(--line2);
+    border-radius:16px;padding:18px 22px;transition:.3s;
+  }
+  .prof:hover{border-color:var(--line);transform:translateX(4px)}
+  html[dir="rtl"] .prof:hover{transform:translateX(-4px)}
+  .prof .name{font-family:'Space Grotesk',sans-serif;font-weight:700;min-width:150px}
+  .prof .desc{color:var(--muted);font-size:.92rem;flex:1}
+  .meter{width:130px;height:10px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;flex:none}
+  .meter i{display:block;height:100%;border-radius:99px;background:var(--grad);width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+  @media(max-width:640px){.prof{flex-wrap:wrap}.meter{width:100%}}
+
+  /* ---------- gallery ---------- */
+  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:900px){.shots{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.shots{grid-template-columns:1fr}}
+  .shot{border-radius:16px;overflow:hidden;border:1px solid var(--line2);cursor:zoom-in;position:relative;transition:.3s;background:var(--panel)}
+  .shot:hover{transform:translateY(-4px);border-color:var(--line);box-shadow:var(--shadow)}
+  .shot img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}
+  .shot figcaption{padding:12px 16px;color:var(--muted);font-size:.9rem;font-weight:600}
+  .lightbox{position:fixed;inset:0;z-index:100;background:rgba(5,3,2,.92);display:none;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(6px)}
+  .lightbox.open{display:flex}
+  .lightbox img{max-width:min(1100px,94vw);max-height:88vh;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow)}
+  .lightbox .close{position:absolute;top:18px;inset-inline-end:22px;font-size:2rem;background:none;border:none;color:#fff;cursor:pointer;line-height:1}
+
+  /* ---------- download ---------- */
+  .dl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media(max-width:900px){.dl-grid{grid-template-columns:1fr}}
+  .dl-card{text-align:center;padding:36px 26px}
+  .dl-card .size{color:var(--muted2);font-size:.86rem;margin-top:6px}
+  .dl-card .btn{margin-top:22px;width:100%;justify-content:center}
+  .dl-card.featured{border-color:var(--line);background:linear-gradient(180deg,rgba(255,122,26,.14),var(--panel))}
+  .codebox{
+    margin-top:22px;background:#0a0705;border:1px solid var(--line2);border-radius:16px;
+    padding:20px 22px;display:flex;align-items:center;gap:14px;direction:ltr;text-align:left;
+  }
+  .codebox code{font-family:ui-monospace,Consolas,monospace;color:#ffd9b0;font-size:.95rem;flex:1;overflow-x:auto;white-space:nowrap}
+  .codebox code .c{color:#7d6a58}
+  .copy-btn{flex:none}
+
+  /* ---------- faq ---------- */
+  .faq{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+  .qa{background:var(--panel);border:1px solid var(--line2);border-radius:16px;overflow:hidden}
+  .qa button{
+    width:100%;background:none;border:none;color:var(--text);font-family:inherit;font-weight:600;font-size:1rem;
+    padding:19px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;cursor:pointer;text-align:start;
+  }
+  .qa .ans{max-height:0;overflow:hidden;transition:max-height .4s ease;color:var(--muted)}
+  .qa .ans p{padding:0 22px 20px}
+  .qa.open .ans{max-height:260px}
+  .qa .chev{transition:transform .35s;color:var(--ember2);flex:none}
+  .qa.open .chev{transform:rotate(180deg)}
+
+  /* ---------- footer ---------- */
+  footer{margin-top:110px;border-top:1px solid var(--line2);background:rgba(255,255,255,.015)}
+  .foot{display:flex;flex-wrap:wrap;gap:26px;align-items:center;justify-content:space-between;padding:38px 0;color:var(--muted);font-size:.92rem}
+  .foot .brand{color:var(--text)}
+  .foot nav{display:flex;gap:20px;flex-wrap:wrap}
+  .foot a:hover{color:var(--ember2)}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+    .reveal{opacity:1;transform:none}
+  }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<canvas id="embers" aria-hidden="true"></canvas>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <img src="assets/dragon_logo.png" alt="DragonLauncher logo" />
+      <span>Dragon<span class="grad">Launcher</span></span>
+    </a>
+    <nav class="links" id="navLinks">
+      <a href="#features" data-i18n="nav_features">Features</a>
+      <a href="#performance" data-i18n="nav_perf">Performance</a>
+      <a href="#screenshots" data-i18n="nav_shots">Screenshots</a>
+      <a href="#download" data-i18n="nav_download">Download</a>
+      <a href="#faq" data-i18n="nav_faq">FAQ</a>
+    </nav>
+    <div class="nav-cta">
+      <button class="icon-btn" id="langToggle" type="button" aria-label="Language">العربية</button>
+      <a class="icon-btn" href="https://github.com/Ahmaddragon11/DragonLauncher" target="_blank" rel="noopener">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.07-.55-.17-.55-.38 0-.19.01-.82.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+        <span class="gh-label">GitHub</span>
+      </a>
+      <button class="icon-btn burger" id="burger" type="button" aria-label="Menu">☰</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= HERO ================= -->
+  <div class="wrap hero">
+    <img class="hero-logo" src="assets/dragon_logo.png" alt="DragonLauncher" />
+    <div><span class="hero-badge"><span class="dot"></span><span data-i18n="badge">v0.5.3 is out now</span></span></div>
+    <h1><span data-i18n="hero_title_a">Your Minecraft,</span><br /><span class="grad" data-i18n="hero_title_b">forged in fire.</span></h1>
+    <p class="lead" data-i18n="hero_lead">A lightweight, lightning-fast Minecraft launcher for Windows, Linux and macOS — with built-in mod &amp; modpack stores, background downloads, one-click performance presets, and a beautiful interface in English and Arabic.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="https://github.com/Ahmaddragon11/DragonLauncher/releases/download/v0.5.3/DragonLauncher-v0.5.3-windows-x64.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>
+        <span data-i18n="cta_download">Download for Windows</span>
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/Ahmaddragon11/DragonLauncher" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.75 2.68 1.25 3.34.95.1-.74.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 3.84.41 4.67.57 4.67 1.06 0 1.93-.08 1.93-2.2V21.4c0-.3.2-.66.8-.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span data-i18n="cta_github">Star on GitHub</span>
+      </a>
+    </div>
+    <p class="hero-meta" data-i18n="hero_meta">Free &amp; open source (GPL-3.0) · Windows · Linux · macOS · No account needed to browse</p>
+
+    <div class="hero-shot reveal">
+      <img src="assets/screenshots/window.png" alt="DragonLauncher main window" />
+    </div>
+
+    <div class="stats">
+      <div class="stat reveal"><div class="num">100% Rust</div><div class="lbl" data-i18n="stat_native">Native GUI, no bloat</div></div>
+      <div class="stat reveal"><div class="num"><span data-count="3">0</span></div><div class="lbl" data-i18n="stat_os">Operating systems</div></div>
+      <div class="stat reveal"><div class="num"><span data-count="7">0</span>+</div><div class="lbl" data-i18n="stat_loaders">Loaders &amp; editions supported</div></div>
+      <div class="stat reveal"><div class="num"><span data-count="2">0</span></div><div class="lbl" data-i18n="stat_langs">Interface languages (EN / عربي)</div></div>
+    </div>
+  </div>
+
+  <!-- ================= FEATURES ================= -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="sec-kicker" data-i18n="feat_kicker">Features</div>
+        <h2 data-i18n="feat_title">Everything a launcher should be</h2>
+        <p data-i18n="feat_sub">No ads, no waiting screens, no forced installs — just your game, ready fast.</p>
+      </div>
+      <div class="grid">
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></div>
+          <h3 data-i18n="f1t">Instances, perfectly isolated</h3>
+          <p data-i18n="f1p">Vanilla, Fabric, Forge, NeoForge, Quilt, OptiFine and Paper — each instance with its own folder, icons, skin, notes and versions, organized in a draggable sidebar.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></div>
+          <h3 data-i18n="f2t">Modrinth &amp; CurseForge stores</h3>
+          <p data-i18n="f2p">Search and install mods and modpacks without leaving the launcher — with rich descriptions, filters, and one-click installs.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div>
+          <h3 data-i18n="f3t">Background downloads</h3>
+          <p data-i18n="f3p">Downloads keep running while you browse other screens — with a persistent progress banner, cancel support, and resilient retries on flaky connections.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></div>
+          <h3 data-i18n="f4t">One-click performance presets</h3>
+          <p data-i18n="f4p">Per-instance profiles tune JVM/G1GC flags and `options.txt` for you — from Balanced to an Extreme deep-tweaks mode that squeezes every frame out of vanilla Minecraft.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg></div>
+          <h3 data-i18n="f5t">Files, Worlds &amp; Screenshots tabs</h3>
+          <p data-i18n="f5p">Browse your `.minecraft` folder, see worlds with icons and last-played dates (with backups), and view F2 screenshots — all without leaving the launcher.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></div>
+          <h3 data-i18n="f6t">Full Arabic interface (RTL)</h3>
+          <p data-i18n="f6p">A complete Arabic UI with a mirrored right-to-left layout — every major screen, settings tab, store and dialog included.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 1 6 6c0 2.5-1.5 3.9-2.6 5.2-.8 1-1.4 1.8-1.4 3.3H10c0-1.5-.6-2.3-1.4-3.3C7.5 12.9 6 11.5 6 9a6 6 0 0 1 6-6Z"/><path d="M10 21h4"/></svg></div>
+          <h3 data-i18n="f7t">Logs with crash hints</h3>
+          <p data-i18n="f7p">Live game logs with automatic crash analysis, plus one-click sharing (mclo.gs) so getting help is painless.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+          <h3 data-i18n="f8t">Fast, honest UX</h3>
+          <p data-i18n="f8p">A Ctrl+K command palette, collapsible sidebar, clear error feedback instead of silent failures, and an idle CPU footprint that stays near zero.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Zm0 0h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7Z"/></svg></div>
+          <h3 data-i18n="f9t">Free &amp; open source</h3>
+          <p data-i18n="f9p">GPL-3.0, built in the open on GitHub. Windows releases are built and published automatically by CI on every successful main-branch build.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PERFORMANCE ================= -->
+  <section id="performance">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="sec-kicker" data-i18n="perf_kicker">Performance presets</div>
+        <h2 data-i18n="perf_title">Pick a profile. Fly.</h2>
+        <p data-i18n="perf_sub">Applied per instance at launch (JVM flags + `options.txt`). Your own arguments always win, and old configs keep working untouched.</p>
+      </div>
+      <div class="perf">
+        <div class="prof reveal"><span class="name">Default</span><p class="desc" data-i18n="p_default">Nothing added — launching stays exactly as before.</p><span class="meter"><i data-w="12%"></i></span></div>
+        <div class="prof reveal"><span class="name">Balanced</span><p class="desc" data-i18n="p_balanced">G1GC with a 200 ms pause target; distances capped at 12, lighter particles.</p><span class="meter"><i data-w="38%"></i></span></div>
+        <div class="prof reveal"><span class="name">Performance</span><p class="desc" data-i18n="p_performance">Aikar-style G1GC, distance 10, no entity shadows or clouds, mipmaps 3.</p><span class="meter"><i data-w="62%"></i></span></div>
+        <div class="prof reveal"><span class="name">Ultra Performance</span><p class="desc" data-i18n="p_ultra">50 ms pause target, distance 8, smooth lighting &amp; AO off, Fast graphics.</p><span class="meter"><i data-w="82%"></i></span></div>
+        <div class="prof reveal"><span class="name">Extreme</span><p class="desc" data-i18n="p_extreme">Deepest vanilla tweaks: bobbing &amp; screen effects off, no mipmaps, distance 6/5, VSync off.</p><span class="meter"><i data-w="100%"></i></span></div>
+        <div class="prof reveal"><span class="name">Low-end</span><p class="desc" data-i18n="p_lowend">For weak PCs: tiny code cache, early-stop tiered compilation, minimal visuals.</p><span class="meter"><i data-w="30%"></i></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SCREENSHOTS ================= -->
+  <section id="screenshots">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="sec-kicker" data-i18n="shots_kicker">Screenshots</div>
+        <h2 data-i18n="shots_title">Dark, warm, forged</h2>
+        <p data-i18n="shots_sub">Click any screenshot to enlarge it.</p>
+      </div>
+      <div class="shots">
+        <figure class="shot reveal"><img src="assets/screenshots/window.png" alt="Main window" loading="lazy" /><figcaption data-i18n="s1">Instances home screen</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/screenshots/mod_store.png" alt="Mod store" loading="lazy" /><figcaption data-i18n="s2">Modrinth mod store with background downloads</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/screenshots/mod_manage.png" alt="Mod management" loading="lazy" /><figcaption data-i18n="s3">Mod management &amp; profiles</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/screenshots/themes.png" alt="Themes" loading="lazy" /><figcaption data-i18n="s4">Themes gallery</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/screenshots/log.png" alt="Game logs" loading="lazy" /><figcaption data-i18n="s5">Live logs with crash hints</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/screenshots/lightweight.png" alt="Lightweight UI" loading="lazy" /><figcaption data-i18n="s6">Lightweight, distraction-free UI</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DOWNLOAD ================= -->
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="sec-kicker" data-i18n="dl_kicker">Download</div>
+        <h2 data-i18n="dl_title">Get DragonLauncher v0.5.3</h2>
+        <p data-i18n="dl_sub">Portable — no installation needed. Releases are built and published automatically by GitHub Actions on every successful main-branch build.</p>
+      </div>
+      <div class="dl-grid">
+        <article class="card dl-card featured reveal">
+          <h3 data-i18n="dl1t">Launcher (EXE)</h3>
+          <p class="size">DragonLauncher-v0.5.3-windows-x64.exe · 30 MB</p>
+          <a class="btn btn-primary" href="https://github.com/Ahmaddragon11/DragonLauncher/releases/download/v0.5.3/DragonLauncher-v0.5.3-windows-x64.exe" data-i18n="dl_btn">Download</a>
+        </article>
+        <article class="card dl-card reveal">
+          <h3 data-i18n="dl2t">Setup helper</h3>
+          <p class="size">DragonInstaller-v0.5.3-windows-x64.exe · 11 MB</p>
+          <a class="btn btn-ghost" href="https://github.com/Ahmaddragon11/DragonLauncher/releases/download/v0.5.3/DragonInstaller-v0.5.3-windows-x64.exe" data-i18n="dl_btn">Download</a>
+        </article>
+        <article class="card dl-card reveal">
+          <h3 data-i18n="dl3t">Everything (ZIP)</h3>
+          <p class="size">DragonLauncher-v0.5.3-windows-x64.zip · 17 MB</p>
+          <a class="btn btn-ghost" href="https://github.com/Ahmaddragon11/DragonLauncher/releases/download/v0.5.3/DragonLauncher-v0.5.3-windows-x64.zip" data-i18n="dl_btn">Download</a>
+        </article>
+      </div>
+      <p style="text-align:center;margin-top:20px;color:var(--muted)">
+        <span data-i18n="dl_other">Other platforms &amp; versions:</span>
+        <a href="https://github.com/Ahmaddragon11/DragonLauncher/releases" target="_blank" rel="noopener" style="color:var(--ember2);font-weight:600" data-i18n="dl_all">All releases on GitHub</a>
+      </p>
+      <div class="codebox reveal">
+        <code><span class="c">#</span> <span data-i18n="build_comment">Build from source (any platform, needs Rust)</span><br />cargo build --release</code>
+        <button class="icon-btn copy-btn" id="copyBtn" type="button" data-i18n="copy">Copy</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FAQ ================= -->
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="sec-kicker" data-i18n="faq_kicker">FAQ</div>
+        <h2 data-i18n="faq_title">Questions, answered</h2>
+      </div>
+      <div class="faq">
+        <div class="qa reveal">
+          <button type="button"><span data-i18n="q1">Is it free? Does it need a Minecraft account?</span><span class="chev">▾</span></button>
+          <div class="ans"><p data-i18n="a1">Yes — free and open source (GPL-3.0). Browsing stores and managing instances needs no account; to play online you sign in with your own Microsoft account, and offline accounts are supported for offline play.</p></div>
+        </div>
+        <div class="qa reveal">
+          <button type="button"><span data-i18n="q2">Which platforms are supported?</span><span class="chev">▾</span></button>
+          <div class="ans"><p data-i18n="a2">Windows (x86_64) has ready-to-run downloads built by CI. Linux and macOS are supported — build from source with `cargo build --release`, or via the tagged multi-platform release workflow.</p></div>
+        </div>
+        <div class="qa reveal">
+          <button type="button"><span data-i18n="q3">Will the performance presets break my existing instances?</span><span class="chev">▾</span></button>
+          <div class="ans"><p data-i18n="a3">No. The default profile changes nothing at all, presets only merge JVM flags (your own arguments always win on conflicts) and patch `options.txt` keys that Minecraft itself uses — and you can turn each part off per instance.</p></div>
+        </div>
+        <div class="qa reveal">
+          <button type="button"><span data-i18n="q4">Can I really install mods while doing other things?</span><span class="chev">▾</span></button>
+          <div class="ans"><p data-i18n="a4">Yes. Mod and modpack downloads run in the background: navigate anywhere in the launcher while they finish, watch the progress banner, cancel if you change your mind, and get notified when done.</p></div>
+        </div>
+        <div class="qa reveal">
+          <button type="button"><span data-i18n="q5">Where does the launcher store my instances?</span><span class="chev">▾</span></button>
+          <div class="ans"><p data-i18n="a5">In its own data folder: `%APPDATA%\DragonLauncher\` on Windows, `~/.local/share/DragonLauncher/` on Linux, and `~/Library/Application Support/DragonLauncher/` on macOS — instances live under `instances/<name>/.minecraft`.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href="#top">
+      <img src="assets/dragon_logo.png" alt="" width="28" height="28" />
+      <span>Dragon<span class="grad">Launcher</span></span>
+    </a>
+    <nav>
+      <a href="https://github.com/Ahmaddragon11/DragonLauncher" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Ahmaddragon11/DragonLauncher/releases" target="_blank" rel="noopener" data-i18n="f_releases">Releases</a>
+      <a href="https://github.com/Ahmaddragon11/DragonLauncher/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
+    </nav>
+    <span data-i18n="f_made">Made with fire by AHMADDRAGON · Forked from QuantumLauncher (GPL-3.0)</span>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+  <button class="close" id="lightboxClose" type="button" aria-label="Close">×</button>
+  <img id="lightboxImg" src="" alt="" />
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var I18N = {
+    en: {}, ar: {}
+  };
+  // ---- i18n dictionary (filled from data-i18n defaults in markup for EN) ----
+  var AR = {
+    nav_features:"المميزات", nav_perf:"الأداء", nav_shots:"اللقطات", nav_download:"التحميل", nav_faq:"الأسئلة",
+    badge:"الإصدار v0.5.3 متوفر الآن",
+    hero_title_a:"ماين كرافت الخاصة بك،", hero_title_b:"مصوغة من النار.",
+    hero_lead:"لانشر خفيف وسريع جدًا لماين كرافت على ويندوز ولينكس وماك — مع متاجر مودات وحزم مدمجة، وتحميل في الخلفية، وإعدادات أداء بضغطة واحدة، وواجهة عربية كاملة (RTL).",
+    cta_download:"حمّله لويندوز", cta_github:"نجّمه على GitHub",
+    hero_meta:"مجاني ومفتوح المصدر (GPL-3.0) · ويندوز · لينكس · ماك · لا تحتاج حسابًا لتصفح المتاجر",
+    stat_native:"واجهة أصلية بلا برامج زائدة", stat_os:"أنظمة تشغيل", stat_loaders:"إصدارات ومشغّلات مدعومة", stat_langs:"لغات واجهة (EN / عربي)",
+    feat_kicker:"المميزات", feat_title:"كل ما يجب أن يكون عليه اللانشر", feat_sub:"لا إعلانات ولا شاشات انتظار ولا تثبيت قسري — لعبتك فقط، جاهزة بسرعة.",
+    f1t:"نسخ معزولة ومنظمة تمامًا", f1p:"فانيلا، Fabric، Forge، NeoForge، Quilt، OptiFine وPaper — كل نسخة في مجلدها الخاص مع أيقونات وجلد وملاحظات، مرتبة في قائمة جانبية قابلة للسحب.",
+    f2t:"متجرا Modrinth وCurseForge", f2p:"تصفح وثبّت المودات وحزم المودات دون مغادرة اللانشر — مع أوصاف غنية وفلاتر وتثبيت بضغطة واحدة.",
+    f3t:"تحميل في الخلفية", f3p:"يستمر التحميل أثناء تصفحك لبقية الشاشات — مع بانر تقدم دائم وإلغاء ومحاولات تلقائية عند انقطاع الاتصال.",
+    f4t:"إعدادات أداء بضغطة واحدة", f4p:"بروفايلات لكل نسخة تضبط JVM/G1GC و`options.txt` نيابة عنك — من المتوازن إلى الوضع الأقصى العميق الذي يعصر كل إطار من اللعبة الأصلية.",
+    f5t:"تبويبات ملفات وعوالم ولقطات", f5p:"تصفح مجلد `.minecraft`، وشاهد عوالمك مع أيقوناتها وتواريخ آخر لعب (مع نسخ احتياطية)، ولقطات F2 — كل ذلك دون مغادرة اللانشر.",
+    f6t:"واجهة عربية كاملة (RTL)", f6p:"واجهة عربية شاملة مع تخطيط معكوس من اليمين لليسار — كل الشاشات الرئيسية والإعدادات والمتاجر والحوارات.",
+    f7t:"سجلات مع تلميحات الأعطال", f7p:"سجلات حيّة للعبة مع تحليل تلقائي للأعطال، ومشاركة بنقرة واحدة (mclo.gs) لتسهيل طلب المساعدة.",
+    f8t:"تجربة استخدام سريعة وصادقة", f8p:"لوحة أوامر Ctrl+K، وقائمة جانبية قابلة للطي، وتنبيهات واضحة بدل صمت مربك، واستهلاك معالج يقترب من الصفر عند الخمول.",
+    f9t:"مجاني ومفتوح المصدر", f9p:"برخصة GPL-3.0 ومبني علنًا على GitHub. إصدارات ويندوز تُبنى وتُنشر تلقائيًا عبر CI بعد كل بناء ناجح على فرع main.",
+    perf_kicker:"بروفايلات الأداء", perf_title:"اختر بروفايلًا. وطِر.", perf_sub:"تُطبق لكل نسخة عند التشغيل (وسائط JVM + `options.txt`). وسائطك الخاصة تفوز دائمًا، والإعدادات القديمة تعمل كما هي.",
+    p_default:"لا شيء يُضاف — التشغيل يبقى كما هو تمامًا.", p_balanced:"G1GC بهدف توقف 200ms؛ مسافة الرؤية محدودة بـ12 وجسيمات أخف.", p_performance:"G1GC بأسلوب Aikar، مسافة 10، بلا ظلال كيانات أو غيوم، mipmaps ‏3.", p_ultra:"هدف توقف 50ms، مسافة 8، إيقاف التنعيم والـAO، رسوميات Fast.", p_extreme:"أعمق تعديلات أصلية: إيقاف التمايل وتأثيرات الشاشة، بلا mipmaps، مسافة 6/5، وإيقاف VSync.", p_lowend:"للأجهزة الضعيفة: ذاكرة كود صغيرة، وتجميع تدريجي مبكر التوقف، ومرئيات دنيا.",
+    shots_kicker:"اللقطات", shots_title:"داكن، دافئ، مصوغ", shots_sub:"اضغط أي لقطة لتكبيرها.",
+    s1:"الشاشة الرئيسية للنسخ", s2:"متجر مودات Modrinth مع التحميل بالخلفية", s3:"إدارة المودات والبروفايلات", s4:"معرض الثيمات", s5:"سجلات حية مع تلميحات الأعطال", s6:"واجهة خفيفة بلا تشتيت",
+    dl_kicker:"التحميل", dl_title:"احصل على DragonLauncher v0.5.3", dl_sub:"محمول — لا حاجة للتثبيت. تُبنى الإصدارات وتُنشر تلقائيًا عبر GitHub Actions بعد كل بناء ناجح على main.",
+    dl1t:"اللانشر (EXE)", dl2t:"مساعد التثبيت", dl3t:"الكل (ZIP)", dl_btn:"حمّل الآن",
+    dl_other:"منصات وإصدارات أخرى:", dl_all:"كل الإصدارات على GitHub",
+    build_comment:"البناء من المصدر (أي منصة، يتطلب Rust)", copy:"نسخ",
+    faq_kicker:"الأسئلة الشائعة", faq_title:"أسئلة وأجوبة",
+    q1:"هل هو مجاني؟ وهل يحتاج حساب ماين كرافت؟", a1:"نعم — مجاني ومفتوح المصدر (GPL-3.0). تصفح المتاجر وإدارة النسخ لا تحتاج حسابًا؛ وللعب عبر الشبكة تسجل الدخول بحساب Microsoft الخاص بك، مع دعم الحسابات الأوفلاين للعب دون اتصال.",
+    q2:"ما المنصات المدعومة؟", a2:"ويندوز (x86_64) له تنزيلات جاهزة تُبنى عبر CI. لينكس وماك مدعومان — ابنِ من المصدر عبر `cargo build --release`، أو عبر سير عمل الإصدارات متعدد المنصات عند دفع وسم إصدار.",
+    q3:"هل ستكسر بروفايلات الأداء نسخي الحالية؟", a3:"لا. البروفايل الافتراضي لا يغيّر شيئًا إطلاقًا، والبروفايلات تدمج وسائط JVM فقط (وسائطك تفوز عند التعارض) وتعدّل مفاتيح `options.txt` الحقيقية في اللعبة — ويمكنك إيقاف أي جزء لكل نسخة.",
+    q4:"هل أستطيع فعلًا تثبيت مودات أثناء فعل أشياء أخرى؟", a4:"نعم. تحميلات المودات وحزم المودات تعمل في الخلفية: تنقّل أينما تشاء في اللانشر أثناء اكتمالها، وتابع بانر التقدم، وألغِ متى شئت، واحصل على إشعار عند الانتهاء.",
+    q5:"أين يحفظ اللانشر نسخي؟", a5:"في مجلد بياناته الخاص: `%APPDATA%\\DragonLauncher\\` على ويندوز، و`~/.local/share/DragonLauncher/` على لينكس، و`~/Library/Application Support/DragonLauncher/` على ماك — والنسخ تحت `instances/<name>/.minecraft`.",
+    f_releases:"الإصدارات", f_made:"صُنع من نار بواسطة AHMADDRAGON · تفرّع من QuantumLauncher (GPL-3.0)"
+  };
+
+  var html = document.documentElement;
+  function applyLang(lang){
+    var dict = lang === "ar" ? AR : I18N.en;
+    document.querySelectorAll("[data-i18n]").forEach(function(el){
+      var key = el.getAttribute("data-i18n");
+      if (lang === "ar" && AR[key]) el.textContent = AR[key];
+      else if (dict[key]) el.textContent = dict[key];
+    });
+    html.lang = lang;
+    html.dir = lang === "ar" ? "rtl" : "ltr";
+    document.getElementById("langToggle").textContent = lang === "ar" ? "English" : "العربية";
+    try { localStorage.setItem("dl-lang", lang); } catch(e){}
+  }
+  // capture EN defaults
+  document.querySelectorAll("[data-i18n]").forEach(function(el){ I18N.en[el.getAttribute("data-i18n")] = el.textContent; });
+  var saved = null;
+  try { saved = localStorage.getItem("dl-lang"); } catch(e){}
+  if (saved === "ar" || (!saved && /^ar\b/.test(navigator.language || ""))) applyLang("ar");
+  document.getElementById("langToggle").addEventListener("click", function(){
+    applyLang(html.lang === "ar" ? "en" : "ar");
+  });
+
+  // ---- mobile nav ----
+  var burger = document.getElementById("burger"), links = document.getElementById("navLinks");
+  burger.addEventListener("click", function(){ links.classList.toggle("open"); });
+  links.querySelectorAll("a").forEach(function(a){ a.addEventListener("click", function(){ links.classList.remove("open"); }); });
+
+  // ---- reveal on scroll + meters + counters ----
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (!en.isIntersecting) return;
+      en.target.classList.add("visible");
+      en.target.querySelectorAll(".meter i").forEach(function(m){ m.style.width = m.getAttribute("data-w"); });
+      en.target.querySelectorAll("[data-count]").forEach(function(c){
+        if (c.dataset.done) return; c.dataset.done = 1;
+        var target = parseInt(c.getAttribute("data-count"), 10), t0 = null;
+        function step(ts){
+          if (!t0) t0 = ts;
+          var p = Math.min(1, (ts - t0) / 1100);
+          c.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+          if (p < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+      io.unobserve(en.target);
+    });
+  }, {threshold: 0.12});
+  document.querySelectorAll(".reveal").forEach(function(el){ io.observe(el); });
+
+  // ---- lightbox ----
+  var lb = document.getElementById("lightbox"), lbImg = document.getElementById("lightboxImg");
+  document.querySelectorAll(".shot img").forEach(function(img){
+    img.addEventListener("click", function(){
+      lbImg.src = img.src; lbImg.alt = img.alt; lb.classList.add("open");
+    });
+  });
+  function closeLb(){ lb.classList.remove("open"); }
+  document.getElementById("lightboxClose").addEventListener("click", closeLb);
+  lb.addEventListener("click", function(e){ if (e.target === lb) closeLb(); });
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeLb(); });
+
+  // ---- copy build command ----
+  var copyBtn = document.getElementById("copyBtn");
+  copyBtn.addEventListener("click", function(){
+    var done = function(){
+      var old = copyBtn.textContent;
+      copyBtn.textContent = html.lang === "ar" ? "تم النسخ ✓" : "Copied ✓";
+      setTimeout(function(){ copyBtn.textContent = old; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText("cargo build --release").then(done, done);
+    } else done();
+  });
+
+  // ---- FAQ accordion ----
+  document.querySelectorAll(".qa button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var qa = btn.parentElement, wasOpen = qa.classList.contains("open");
+      document.querySelectorAll(".qa.open").forEach(function(o){ o.classList.remove("open"); });
+      if (!wasOpen) qa.classList.add("open");
+    });
+  });
+
+  // ---- ember particles ----
+  var canvas = document.getElementById("embers"), ctx = canvas.getContext("2d");
+  var W = 0, H = 0, parts = [];
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  function spawn(init){
+    return {
+      x: Math.random() * W,
+      y: init ? Math.random() * H : H + 10,
+      r: Math.random() * 2.1 + 0.5,
+      vy: -(Math.random() * 0.55 + 0.18),
+      vx: (Math.random() - 0.5) * 0.3,
+      sway: Math.random() * Math.PI * 2,
+      swaySpd: 0.008 + Math.random() * 0.02,
+      a: 0.25 + Math.random() * 0.55,
+      hue: 18 + Math.random() * 28
+    };
+  }
+  function initParts(){
+    resize(); parts = [];
+    var n = Math.min(90, Math.floor(W / 16));
+    for (var i = 0; i < n; i++) parts.push(spawn(true));
+  }
+  function tick(){
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < parts.length; i++){
+      var p = parts[i];
+      p.sway += p.swaySpd;
+      p.x += p.vx + Math.sin(p.sway) * 0.35;
+      p.y += p.vy;
+      if (p.y < -12 || p.x < -12 || p.x > W + 12) parts[i] = p = spawn(false);
+      var tw = 0.75 + 0.25 * Math.sin(p.sway * 3);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = "hsla(" + p.hue + ",100%," + (58 + Math.random() * 8) + "%," + (p.a * tw) + ")";
+      ctx.shadowColor = "hsla(" + p.hue + ",100%,60%,.8)";
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    if (!reduced) requestAnimationFrame(tick);
+  }
+  window.addEventListener("resize", initParts);
+  if (reduced) { initParts(); tick(); } else { initParts(); requestAnimationFrame(tick); }
+})();
+</script>
+</body>
+</html>
