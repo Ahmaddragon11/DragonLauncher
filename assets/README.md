@@ -7,7 +7,7 @@
 
 # Icon
 - DragonLauncher primary app icon (orange/blue pentagon dragon + grass block), supplied by AHMADDRAGON (`packs/useful/icon-primary-source.png`, 2048×2048); all sizes in `icon/` (32/128/256/512 + multi-size `.ico`) are generated from it. It replaces the earlier procedural dragon-head logo.
-- Glass icon pack: 32 RGB-glass UI icons (512×512) supplied by AHMADDRAGON in `packs/glass-icons/` (`01_play.png` … `32_notifications.png`), categorized and ready to embed in launcher screens (tabs/actions); see `packs/README.md`.
+- Glass icon pack: 32 RGB-glass UI icons (512×512) supplied by AHMADDRAGON in `packs/glass-icons/` (`01_play.png` … `32_notifications.png`); optimized 128px copies in `packs/glass-icons-128/` are embedded in the launcher (tab buttons and Play/Mods/Files actions). See `packs/README.md`.
 - Per-instance icons in `instance_icons/` (grass, dirt, stone, cobblestone, TNT, diamond ore, glowstone, crafting table, bookshelf, creeper, pumpkin, chest): original procedural pixel-art textures created by AHMADDRAGON for this fork (2026-12-10), inspired by Minecraft block appearances
 
 # Installers

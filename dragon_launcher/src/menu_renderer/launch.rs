@@ -34,6 +34,77 @@ use super::{Element, button_with_icon, shortcut_ctrl, tooltip, tr};
 
 pub const TAB_BUTTON_WIDTH: f32 = 64.0;
 
+// Glass icon pack (128px optimized copies in assets/packs/glass-icons-128/).
+static GLASS_PLAY: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/01_play.png").as_slice(),
+    )
+});
+static GLASS_MODS: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/03_mods.png").as_slice(),
+    )
+});
+static GLASS_WORLDS: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/08_worlds.png").as_slice(),
+    )
+});
+static GLASS_SETTINGS: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/09_settings.png").as_slice(),
+    )
+});
+static GLASS_CONSOLE: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/12_console.png").as_slice(),
+    )
+});
+static GLASS_FOLDER: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/16_folder.png").as_slice(),
+    )
+});
+static GLASS_SCREENSHOTS: LazyLock<widget::image::Handle> = LazyLock::new(|| {
+    widget::image::Handle::from_bytes(
+        include_bytes!("../../../assets/packs/glass-icons-128/17_screenshots.png").as_slice(),
+    )
+});
+
+fn glass_img(handle: &'static LazyLock<widget::image::Handle>, height: u16) -> Element<'static> {
+    widget::image(handle.clone()).height(height).into()
+}
+
+fn glass_button<'a>(
+    handle: &'static LazyLock<widget::image::Handle>,
+    label: &'a str,
+    font_size: u16,
+    icon_height: u16,
+) -> widget::Button<'a, Message, LauncherTheme> {
+    widget::button(
+        row![
+            glass_img(handle, icon_height),
+            widget::text(label)
+                .size(font_size)
+                .shaping(widget::text::Shaping::Advanced)
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    )
+    .padding([8, 14])
+}
+
+fn tab_glass_icon(tab: LaunchTab) -> &'static LazyLock<widget::image::Handle> {
+    match tab {
+        LaunchTab::Buttons => &GLASS_PLAY,
+        LaunchTab::Log => &GLASS_CONSOLE,
+        LaunchTab::Edit => &GLASS_SETTINGS,
+        LaunchTab::Files => &GLASS_FOLDER,
+        LaunchTab::Screenshots => &GLASS_SCREENSHOTS,
+        LaunchTab::Worlds => &GLASS_WORLDS,
+    }
+}
+
 pub(super) fn import_description(
     lang: &str,
 ) -> widget::Row<'static, Message, LauncherTheme> {
@@ -121,7 +192,7 @@ impl Launcher {
             }
         } else {
             column![
-                widget::image(IMG_LOGO.clone()).width(72),
+                widget::image(IMG_LOGO.clone()).width(128),
                 widget::text(if self.instances.list_has_no_instances() {
                     tr(
                         self.config.c_language(),
@@ -419,7 +490,7 @@ impl Launcher {
     }
 
     fn get_mods_button(lang: &str) -> widget::Button<'static, Message, LauncherTheme> {
-        button_with_icon(icons::download(), tr(lang, "Mods", "المودات"), 15)
+        glass_button(&GLASS_MODS, tr(lang, "Mods", "المودات"), 15, 20)
             .padding([8, 14])
             .on_press(ManageModsMessage::Open.into())
             .width(118)
@@ -725,7 +796,7 @@ impl Launcher {
         selected: &Instance,
     ) -> widget::Tooltip<'_, Message, LauncherTheme> {
         let lang = self.config.c_language();
-        let play_button = button_with_icon(icons::play(), tr(lang, "Play", "العب"), 17)
+        let play_button = glass_button(&GLASS_PLAY, tr(lang, "Play", "العب"), 17, 22)
             .padding([10, 20])
             .width(132);
         let is_offline = self.accounts.has_selected_offline();
@@ -744,7 +815,7 @@ impl Launcher {
             )
         } else if self.instances.is_running(selected) {
             tooltip(
-                button_with_icon(icons::play(), tr(lang, "Kill", "إيقاف"), 17)
+                glass_button(&GLASS_PLAY, tr(lang, "Kill", "إيقاف"), 17, 22)
                     .padding([10, 20])
                     .on_press(LaunchMessage::Kill.into())
                     .width(132),
@@ -753,7 +824,7 @@ impl Launcher {
             )
         } else if self.is_launching_game {
             tooltip(
-                button_with_icon(icons::play(), "...", 17)
+                glass_button(&GLASS_PLAY, "...", 17, 22)
                     .padding([10, 20])
                     .width(132),
                 tr(lang, "Launching game...", "جارٍ تشغيل اللعبة..."),
@@ -773,7 +844,7 @@ impl Launcher {
     ) -> widget::Button<'_, Message, LauncherTheme> {
         // Opens the in-launcher file browser tab; the system file manager
         // is available from a dedicated button inside that tab.
-        button_with_icon(icons::folder(), tr(lang, "Files", "الملفات"), 16)
+        glass_button(&GLASS_FOLDER, tr(lang, "Files", "الملفات"), 16, 20)
             .padding([8, 14])
             .on_press(MainMenuMessage::ChangeTab(LaunchTab::Files).into())
             .width(118)
@@ -786,7 +857,7 @@ impl Launcher {
         let lang = self.config.c_language();
         if self.instances.is_running(selected) {
             tooltip(
-                button_with_icon(icons::play(), tr(lang, "Stop", "إيقاف"), 17)
+                glass_button(&GLASS_PLAY, tr(lang, "Stop", "إيقاف"), 17, 22)
                     .padding([10, 20])
                     .width(132)
                     .on_press(LaunchMessage::Kill.into()),
@@ -795,7 +866,7 @@ impl Launcher {
             )
         } else if self.is_launching_game {
             tooltip(
-                button_with_icon(icons::play(), "...", 17)
+                glass_button(&GLASS_PLAY, "...", 17, 22)
                     .padding([10, 20])
                     .width(132),
                 tr(lang, "Starting server...", "جارٍ بدء السيرفر..."),
@@ -803,7 +874,7 @@ impl Launcher {
             )
         } else {
             tooltip(
-                button_with_icon(icons::play(), tr(lang, "Start", "بدء"), 17)
+                glass_button(&GLASS_PLAY, tr(lang, "Start", "بدء"), 17, 22)
                     .padding([10, 20])
                     .width(132)
                     .on_press(LaunchMessage::Start.into()),
@@ -984,7 +1055,11 @@ fn render_tab_button<'a>(
         .align_x(Alignment::Center)
         .align_y(Alignment::End);
 
-    widget::button(txt)
+    widget::button(
+        row![glass_img(tab_glass_icon(tab), 16), txt]
+            .spacing(6)
+            .align_y(Alignment::Center),
+    )
         .style(move |n: &LauncherTheme, status| {
             // DragonLauncher pill tabs: fully rounded on all corners.
             let shape = [!decor, !decor, !decor, !decor];
@@ -999,11 +1074,11 @@ fn render_tab_button<'a>(
         })
         .on_press_maybe((menu.tab != tab).then_some(MainMenuMessage::ChangeTab(tab).into()))
         .width(if tab == LaunchTab::Screenshots {
-            96.0
+            112.0
         } else if tab == LaunchTab::Worlds {
-            76.0
+            92.0
         } else {
-            TAB_BUTTON_WIDTH
+            TAB_BUTTON_WIDTH + 20.0
         })
         .height(if decor { 31.0 } else { 28.0 })
         .padding(padding)
@@ -1184,7 +1259,7 @@ fn get_tab_worlds<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a> {
     if worlds.is_empty() {
         return column![
             header,
-            widget::image(IMG_LOGO.clone()).width(64),
+            widget::image(IMG_LOGO.clone()).width(112),
             widget::text(tr(lang, "No worlds yet.", "لا عوالم بعد."))
                 .size(16)
                 .shaping(widget::text::Shaping::Advanced),
@@ -1641,7 +1716,7 @@ fn get_tab_screenshots<'a>(selected: &'a Instance, lang: &'a str) -> Element<'a>
     if shots.is_empty() {
         return column![
             header,
-            widget::image(IMG_LOGO.clone()).width(64),
+            widget::image(IMG_LOGO.clone()).width(112),
             widget::text(tr(lang, "No screenshots yet.", "لا لقطات بعد."))
                 .size(16)
                 .shaping(widget::text::Shaping::Advanced),
@@ -1889,7 +1964,7 @@ fn get_footer_text(lang: &str) -> widget::Column<'static, Message, LauncherTheme
     column![
         row![
             horizontal_space(),
-            widget::image(IMG_LOGO.clone()).height(18),
+            widget::image(IMG_LOGO.clone()).height(28),
             widget::Space::with_width(6),
             widget::text("DragonLauncher")
                 .size(12)

@@ -28,7 +28,7 @@ pub(super) fn view(lang: &str) -> Column<'static> {
 
     column![
         column![
-            widget::image(IMG_LOGO.clone()).height(56),
+            widget::image(IMG_LOGO.clone()).height(96),
             widget::text(tr(lang, "About DragonLauncher", "حول DragonLauncher"))
                 .size(20)
                 .shaping(widget::text::Shaping::Advanced),

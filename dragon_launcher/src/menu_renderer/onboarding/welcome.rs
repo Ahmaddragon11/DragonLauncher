@@ -24,7 +24,7 @@ impl MenuWelcome {
                 widget::vertical_space(),
                 row![
                     widget::horizontal_space(),
-                    widget::image(IMG_LOGO.clone()).width(100),
+                    widget::image(IMG_LOGO.clone()).width(160),
                     column![
                         widget::text(tr(lang, "Welcome to", "مرحبًا بك في"))
                             .shaping(widget::text::Shaping::Advanced),

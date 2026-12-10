@@ -25,6 +25,11 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v4
 
+      - name: Cache Rust build (fast rebuilds)
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-msvc-fast-v1
+
       - name: Build DragonLauncher + installer (fast, no LTO)
         shell: bash
         run: |

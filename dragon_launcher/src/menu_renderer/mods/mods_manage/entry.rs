@@ -57,7 +57,9 @@ impl MenuEditMods {
             .contains(&SelectedMod::Local(local.clone()));
 
         let label = file_name.strip_suffix(".disabled").unwrap_or(file_name);
-        let label_len = label.len();
+        // Count chars, not bytes: non-ASCII filenames (e.g. Arabic,
+        // 2 bytes/char) would otherwise overestimate the mono width.
+        let label_len = label.chars().count();
 
         let name = widget::text(label)
             .font(FONT_MONO)
@@ -203,7 +205,8 @@ impl MenuEditMods {
                 //  Measured by:                   What we want
                 //  `self.width_name`              to find
 
-                let measured: f32 = (config.installed_version.len() as f32) * MONO_CHAR_WIDTH;
+                let measured: f32 =
+                    (config.installed_version.chars().count() as f32) * MONO_CHAR_WIDTH;
                 let occupied =
                     measured + self.ui_state.width_name + PADDING.left + PADDING.right + 150.0;
                 let space = size.width - occupied;

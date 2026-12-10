@@ -373,7 +373,10 @@ impl MenuModsDownload {
         // If a specific mod was selected, show the mod description page
         view_project_description_lang(
             Ok::<_, &str>(&self.description),
-            self.backend,
+            // The hit's own backend, not `self.backend`: they can differ
+            // if `results` is stale (e.g. a search completing after a
+            // backend switch), which would build a wrong-store mod link.
+            results.backend,
             InstallModsMessage::BackToMainScreen,
             hit,
             images,

@@ -29,7 +29,7 @@ pub async fn get(url: String) -> Result<Output, String> {
     }
 
     let image = download_icon(&url).await.strerr()?;
-    let is_svg = image.starts_with(b"<svg") || url.to_lowercase().ends_with(".svg");
+    let is_svg = looks_like_svg(&image, &url);
 
     Ok(Output { url, image, is_svg })
 }
@@ -53,11 +53,11 @@ pub async fn get_icon(url: String) -> Result<Output, String> {
         return Err("url is empty".to_owned());
     }
 
-    let mut is_svg = url.to_lowercase().ends_with(".svg");
+    let mut is_svg = false;
 
     let image = {
         let bytes = download_icon(&url).await.strerr()?;
-        is_svg |= bytes.starts_with(b"<svg");
+        is_svg = looks_like_svg(&bytes, &url);
         let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
 
         if is_svg || is_gif {
@@ -89,6 +89,54 @@ fn resize_to_icon(bytes: &[u8]) -> Option<Vec<u8>> {
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
         .ok()?;
     Some(buf)
+}
+
+/// Content-based SVG detection. The old `starts_with(b"<svg")` missed
+/// SVGs served with an XML prolog (`<?xml ...?><svg .../>`), a BOM,
+/// leading whitespace, or a doctype/comment, and a bare `.svg` URL
+/// suffix misclassified raster bytes served from such a URL — both
+/// cases cached an undecodable handle that stayed blank forever.
+/// Raster magic and markup content are authoritative; the URL suffix
+/// (query/fragment stripped, case-insensitive) is only a fallback.
+fn looks_like_svg(bytes: &[u8], url: &str) -> bool {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"\xff\xd8\xff")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || bytes.starts_with(b"RIFF")
+        || bytes.starts_with(b"BM")
+    {
+        return false;
+    }
+    let head_len = bytes.len().min(1024);
+    let head = String::from_utf8_lossy(&bytes[..head_len]);
+    let mut text = head.trim_start_matches('\u{feff}').trim_start();
+    if text.starts_with('<') {
+        // Skip any XML prolog / comments / doctype before the root tag.
+        loop {
+            if let Some(rest) = text.strip_prefix("<?") {
+                match rest.find("?>") {
+                    Some(end) => text = rest[end + 2..].trim_start(),
+                    None => break,
+                }
+            } else if let Some(rest) = text.strip_prefix("<!--") {
+                match rest.find("-->") {
+                    Some(end) => text = rest[end + 3..].trim_start(),
+                    None => break,
+                }
+            } else if let Some(rest) = text.strip_prefix("<!") {
+                match rest.find('>') {
+                    Some(end) => text = rest[end + 1..].trim_start(),
+                    None => break,
+                }
+            } else {
+                break;
+            }
+        }
+        return text.starts_with("<svg");
+    }
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    path.to_lowercase().ends_with(".svg")
 }
 
 async fn download_icon(url: &str) -> Result<Vec<u8>, RequestError> {

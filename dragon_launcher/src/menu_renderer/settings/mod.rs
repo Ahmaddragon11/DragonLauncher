@@ -1,7 +1,7 @@
 use std::sync::{LazyLock, Mutex};
 
 use iced::{
-    Length,
+    Alignment, Length,
     widget::{self, column, row},
 };
 
@@ -12,6 +12,7 @@ use crate::{
     message_update::PresenceConnectionState,
     state::{LauncherSettingsMessage, LauncherSettingsTab, MenuLauncherSettings, Message},
     stylesheet::{
+        color::Color,
         styles::{LauncherTheme, LauncherThemeColor},
         widgets::StyleButton,
     },
@@ -44,11 +45,20 @@ impl MenuLauncherSettings {
                         back_button().on_press(back_to_launch_screen(None)),
                         Self::get_heading(config.c_language())
                     ]
-                    .spacing(10)
+                    .spacing(12)
                     .into()
                 ),
                 LauncherSettingsTab::ALL.iter().map(|tab| {
+                    let is_selected = *tab == self.selected_tab;
                     let text = widget::text(tab.label(config.c_language()))
+                        .size(15)
+                        .style(move |t: &LauncherTheme| {
+                            t.style_text(if is_selected {
+                                Color::Mid
+                            } else {
+                                Color::SecondLight
+                            })
+                        })
                         .shaping(widget::text::Shaping::Advanced);
                     sidebar_button(
                         tab,
@@ -77,17 +87,34 @@ impl MenuLauncherSettings {
     }
 
     fn get_heading(lang: &str) -> widget::Row<'static, Message, LauncherTheme> {
+        // `vertical_rule` has no `.height(..)` in iced 0.13, so the accent
+        // bar is wrapped in a fixed-height container (same pattern as the
+        // instance rows in the launch sidebar).
+        let accent_bar: Element<'static> = widget::container(
+            widget::vertical_rule(3)
+                .style(|t: &LauncherTheme| t.style_rule(Color::Mid, 3)),
+        )
+        .height(24)
+        .into();
+        let gear_tile: Element<'static> = widget::container(icons::gear_s(20))
+            .padding(4)
+            .style(|t: &LauncherTheme| t.style_container_bg(6.0, Some(Color::Dark)))
+            .into();
+
         row![
-            icons::gear_s(20),
+            accent_bar,
+            gear_tile,
             widget::text(super::tr(lang, "Settings", "الإعدادات"))
                 .size(20)
+                .style(|t: &LauncherTheme| t.style_text(Color::Light))
                 .shaping(widget::text::Shaping::Advanced)
         ]
+            .align_y(Alignment::Center)
             .padding(iced::Padding {
-                top: 5.0,
-                right: 0.0,
-                bottom: 2.0,
-                left: 10.0,
+                top: 4.0,
+                right: 8.0,
+                bottom: 4.0,
+                left: 6.0,
             })
             .spacing(10)
     }
@@ -100,7 +127,7 @@ pub fn get_theme_selector(lang: &str) -> widget::Row<'static, Message, LauncherT
                 .size(13)
                 .shaping(widget::text::Shaping::Advanced),
         )
-            .padding([2, 4])
+            .padding([4, 8])
             .style(|theme: &LauncherTheme, s| {
                 LauncherTheme {
                     color: *color,
@@ -112,7 +139,8 @@ pub fn get_theme_selector(lang: &str) -> widget::Row<'static, Message, LauncherT
             .on_press(LauncherSettingsMessage::ColorSchemePicked(*color).into())
             .into()
     }))
-    .spacing(5)
+    .align_y(Alignment::Center)
+    .spacing(6)
 }
 
 impl LauncherSettingsTab {

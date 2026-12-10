@@ -46,15 +46,21 @@ impl ImageState {
         // accumulates every icon for the whole session. Clearing at the cap
         // is safe — missing images are simply re-queued by `view()`.
         if image.is_svg {
-            if self.svg.len() >= 256 {
+            // Only wipe at the cap for a genuinely new entry: refreshing
+            // an existing URL must not evict the whole cache.
+            if !self.svg.contains_key(&image.url) && self.svg.len() >= 256 {
                 self.svg.clear();
             }
+            // `view()` checks bitmap first, so a stale entry in the other
+            // map would shadow this fresher download forever.
+            self.bitmap.remove(&image.url);
             let handle = widget::svg::Handle::from_memory(image.image);
             self.svg.insert(image.url, handle);
         } else {
-            if self.bitmap.len() >= 512 {
+            if !self.bitmap.contains_key(&image.url) && self.bitmap.len() >= 512 {
                 self.bitmap.clear();
             }
+            self.svg.remove(&image.url);
             self.bitmap
                 .insert(image.url, widget::image::Handle::from_bytes(image.image));
         }
@@ -68,7 +74,10 @@ impl ImageState {
         // tick) instead of bursting every queued icon at once; the rest
         // stay queued for the next tick.
         let batch: Vec<(String, bool)> = {
-            let mut to_load = self.to_load.lock().unwrap();
+            let mut to_load = self
+                .to_load
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let keys: Vec<String> = to_load.keys().take(16).cloned().collect();
             keys.into_iter()
                 .filter_map(|url| to_load.remove(&url).map(|is_icon| (url, is_icon)))
@@ -91,12 +100,18 @@ impl ImageState {
     }
 
     pub fn queue(&mut self, url: &str, is_icon: bool) {
+        if url.is_empty() {
+            return;
+        }
         // Already downloading: `task_get_imgs_to_load` would drop a
         // duplicate request anyway, so don't churn the queue.
         if self.downloads_in_progress.contains(url) {
             return;
         }
-        let mut to_load = self.to_load.lock().unwrap();
+        let mut to_load = self
+            .to_load
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if !to_load.contains_key(url) {
             to_load.insert(url.to_owned(), is_icon);
         }
@@ -106,6 +121,11 @@ impl ImageState {
         let Some(url) = url else {
             return sized!(widget::Column::new(), w, h);
         };
+        if url.is_empty() {
+            // Never queue "" — `view()` runs every frame and would
+            // lock+insert it on every miss (drained empty each tick).
+            return sized!(widget::Column::new(), w, h);
+        }
 
         // "Small" == served by the downscaled icon path (<= the
         // 128px decode cap in ql_mod_manager). All mod-icon call
@@ -142,7 +162,10 @@ impl ImageState {
             // already queued or in flight (previously this allocated
             // a fresh `String` and lock+insert on every miss).
             if !self.downloads_in_progress.contains(url) {
-                let mut to_load = self.to_load.lock().unwrap();
+                let mut to_load = self
+                    .to_load
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 if !to_load.contains_key(url) {
                     to_load.insert(url.to_owned(), is_icon);
                 }

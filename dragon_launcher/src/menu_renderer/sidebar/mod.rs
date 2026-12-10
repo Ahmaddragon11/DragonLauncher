@@ -163,11 +163,12 @@ impl Launcher {
             .and_then(|id| instance_icon_handle(&id))
             .map(|handle| widget::image(handle).width(20).into())
             .unwrap_or_else(|| {
-                icons::file_jar_s(18)
+                icons::file_jar_s(20)
                     .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
                     .into()
             });
         let icon_tile: Element = widget::container(icon_inner)
+            .width(26)
             .padding(3)
             .style(move |t: &LauncherTheme| {
                 t.style_container_bg(
@@ -194,13 +195,13 @@ impl Launcher {
                 )
             }),
         )
-        .height(18);
+        .height(20);
 
         let view = widget::stack!(underline_maybe(
             row![accent_bar, icon_tile, text]
-                .spacing(8)
+                .spacing(9)
                 .push_maybe(self.get_running_icon(&node.name, kind))
-                .padding([5, 12])
+                .padding([6, 12])
                 .width(Length::Fill)
                 .align_y(Alignment::Center),
             Color::Dark,
@@ -284,16 +285,16 @@ impl Launcher {
 
         let Some((inst, name)) = instance else {
             // Right clicked in empty space
-            return Some(offset(ctxbox(new_folder_b).width(120), *x, *y));
+            return Some(offset(ctxbox(new_folder_b).width(136), *x, *y));
         };
 
         Some(offset(
             ctxbox(
                 column![
                     new_folder_b,
-                    widget::Space::with_height(5),
+                    widget::Space::with_height(6),
                     widget::horizontal_rule(2),
-                    widget::Space::with_height(5),
+                    widget::Space::with_height(6),
                     // ctx_button_icon(icons::file_s(CTXI_SIZE), "Change Icon"),
                     ctx_button_icon(
                         icons::edit_s(CTXI_SIZE),
@@ -326,7 +327,7 @@ impl Launcher {
                     None
                 }),
             )
-            .width(150),
+            .width(164),
             *x,
             *y,
         ))
@@ -351,7 +352,8 @@ impl Launcher {
             widget::text!("{}...", node.name)
         }
         .size(15)
-        .style(move |t: &LauncherTheme| t.style_text(name_color));
+        .style(move |t: &LauncherTheme| t.style_text(name_color))
+        .shaping(widget::text::Shaping::Advanced);
 
         let bottom_bar =
             widget::horizontal_rule(0.5).style(|t: &LauncherTheme| widget::rule::Style {
@@ -361,18 +363,29 @@ impl Launcher {
                 fill_mode: widget::rule::FillMode::Full,
             });
 
-        let expand_sign = widget::text(if folder.is_expanded { "- " } else { "+ " })
-            .font(FONT_MONO)
-            .size(14)
-            .style(move |t: &LauncherTheme| t.style_text(Color::Mid));
+        let sign_bg = if folder.is_expanded {
+            Color::SecondDark
+        } else {
+            Color::Dark
+        };
+        let expand_sign: Element = widget::container(
+            widget::text(if folder.is_expanded { "-" } else { "+" })
+                .font(FONT_MONO)
+                .size(14)
+                .style(move |t: &LauncherTheme| t.style_text(Color::Mid)),
+        )
+        .width(18)
+        .height(18)
+        .style(move |t: &LauncherTheme| t.style_container_bg(4.0, Some(sign_bg)))
+        .into();
 
         widget::stack!(
             underline(
                 row![widget::Space::with_width(2), expand_sign, text]
                     .width(Length::Fill)
                     .align_y(Alignment::Center)
-                    .spacing(4)
-                    .padding([6, 10]),
+                    .spacing(6)
+                    .padding([7, 10]),
                 Color::Dark,
             ),
             bottom_bar
@@ -394,23 +407,23 @@ fn renaming_folder<'a>(
         })
         .on_submit(SidebarMessage::FolderRenameConfirm.into())
         .size(13)
-        .padding([3, 5]);
+        .padding([4, 6]);
 
     let done_button = widget::button(icons::checkmark_s(12))
         .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
-        .padding([4, 8])
+        .padding([4, 9])
         .on_press(SidebarMessage::FolderRenameConfirm.into());
 
     row![text_input, done_button]
         .push_maybe((!is_creating).then(|| {
             widget::button(icons::close_s(12))
                 .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
-                .padding([4, 8])
+                .padding([4, 9])
                 .on_press(MainMenuMessage::Modal(None).into())
         }))
         .align_y(Alignment::Center)
-        .padding(5)
-        .spacing(2)
+        .padding([6, 8])
+        .spacing(6)
 }
 
 /// The `| | |` lines in indentation. Eg:
@@ -466,7 +479,7 @@ fn drag_handle(selection: &SidebarSelection) -> widget::MouseArea<'static, Messa
                     // color: Some(t.get(Color::Mid)),
                 })
         ]
-        .padding([3, 14]),
+        .padding([4, 12]),
     )
     .on_press(
         MainMenuMessage::Modal(Some(LaunchModal::SDragging {
