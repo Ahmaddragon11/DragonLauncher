@@ -721,142 +721,162 @@ impl MenuEditMods {
                 .iter()
                 .any(|n| n.project_type() == QueryType::Mods);
 
-        widget::container(
-            column![
-                widget::Column::new()
-                    .push_maybe(
-                        warn_no_loader.then_some(
-                            widget::container(
-                                widget::text(tr(
-                                    &self.ui_lang,
-                                    "You haven't installed any mod loader! Install Fabric/Forge/Quilt/NeoForge as per your mods.",
-                                    "لم تثبّت أي محمّل مودات! ثبّت Fabric/Forge/Quilt/NeoForge حسب موداتك.",
-                                ))
-                                .size(12)
-                                .shaping(widget::text::Shaping::Advanced)
-                            )
-                            .padding([8, 12])
-                            .width(Length::Fill)
-                            .style(LauncherTheme::style_badge_amber)
-                        )
+        let header_card = widget::container(
+            widget::Column::new()
+                .push_maybe(warn_no_loader.then_some(
+                    widget::container(
+                        widget::text(tr(
+                            &self.ui_lang,
+                            "You haven't installed any mod loader! Install Fabric/Forge/Quilt/NeoForge as per your mods.",
+                            "لم تثبّت أي محمّل مودات! ثبّت Fabric/Forge/Quilt/NeoForge حسب موداتك.",
+                        ))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
                     )
-                    .push_maybe((!duplicate_names.is_empty()).then_some(
+                    .padding([8, 12])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_badge_amber),
+                ))
+                .push_maybe((!duplicate_names.is_empty()).then_some(
+                    widget::container(
+                        widget::text(format!(
+                            "{} {}. {}",
+                            tr(
+                                &self.ui_lang,
+                                "Possible duplicate mods:",
+                                "مودات مكررة محتملة:"
+                            ),
+                            duplicate_names.join(", "),
+                            tr(
+                                &self.ui_lang,
+                                "Keep only one version enabled.",
+                                "أبقِ نسخة واحدة مفعّلة فقط."
+                            )
+                        ))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                    )
+                    .padding([8, 12])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_badge_amber),
+                ))
+                .push(
+                    row![
+                        hamburger_dropdown,
+                        widget::button(
+                            row![icons::search_s(12)]
+                                .align_y(Alignment::Center)
+                                .padding(1),
+                        )
+                        .padding([6, 10])
+                        .style(|t: &LauncherTheme, s| t.style_button_pill(s, self.search.is_some()))
+                        .on_press(
+                            if self.search.is_some() {
+                                ManageModsMessage::SetSearch(None).into()
+                            } else {
+                                Message::Multiple(vec![
+                                    ManageModsMessage::SetSearch(Some(String::new())).into(),
+                                    Message::CoreFocusNext,
+                                ])
+                            }
+                        ),
+                        subbutton_with_icon(
+                            icons::bin_s(12),
+                            tr(&self.ui_lang, "Delete", "حذف"),
+                        )
+                        .style(if self.selection.selected_mods.is_empty() {
+                            LauncherTheme::style_button_glass
+                        } else {
+                            LauncherTheme::style_button_danger
+                        })
+                        .on_press_maybe(
+                            (!self.selection.selected_mods.is_empty())
+                                .then_some(ManageModsMessage::DeleteSelected.into())
+                        ),
+                        subbutton_with_icon(
+                            icons::deselectall_s(12),
+                            if matches!(self.selection.state, SelectedState::All) {
+                                tr(&self.ui_lang, "Unselect All", "إلغاء تحديد الكل")
+                            } else {
+                                tr(&self.ui_lang, "Select All", "تحديد الكل")
+                            },
+                        )
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(ManageModsMessage::SelectAll.into()),
+                        widget::horizontal_space(),
                         widget::container(
                             widget::text(format!(
-                                "{} {}. {}",
-                                tr(
-                                    &self.ui_lang,
-                                    "Possible duplicate mods:",
-                                    "مودات مكررة محتملة:"
-                                ),
-                                duplicate_names.join(", "),
-                                tr(
-                                    &self.ui_lang,
-                                    "Keep only one version enabled.",
-                                    "أبقِ نسخة واحدة مفعّلة فقط."
-                                )
+                                "{} {}",
+                                self.sorted_mods_list.len(),
+                                tr(&self.ui_lang, "items", "عنصر")
                             ))
-                            .size(12)
+                            .size(11)
                             .shaping(widget::text::Shaping::Advanced),
                         )
-                        .padding([8, 12])
-                        .width(Length::Fill)
-                        .style(LauncherTheme::style_badge_amber),
-                    ))
-                    .push(
-                        row![
-                            hamburger_dropdown,
-                            widget::button(
-                                row![icons::search_s(12)]
-                                    .align_y(Alignment::Center)
-                                    .padding(1),
-                            )
-                            .padding([6, 10])
-                            .style(|t: &LauncherTheme, s| t.style_button_pill(s, self.search.is_some()))
-                            .on_press(
-                                if self.search.is_some() {
-                                    ManageModsMessage::SetSearch(None).into()
+                        .padding([3, 10])
+                        .style(LauncherTheme::style_badge),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .wrap(),
+                )
+                .push(self.get_content_filters())
+                .push(
+                    if self.selection.selected_mods.is_empty() {
+                        widget::text(tr(
+                            &self.ui_lang,
+                            "Tip: click cards to select multiple items, or right-click a card for details",
+                            "تلميح: انقر على البطاقات لتحديد عدة عناصر، أو انقر بزر أيمن لعرض التفاصيل",
+                        ))
+                        .shaping(widget::text::Shaping::Advanced)
+                    } else {
+                        widget::text(format!(
+                            "{} {}",
+                            self.selection.selected_mods.len(),
+                            tr(
+                                &self.ui_lang,
+                                if self.selection.selected_mods.len() == 1 {
+                                    "item selected"
                                 } else {
-                                    Message::Multiple(vec![
-                                        ManageModsMessage::SetSearch(
-                                            Some(String::new())
-                                        ).into(),
-                                        Message::CoreFocusNext
-                                    ])
-                                }
-                            ),
-                            subbutton_with_icon(
-                                icons::bin_s(12),
-                                tr(&self.ui_lang, "Delete", "حذف"),
-                            )
-                            .style(LauncherTheme::style_button_glass)
-                            .on_press_maybe((!self.selection.selected_mods.is_empty()).then_some(ManageModsMessage::DeleteSelected.into())),
-                            subbutton_with_icon(
-                                icons::deselectall_s(12),
-                                if matches!(self.selection.state, SelectedState::All) {
-                                    tr(&self.ui_lang, "Unselect All", "إلغاء تحديد الكل")
+                                    "items selected"
+                                },
+                                if self.selection.selected_mods.len() == 1 {
+                                    "عنصر محدد"
                                 } else {
-                                    tr(&self.ui_lang, "Select All", "تحديد الكل")
+                                    "عناصر محددة"
                                 },
                             )
-                            .style(LauncherTheme::style_button_glass)
-                            .on_press(ManageModsMessage::SelectAll.into()),
-                        ]
-                        .spacing(6)
-                        .align_y(Alignment::Center)
-                        .wrap()
+                        ))
+                        .shaping(widget::text::Shaping::Advanced)
+                    }
+                    .size(11)
+                    .style(|t: &LauncherTheme| widget::text::Style {
+                        color: Some(t.accent_primary()),
+                    }),
+                )
+                .push_maybe(self.search.as_ref().map(|search| {
+                    widget::text_input(
+                        tr(&self.ui_lang, "Search installed mods...", "بحث المودات المثبّتة..."),
+                        search,
                     )
-                    .push(self.get_content_filters())
-                    .push(
-                        if self.selection.selected_mods.is_empty() {
-                            widget::text(tr(
-                                &self.ui_lang,
-                                "Tip: select items to delete several at once",
-                                "تلميح: حدّد عناصر لحذفها دفعة واحدة",
-                            ))
-                            .shaping(widget::text::Shaping::Advanced)
-                        } else {
-                            widget::text(format!(
-                                "{} {}",
-                                self.selection.selected_mods.len(),
-                                tr(
-                                    &self.ui_lang,
-                                    if self.selection.selected_mods.len() == 1 {
-                                        "item selected"
-                                    } else {
-                                        "items selected"
-                                    },
-                                    if self.selection.selected_mods.len() == 1 {
-                                        "عنصر محدد"
-                                    } else {
-                                        "عناصر محددة"
-                                    },
-                                )
-                            ))
-                            .shaping(widget::text::Shaping::Advanced)
-                        }
-                        .size(11)
-                        .style(|t: &LauncherTheme| widget::text::Style {
-                            color: Some(t.accent_primary()),
-                        })
-                    )
-                    .push_maybe(self.search.as_ref().map(|search|
-                        widget::text_input(
-                            tr(&self.ui_lang, "Search installed mods...", "بحث المودات المثبّتة..."),
-                            search,
-                        )
-                        .padding([7, 12])
-                        .size(13)
-                        .on_input(|msg|
-                            ManageModsMessage::SetSearch(Some(msg)).into()
-                        )
-                    ))
-                    .padding(12)
-                    .spacing(8),
-                widget::responsive(|s| self.get_mod_list_contents(s, images)),
-            ],
+                    .padding([8, 12])
+                    .size(13)
+                    .on_input(|msg| ManageModsMessage::SetSearch(Some(msg)).into())
+                }))
+                .spacing(8),
         )
-        .style(|n| n.style_container_sharp_box(0.0, Color::ExtraDark))
+        .padding(14)
+        .width(Length::Fill)
+        .style(LauncherTheme::style_card);
+
+        widget::container(
+            column![
+                widget::container(header_card).padding([12, 14]),
+                widget::responsive(|s| self.get_mod_list_contents(s, images)),
+            ]
+            .spacing(4),
+        )
+        .style(|n| n.style_container_bg(0.0, None))
         .into()
     }
 
@@ -966,17 +986,18 @@ impl MenuEditMods {
             return widget::center(card).width(Length::Fill).height(Length::Fill).into();
         }
 
-        widget::scrollable(widget::column(items))
-            .direction(widget::scrollable::Direction::Both {
-                vertical: widget::scrollable::Scrollbar::new(),
-                horizontal: widget::scrollable::Scrollbar::new(),
-            })
-            .id(widget::scrollable::Id::new("MenuEditMods:mods"))
-            .on_scroll(|viewport| ManageModsMessage::ListScrolled(viewport.absolute_offset()).into())
-            .style(LauncherTheme::style_scrollable_flat_extra_dark)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+        widget::scrollable(
+            widget::column(items)
+                .spacing(8)
+                .padding([4, 14])
+                .width(Length::Fill),
+        )
+        .id(widget::scrollable::Id::new("MenuEditMods:mods"))
+        .on_scroll(|viewport| ManageModsMessage::ListScrolled(viewport.absolute_offset()).into())
+        .style(LauncherTheme::style_scrollable_flat_extra_dark)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
     }
 }
 

@@ -278,23 +278,145 @@ impl Launcher {
                 return self.go_to_edit_mods_menu(Some(InfoMessage::success("Uninstalled loader")));
             }
 
-            #[cfg(feature = "auto_update")]
-            Message::UpdateCheckResult(res) => match res {
-                Ok(UpdateCheckInfo::UpToDate) => {
-                    self.config.update_set_now();
-                    self.autosave.remove(&AutoSaveKind::LauncherConfig);
-                    ql_core::pt!(no_log, "{}", "Latest version".bright_black());
+            Message::UpdateCheckManual => {
+                #[cfg(feature = "auto_update")]
+                {
+                    if matches!(
+                        self.update_state,
+                        crate::state::LauncherUpdateState::Checking
+                            | crate::state::LauncherUpdateState::Downloading { .. }
+                    ) {
+                        return Task::none();
+                    }
+                    self.manual_update_check = true;
+                    self.update_state = crate::state::LauncherUpdateState::Checking;
+                    let checking_msg = if self.config.c_language() == "ar" {
+                        "جارٍ البحث عن تحديثات DragonLauncher على GitHub..."
+                    } else {
+                        "Checking GitHub for DragonLauncher updates..."
+                    };
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(InfoMessage::success(checking_msg));
+                    } else {
+                        self.pending_info_message = Some(InfoMessage::success(checking_msg));
+                    }
+                    return Task::perform(
+                        async move { crate::launcher_update::check().await.strerr() },
+                        Message::UpdateCheckResult,
+                    );
                 }
-                Ok(UpdateCheckInfo::NewVersion { url }) => {
-                    self.state = State::UpdateFound(crate::state::MenuLauncherUpdate {
-                        url,
-                        progress: None,
-                    });
+            }
+            #[cfg(feature = "auto_update")]
+            Message::UpdateCheckResult(res) => {
+                let was_manual = std::mem::take(&mut self.manual_update_check);
+                match res {
+                    Ok(UpdateCheckInfo::UpToDate) => {
+                        self.update_state = crate::state::LauncherUpdateState::Idle;
+                        self.config.update_set_now();
+                        self.autosave.remove(&AutoSaveKind::LauncherConfig);
+                        ql_core::pt!(no_log, "{}", "Latest version".bright_black());
+                        if was_manual {
+                            let msg = if self.config.c_language() == "ar" {
+                                "أنت تستخدم أحدث إصدار من DragonLauncher!"
+                            } else {
+                                "DragonLauncher is already up to date!"
+                            };
+                            let info_msg = InfoMessage::success(msg);
+                            if let State::Launch(menu) = &mut self.state {
+                                menu.message = Some(info_msg);
+                            } else {
+                                self.pending_info_message = Some(info_msg);
+                            }
+                        }
+                    }
+                    Ok(UpdateCheckInfo::NewVersion { available, .. }) => {
+                        let tag = available.tag.clone();
+                        self.update_state = crate::state::LauncherUpdateState::Downloading { tag };
+                        return Task::perform(
+                            async move {
+                                crate::launcher_update::download_to_staging(available)
+                                    .await
+                                    .strerr()
+                            },
+                            Message::UpdateDownloaded,
+                        );
+                    }
+                    Err(err) => {
+                        self.update_state = crate::state::LauncherUpdateState::Idle;
+                        ql_core::pt!(no_log, "{}", err.bright_black());
+                        if was_manual {
+                            let msg = if self.config.c_language() == "ar" {
+                                format!("تعذّر التحقق من التحديثات: {err}")
+                            } else {
+                                format!("Could not check for updates: {err}")
+                            };
+                            let info_msg = InfoMessage::error(msg);
+                            if let State::Launch(menu) = &mut self.state {
+                                menu.message = Some(info_msg);
+                            } else {
+                                self.pending_info_message = Some(info_msg);
+                            }
+                        }
+                    }
+                }
+            }
+            #[cfg(feature = "auto_update")]
+            Message::UpdateDownloaded(res) => match res {
+                Ok(staged) => {
+                    self.update_state = crate::state::LauncherUpdateState::ReadyToInstall(staged);
                 }
                 Err(err) => {
-                    ql_core::pt!(no_log, "{}", err.bright_black());
+                    self.update_state = crate::state::LauncherUpdateState::Idle;
+                    ql_core::err!("Background launcher update download failed: {err}");
                 }
             },
+            #[cfg(feature = "auto_update")]
+            Message::UpdateRestartNow => {
+                let staged = match std::mem::take(&mut self.update_state) {
+                    crate::state::LauncherUpdateState::ReadyToInstall(s)
+                    | crate::state::LauncherUpdateState::InstallOnExit(s) => Some(s),
+                    other => {
+                        self.update_state = other;
+                        None
+                    }
+                };
+                if let Some(staged) = staged {
+                    if let Err(err) = crate::launcher_update::apply_staged_update(&staged, true) {
+                        self.set_error(format!("Failed to launch update installer: {err}"));
+                    } else {
+                        return self.close_launcher();
+                    }
+                }
+            }
+            #[cfg(feature = "auto_update")]
+            Message::UpdateInstallOnExit => {
+                if let crate::state::LauncherUpdateState::ReadyToInstall(staged) =
+                    std::mem::take(&mut self.update_state)
+                {
+                    let msg = if self.config.c_language() == "ar" {
+                        format!(
+                            "تم حفظ التحديث ({}) — سيُثبّت تلقائيًا عند إغلاق اللانشر.",
+                            staged.tag
+                        )
+                    } else {
+                        format!(
+                            "Update ({}) queued — it will install automatically when you close DragonLauncher.",
+                            staged.tag
+                        )
+                    };
+                    self.update_state = crate::state::LauncherUpdateState::InstallOnExit(staged);
+                    let info_msg = InfoMessage::success(msg);
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(info_msg);
+                    } else {
+                        self.pending_info_message = Some(info_msg);
+                    }
+                }
+            }
+            #[cfg(feature = "auto_update")]
+            Message::UpdateDismiss => {
+                self.update_state = crate::state::LauncherUpdateState::Idle;
+            }
             #[cfg(feature = "auto_update")]
             Message::UpdateDownloadStart => return self.update_download_start(),
             #[cfg(feature = "auto_update")]

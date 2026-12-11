@@ -37,6 +37,7 @@ pub static IMG_MOD_MANAGE: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(include_bytes!("../../../../assets/screenshots/mod_manage.png").as_slice())
 });
 
+#[allow(dead_code)]
 pub fn x86_warning() -> widget::Container<'static, Message, LauncherTheme> {
     x86_warning_lang("en")
 }

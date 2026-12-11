@@ -3,56 +3,64 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, mpsc::Sender},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use ql_core::{
-    GenericProgress, IntoIoError, IoError, JsonError, LAUNCHER_VERSION, RequestError, err,
+    GenericProgress, IntoIoError, IoError, JsonError, LAUNCHER_DIR, LAUNCHER_VERSION,
+    RequestError, download,
     file_utils::{self, exists},
-    impl_3_errs_jri, pt,
+    impl_3_errs_jri, info,
 };
 use serde::Deserialize;
 use thiserror::Error;
 use tokio::task::JoinError;
 
 #[derive(Debug, Clone)]
-pub enum UpdateCheckInfo {
-    UpToDate,
-    NewVersion { url: String },
+pub struct AvailableUpdate {
+    pub tag: String,
+    pub url: String,
+    pub asset_name: String,
+    pub asset_size: u64,
+    pub updated_at: String,
 }
 
-/// Checks for any launcher updates to be installed.
-///
-/// Returns `Ok(UpdateCheckInfo::UpToDate)` if the launcher is up to date.
-///
-/// Returns `Ok(UpdateCheckInfo::NewVersion { url: String })` if there is a new version available.
-/// (url pointing to zip file containing new version executable).
-///
-/// # Errors
-/// - current version is ahead of latest version
-///   (experimental dev build)
-/// - release info couldn't be downloaded
-/// - release info couldn't be parsed into JSON
-/// - no releases could be found in the GitHub repo
-/// - new version's version number is incompatible
-///   with semver (even after conversion)
-/// - user is on unsupported architecture or OS
-/// - no matching download could be found for the platform
+#[derive(Debug, Clone)]
+pub struct StagedUpdate {
+    pub tag: String,
+    pub staged_path: PathBuf,
+    #[allow(dead_code)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum UpdateCheckInfo {
+    UpToDate,
+    NewVersion {
+        #[allow(dead_code)]
+        url: String,
+        available: AvailableUpdate,
+    },
+}
+
+const GITHUB_RELEASES_API: &str =
+    "https://api.github.com/repos/Ahmaddragon11/DragonLauncher/releases";
+
+/// Checks GitHub Releases for a newer DragonLauncher version (or a newer
+/// rolling CI release asset for the same tag).
 pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
-    const URL: &str = "https://api.github.com/repos/AHMADDRAGON/DragonLauncher/releases";
-    // The update check runs at startup; never let a hung connection block
-    // it indefinitely (the check itself is already async/non-blocking).
     const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
-    let json: Vec<GithubRelease> =
-        tokio::time::timeout(CHECK_TIMEOUT, file_utils::download_file_to_json(URL, true))
-            .await
-            .map_err(|_| UpdateError::Timeout("checking for launcher updates"))??;
+    let json: Vec<GithubRelease> = tokio::time::timeout(
+        CHECK_TIMEOUT,
+        download(GITHUB_RELEASES_API)
+            .uncached()
+            .user_agent_ql()
+            .json(),
+    )
+    .await
+    .map_err(|_| UpdateError::Timeout("checking for launcher updates"))??;
 
-    // Find the newest usable release. Drafts, prereleases, disabled
-    // ("-D") releases and tags that do not parse as semver are skipped
-    // instead of failing the whole check, so one odd release on the
-    // repo cannot break update detection for everyone.
     let mut latest: Option<GithubRelease> = None;
     let mut version: Option<semver::Version> = None;
     let mut last_invalid_tag: Option<String> = None;
@@ -61,38 +69,13 @@ pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
         if release.draft || release.prerelease {
             continue;
         }
-
-        let mut tag = release.tag_name.trim().to_owned();
-        // v0.2 -> 0.2
-        if let Some(stripped) = tag.strip_prefix('v') {
-            tag = stripped.to_owned();
-        }
-        // 0.2 -> 0.2.0
-        if tag.chars().filter(|n| *n == '.').count() == 1 {
-            tag.push_str(".0");
-        }
-
-        // The new update has been disabled/yanked for whatever reason
-        // so look for another one.
-        // Naming scheme: ends with "-D" followed by (optional) numbers
-        if tag
-            .trim_end_matches(|c: char| c.is_numeric())
-            .ends_with("-D")
-        {
+        let Some(parsed) = parse_release_tag(&release.tag_name) else {
+            last_invalid_tag = Some(release.tag_name.clone());
             continue;
-        }
-
-        match semver::Version::parse(&tag) {
-            Ok(parsed) => {
-                version = Some(parsed);
-                latest = Some(release);
-                break;
-            }
-            Err(_) => {
-                last_invalid_tag = Some(release.tag_name.clone());
-                continue;
-            }
-        }
+        };
+        version = Some(parsed);
+        latest = Some(release);
+        break;
     }
 
     let (latest, version) = match (latest, version) {
@@ -103,188 +86,380 @@ pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
         },
     };
 
-    match version.cmp(&LAUNCHER_VERSION) {
-        std::cmp::Ordering::Less => Err(UpdateError::AheadOfLatestVersion),
-        // ====
-        // Comment first line to test out update mechanism
-        std::cmp::Ordering::Equal => Ok(UpdateCheckInfo::UpToDate),
-        // std::cmp::Ordering::Equal |
-        // ====
-        std::cmp::Ordering::Greater => {
-            let arch = if cfg!(target_arch = "x86_64") {
-                "x86_64"
-            } else if cfg!(target_arch = "aarch64") {
-                "aarch64"
-            } else if cfg!(target_arch = "arm") {
-                "arm32"
-            } else if cfg!(target_arch = "x86") {
-                "i686"
-            } else {
-                err!("Update checking: Unsupported architecture");
-                return Err(UpdateError::UnsupportedArchitecture);
-            };
+    let matching_asset = pick_platform_asset(&latest.assets)
+        .ok_or(UpdateError::NoMatchingDownloadFound)?;
 
-            let os = if cfg!(target_os = "windows") {
-                "windows"
-            } else if cfg!(target_os = "linux") {
-                "linux"
-            } else if cfg!(target_os = "macos") {
-                "macos"
-            // Currently not supported,
-            // but hook left here for any future plans
-            } else if cfg!(target_os = "freebsd") {
-                "freebsd"
-            } else if cfg!(target_os = "netbsd") {
-                "netbsd"
-            } else if cfg!(target_os = "solaris") {
-                "solaris"
-            } else {
-                return Err(UpdateError::UnsupportedOS);
-            };
+    let is_newer = match version.cmp(&LAUNCHER_VERSION) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => return Ok(UpdateCheckInfo::UpToDate),
+        std::cmp::Ordering::Equal => is_rolling_asset_newer(matching_asset),
+    };
 
-            let name = format!("dragon_launcher_{os}_{arch}.");
-
-            let matching_release = latest
-                .assets
-                .iter()
-                .find(|asset| asset.name.replace('-', "_").starts_with(&name))
-                .ok_or(UpdateError::NoMatchingDownloadFound)?;
-
-            Ok(UpdateCheckInfo::NewVersion {
-                url: matching_release.browser_download_url.clone(),
-            })
-        }
+    if !is_newer {
+        return Ok(UpdateCheckInfo::UpToDate);
     }
+
+    let available = AvailableUpdate {
+        tag: latest.tag_name.clone(),
+        url: matching_asset.browser_download_url.clone(),
+        asset_name: matching_asset.name.clone(),
+        asset_size: matching_asset.size,
+        updated_at: matching_asset.updated_at.clone(),
+    };
+
+    Ok(UpdateCheckInfo::NewVersion {
+        url: available.url.clone(),
+        available,
+    })
 }
 
-/// Installs a new version of the launcher.
-/// The launcher will be backed up, the new version
-/// will be downloaded and extracted.
-///
-/// The new version will be started. You must exit the current process manually.
-///
-/// # Arguments
-/// - `url`: The url to the zip file containing the new version of the launcher.
-/// - `progress`: A channel to send progress updates to.
-///
-/// # Errors
-/// ## New version:
-/// - Couldn't be downloaded
-/// - Couldn't be extracted (invalid zip)
-/// - Couldn't be started
-/// ## Current executable:
-/// - Couldn't be found
-/// - Has a name with invalid UNICODE
-pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(), UpdateError> {
-    // Validate the download URL *before* touching the running executable:
-    // after it is renamed away (the backup step below) a failure would
-    // otherwise leave the install folder without a launcher at all.
-    let kind = archive_kind(&url).ok_or_else(|| UpdateError::UnknownFileExtension(url.clone()))?;
-
-    _ = progress.send(GenericProgress::default());
-
-    let exe_path = std::env::current_exe().map_err(UpdateError::CurrentExeError)?;
-    let exe_location = exe_path.parent().ok_or(UpdateError::ExeParentPathError)?;
-
-    let exe_name = exe_path.file_name().ok_or(UpdateError::ExeFileNameError)?;
-    let exe_name = exe_name
-        .to_str()
-        .ok_or(UpdateError::OsStrToStr(exe_name.into()))?;
-
-    let mut backup_idx = 1;
-    while exists(&exe_location.join(format!("backup_{backup_idx}_{exe_name}"))).await {
-        backup_idx += 1;
+fn parse_release_tag(raw: &str) -> Option<semver::Version> {
+    let mut tag = raw.trim().to_owned();
+    if let Some(stripped) = tag.strip_prefix('v').or_else(|| tag.strip_prefix('V')) {
+        tag = stripped.to_owned();
     }
-
-    send_progress(&progress, 1, "Backing up existing launcher");
-    let backup_path = exe_location.join(format!("backup_{backup_idx}_{exe_name}"));
-    tokio::fs::rename(&exe_path, &backup_path)
-        .await
-        .path(backup_path.clone())?;
-
-    match install_from_backup(&url, kind, exe_location, &progress).await {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            // Best-effort rollback so a failed download/extraction does
-            // not leave the user with no launcher executable at all.
-            restore_backup(&exe_path, &backup_path).await;
-            Err(err)
-        }
+    if tag.chars().filter(|n| *n == '.').count() == 1 {
+        tag.push_str(".0");
     }
+    if tag
+        .trim_end_matches(|c: char| c.is_numeric())
+        .ends_with("-D")
+    {
+        return None;
+    }
+    semver::Version::parse(&tag).ok()
 }
 
-/// Downloads, extracts and launches the new version.
-///
-/// The caller must already have renamed the old executable to its backup;
-/// on error the caller is responsible for restoring that backup.
-async fn install_from_backup(
-    url: &str,
-    kind: ArchiveKind,
-    exe_location: &Path,
-    progress: &Sender<GenericProgress>,
-) -> Result<(), UpdateError> {
+/// For rolling CI builds that reuse the same tag (e.g. `v0.5.3` rebuilt on `main`),
+/// treat the release asset as newer when its `updated_at` timestamp is at least
+/// 10 minutes newer than the currently running executable's modification time.
+fn is_rolling_asset_newer(asset: &GithubAsset) -> bool {
+    let Ok(remote_dt) = chrono::DateTime::parse_from_rfc3339(&asset.updated_at) else {
+        return false;
+    };
+    let remote_sys: SystemTime = remote_dt.into();
+    let Ok(exe_path) = std::env::current_exe() else {
+        return false;
+    };
+    let Ok(meta) = std::fs::metadata(&exe_path) else {
+        return false;
+    };
+    let Ok(exe_mtime) = meta.modified() else {
+        return false;
+    };
+    const GRACE: Duration = Duration::from_secs(600);
+    remote_sys
+        .duration_since(exe_mtime)
+        .is_ok_and(|delta| delta > GRACE)
+}
+
+fn pick_platform_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
+    let os_tokens: &[&str] = if cfg!(target_os = "windows") {
+        &["windows", "win"]
+    } else if cfg!(target_os = "macos") {
+        &["macos", "darwin", "osx"]
+    } else if cfg!(target_os = "linux") {
+        &["linux"]
+    } else {
+        return None;
+    };
+
+    let arch_tokens: &[&str] = if cfg!(target_arch = "x86_64") {
+        &["x64", "x86_64", "amd64"]
+    } else if cfg!(target_arch = "aarch64") {
+        &["arm64", "aarch64"]
+    } else if cfg!(target_arch = "x86") {
+        &["x86", "i686"]
+    } else {
+        return None;
+    };
+
+    let matches_platform = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        if lower.contains("installer") {
+            return false;
+        }
+        let os_ok = os_tokens.iter().any(|t| lower.contains(t));
+        let arch_ok = arch_tokens.iter().any(|t| lower.contains(t));
+        os_ok && arch_ok
+    };
+
+    // On Windows, prefer the standalone portable `.exe` over `.zip`
+    if cfg!(target_os = "windows")
+        && let Some(exe) = assets.iter().find(|a| {
+            let lower = a.name.to_ascii_lowercase();
+            matches_platform(&lower) && lower.ends_with(".exe")
+        })
+    {
+        return Some(exe);
+    }
+
+    // Next prefer archive (.zip / .tar.gz) matching OS + arch
+    assets.iter().find(|a| {
+        let lower = a.name.to_ascii_lowercase();
+        matches_platform(&lower) && (lower.ends_with(".zip") || lower.ends_with(".tar.gz"))
+    })
+}
+
+/// Downloads the available update in the background into `<LAUNCHER_DIR>/updates/`
+/// and extracts the executable if it was packaged in an archive.
+pub async fn download_to_staging(update: AvailableUpdate) -> Result<StagedUpdate, UpdateError> {
     const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
-    send_progress(progress, 2, "Downloading new launcher version");
-    let download_zip = tokio::time::timeout(
+    let updates_dir = LAUNCHER_DIR.join("updates");
+    tokio::fs::create_dir_all(&updates_dir)
+        .await
+        .path(&updates_dir)?;
+
+    let staged_bin_name = if cfg!(target_os = "windows") {
+        "DragonLauncher-update.exe"
+    } else {
+        "dragon_launcher-update"
+    };
+    let staged_bin_path = updates_dir.join(staged_bin_name);
+    let marker_path = updates_dir.join("staged_meta.txt");
+    let expected_marker = format!("{}|{}|{}", update.tag, update.updated_at, update.asset_size);
+
+    // Skip re-downloading if this exact release is already staged cleanly
+    if exists(&staged_bin_path).await
+        && let Ok(existing_marker) = tokio::fs::read_to_string(&marker_path).await
+        && existing_marker.trim() == expected_marker
+    {
+        info!("Using already-staged launcher update {}", update.tag);
+        return Ok(StagedUpdate {
+            tag: update.tag,
+            staged_path: staged_bin_path,
+            updated_at: update.updated_at,
+        });
+    }
+
+    let raw_target = updates_dir.join(&update.asset_name);
+    let part_target = updates_dir.join(format!("{}.part", update.asset_name));
+
+    info!("Downloading launcher update {} in background...", update.tag);
+    tokio::time::timeout(
         DOWNLOAD_TIMEOUT,
-        file_utils::download_file_to_bytes(url, false),
+        download(&update.url)
+            .uncached()
+            .user_agent_ql()
+            .path(&part_target),
     )
     .await
     .map_err(|_| UpdateError::Timeout("downloading new launcher version"))??;
 
-    send_progress(progress, 3, "Extracting new launcher");
-    match kind {
-        ArchiveKind::TarGz => {
-            let exe_location = exe_location.to_owned();
-            tokio::task::spawn_blocking(move || {
-                file_utils::extract_tar_gz(&download_zip, &exe_location)
-            })
-            .await?
-            .map_err(UpdateError::TarGz)?;
-        }
-        ArchiveKind::Zip => {
-            file_utils::extract_zip_archive(std::io::Cursor::new(download_zip), exe_location, true)
-                .await?;
-        }
-    }
+    tokio::fs::rename(&part_target, &raw_target)
+        .await
+        .path(&raw_target)?;
 
-    clean_file(exe_location, "README.md").await?;
-    clean_file(exe_location, "LICENSE").await?;
+    let lower_name = update.asset_name.to_ascii_lowercase();
+    if lower_name.ends_with(".exe") {
+        if raw_target != staged_bin_path {
+            _ = tokio::fs::remove_file(&staged_bin_path).await;
+            tokio::fs::rename(&raw_target, &staged_bin_path)
+                .await
+                .path(&staged_bin_path)?;
+        }
+    } else if let Some(kind) = archive_kind(&update.url) {
+        let extract_dir = updates_dir.join("extracted");
+        if exists(&extract_dir).await {
+            _ = tokio::fs::remove_dir_all(&extract_dir).await;
+        }
+        tokio::fs::create_dir_all(&extract_dir)
+            .await
+            .path(&extract_dir)?;
 
-    let extract_name = if cfg!(target_os = "windows") {
-        "dragon_launcher.exe"
+        let bytes = tokio::fs::read(&raw_target).await.path(&raw_target)?;
+        match kind {
+            ArchiveKind::Zip => {
+                file_utils::extract_zip_archive(std::io::Cursor::new(bytes), &extract_dir, true)
+                    .await?;
+            }
+            ArchiveKind::TarGz => {
+                let dir_clone = extract_dir.clone();
+                tokio::task::spawn_blocking(move || {
+                    file_utils::extract_tar_gz(&bytes, &dir_clone)
+                })
+                .await?
+                .map_err(UpdateError::TarGz)?;
+            }
+        }
+        _ = tokio::fs::remove_file(&raw_target).await;
+
+        let extracted_exe = find_launcher_binary_in(&extract_dir)
+            .ok_or_else(|| UpdateError::MissingExtractedExe(extract_dir.clone()))?;
+        _ = tokio::fs::remove_file(&staged_bin_path).await;
+        tokio::fs::rename(&extracted_exe, &staged_bin_path)
+            .await
+            .path(&staged_bin_path)?;
+        _ = tokio::fs::remove_dir_all(&extract_dir).await;
     } else {
-        "dragon_launcher"
-    };
-
-    let new_path = exe_location.join(extract_name);
-    if !exists(&new_path).await {
-        return Err(UpdateError::MissingExtractedExe(new_path));
+        return Err(UpdateError::UnknownFileExtension(update.url));
     }
 
-    send_progress(progress, 4, "Launching new launcher version");
-    _ = Command::new(&new_path).spawn().path(new_path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&staged_bin_path, std::fs::Permissions::from_mode(0o755));
+    }
+
+    let _ = tokio::fs::write(&marker_path, expected_marker).await;
+
+    info!("Launcher update {} staged at {:?}", update.tag, staged_bin_path);
+    Ok(StagedUpdate {
+        tag: update.tag,
+        staged_path: staged_bin_path,
+        updated_at: update.updated_at,
+    })
+}
+
+fn find_launcher_binary_in(dir: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_launcher_binary_in(&path) {
+                return Some(found);
+            }
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if lower.contains("installer") {
+            continue;
+        }
+        if cfg!(target_os = "windows") {
+            if lower.ends_with(".exe")
+                && (lower.contains("dragonlauncher") || lower.contains("dragon_launcher"))
+            {
+                return Some(path);
+            }
+        } else if lower == "dragon_launcher" || lower == "dragonlauncher" {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Applies an already-downloaded [`StagedUpdate`] by spawning a tiny detached
+/// OS helper that waits for this process to exit, swaps the staged executable
+/// into place over the running binary, and optionally relaunches it.
+pub fn apply_staged_update(staged: &StagedUpdate, relaunch: bool) -> Result<(), UpdateError> {
+    let current_exe = std::env::current_exe().map_err(UpdateError::CurrentExeError)?;
+    let pid = std::process::id();
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let updates_dir = LAUNCHER_DIR.join("updates");
+        let _ = std::fs::create_dir_all(&updates_dir);
+        let script_path = updates_dir.join("apply_update.cmd");
+
+        let staged_str = staged.staged_path.to_string_lossy();
+        let target_str = current_exe.to_string_lossy();
+        let marker_str = updates_dir.join("staged_meta.txt");
+        let marker_str = marker_str.to_string_lossy();
+        let relaunch_line = if relaunch {
+            format!("start \"\" \"{target_str}\"")
+        } else {
+            String::new()
+        };
+
+        let script = format!(
+            "@echo off\r\n\
+             setlocal\r\n\
+             set \"PID={pid}\"\r\n\
+             for /L %%i in (1,1,40) do (\r\n\
+               tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n\
+               if errorlevel 1 goto :replace\r\n\
+               timeout /t 1 /nobreak >nul\r\n\
+             )\r\n\
+             :replace\r\n\
+             for /L %%j in (1,1,15) do (\r\n\
+               move /Y \"{staged_str}\" \"{target_str}\" >nul 2>&1\r\n\
+               if not errorlevel 1 goto :done\r\n\
+               timeout /t 1 /nobreak >nul\r\n\
+             )\r\n\
+             :done\r\n\
+             del /F /Q \"{marker_str}\" >nul 2>&1\r\n\
+             {relaunch_line}\r\n\
+             del /F /Q \"%~f0\" >nul 2>&1\r\n"
+        );
+
+        std::fs::write(&script_path, script).path(&script_path)?;
+        Command::new("cmd")
+            .args(["/C", &script_path.to_string_lossy()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .path(&script_path)?;
+    }
+
+    #[cfg(unix)]
+    {
+        let marker = LAUNCHER_DIR.join("updates/staged_meta.txt");
+        let relaunch_flag = if relaunch { "1" } else { "0" };
+        let script = r#"
+PID="$1"; STAGED="$2"; TARGET="$3"; MARKER="$4"; RELAUNCH="$5"
+i=0
+while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 40 ]; do
+  sleep 0.25
+  i=$((i + 1))
+done
+mv -f "$STAGED" "$TARGET" 2>/dev/null || cp -f "$STAGED" "$TARGET"
+chmod +x "$TARGET" 2>/dev/null || true
+rm -f "$MARKER" "$STAGED" 2>/dev/null || true
+if [ "$RELAUNCH" = "1" ]; then
+  nohup "$TARGET" >/dev/null 2>&1 &
+fi
+"#;
+        Command::new("sh")
+            .arg("-c")
+            .arg(script)
+            .arg("--")
+            .arg(pid.to_string())
+            .arg(&staged.staged_path)
+            .arg(&current_exe)
+            .arg(&marker)
+            .arg(relaunch_flag)
+            .spawn()
+            .path(&current_exe)?;
+    }
 
     Ok(())
 }
 
-/// Puts the backed-up executable back in place, removing any partially
-/// extracted file first. Best-effort: failures are only logged.
-async fn restore_backup(exe_path: &Path, backup_path: &Path) {
-    if exists(backup_path).await {
-        if exists(exe_path).await {
-            if let Err(err) = tokio::fs::remove_file(exe_path).await {
-                pt!("launcher update: could not remove partial install: {err}");
-                return;
-            }
-        }
-        if let Err(err) = tokio::fs::rename(backup_path, exe_path).await {
-            pt!("launcher update: could not restore backup {backup_path:?}: {err}");
-        } else {
-            pt!("launcher update: restored previous launcher from backup");
-        }
-    }
+/// Legacy direct-install entry point retained for compatibility.
+#[allow(dead_code)]
+pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(), UpdateError> {
+    _ = progress.send(GenericProgress {
+        done: 1,
+        total: 3,
+        message: Some("Downloading update...".to_owned()),
+        has_finished: false,
+    });
+    let asset_name = url
+        .rsplit('/')
+        .next()
+        .unwrap_or("DragonLauncher-update.exe")
+        .to_owned();
+    let staged = download_to_staging(AvailableUpdate {
+        tag: "latest".to_owned(),
+        url,
+        asset_name,
+        asset_size: 0,
+        updated_at: String::new(),
+    })
+    .await?;
+    _ = progress.send(GenericProgress {
+        done: 3,
+        total: 3,
+        message: Some("Launching updated DragonLauncher...".to_owned()),
+        has_finished: true,
+    });
+    apply_staged_update(&staged, true)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -293,8 +468,6 @@ enum ArchiveKind {
     TarGz,
 }
 
-/// Detects the archive kind from a download URL, ignoring any query
-/// string/fragment (e.g. signed release URLs).
 fn archive_kind(url: &str) -> Option<ArchiveKind> {
     let url_cmp = url
         .trim()
@@ -309,24 +482,6 @@ fn archive_kind(url: &str) -> Option<ArchiveKind> {
     } else {
         None
     }
-}
-
-async fn clean_file(parent: &Path, name: &str) -> Result<(), UpdateError> {
-    let p = parent.join(name);
-    if exists(&p).await {
-        tokio::fs::remove_file(&p).await.path(p)?;
-    }
-    Ok(())
-}
-
-fn send_progress(progress: &Sender<GenericProgress>, done: usize, msg: &str) {
-    pt!("({done}/4) {msg}");
-    _ = progress.send(GenericProgress {
-        done,
-        total: 4,
-        message: Some(msg.to_owned()),
-        has_finished: false,
-    });
 }
 
 const ERR_PREFIX: &str = "launcher update:\n";
@@ -349,11 +504,6 @@ pub enum UpdateError {
     #[error("{ERR_PREFIX}tokio task join error: {0}")]
     Join(#[from] JoinError),
 
-    #[error("unsupported OS for launcher update")]
-    UnsupportedOS,
-    #[error("unsupported architecture for launcher update")]
-    UnsupportedArchitecture,
-
     #[error("{ERR_PREFIX}no Release entries found in launcher github")]
     NoReleases,
     #[error("no matching launcher update download found for your platform")]
@@ -366,15 +516,10 @@ pub enum UpdateError {
     InvalidVersionTag(String),
     #[error("{ERR_PREFIX}downloaded update did not contain the launcher executable at:\n{0:?}")]
     MissingExtractedExe(PathBuf),
-    #[error("Running dev build... (ahead of latest version)")]
-    AheadOfLatestVersion,
 
     #[error("{ERR_PREFIX}could not get current exe path: {0}")]
     CurrentExeError(std::io::Error),
-    #[error("{ERR_PREFIX}could not get current exe parent path")]
-    ExeParentPathError,
-    #[error("{ERR_PREFIX}could not get current exe file name")]
-    ExeFileNameError,
+    #[allow(dead_code)]
     #[error("{ERR_PREFIX}could not convert OsStr to str: {0:?}")]
     OsStrToStr(Arc<OsStr>),
 }
@@ -389,20 +534,63 @@ struct GithubRelease {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
-    // url: String,
-    // assets_url: String,
-    // upload_url: String,
-    // html_url: String,
-    // id: usize,
-    // name: String,
-    // draft: bool,
-    // prerelease: bool,
-    // created_at: String,
-    // published_at: String,
 }
 
 #[derive(Deserialize)]
 struct GithubAsset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    updated_at: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_release_tags_and_skips_disabled() {
+        assert_eq!(
+            parse_release_tag("v0.5.4"),
+            Some(semver::Version::new(0, 5, 4))
+        );
+        assert_eq!(
+            parse_release_tag("v0.6"),
+            Some(semver::Version::new(0, 6, 0))
+        );
+        assert_eq!(parse_release_tag("v0.5.4-D"), None);
+    }
+
+    #[test]
+    fn ignores_installer_asset_when_picking_download() {
+        let assets = vec![
+            GithubAsset {
+                name: "DragonInstaller-v0.5.4-windows-x64.exe".to_owned(),
+                browser_download_url: "https://example.com/installer.exe".to_owned(),
+                size: 11_000_000,
+                updated_at: String::new(),
+            },
+            GithubAsset {
+                name: "DragonLauncher-v0.5.4-windows-x64.exe".to_owned(),
+                browser_download_url: "https://example.com/launcher.exe".to_owned(),
+                size: 30_000_000,
+                updated_at: String::new(),
+            },
+            GithubAsset {
+                name: "dragon_launcher_linux_x86_64.tar.gz".to_owned(),
+                browser_download_url: "https://example.com/linux.tar.gz".to_owned(),
+                size: 18_000_000,
+                updated_at: String::new(),
+            },
+        ];
+        if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+            let picked = pick_platform_asset(&assets).unwrap();
+            assert_eq!(picked.name, "DragonLauncher-v0.5.4-windows-x64.exe");
+        } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            let picked = pick_platform_asset(&assets).unwrap();
+            assert_eq!(picked.name, "dragon_launcher_linux_x86_64.tar.gz");
+        }
+    }
 }

@@ -94,6 +94,22 @@ pub struct Launcher {
     pub window_state: WindowState,
     pub keys_pressed: HashSet<iced::keyboard::Key>,
     pub modifiers_pressed: iced::keyboard::Modifiers,
+    #[cfg(feature = "auto_update")]
+    pub update_state: LauncherUpdateState,
+    pub manual_update_check: bool,
+}
+
+#[cfg(feature = "auto_update")]
+#[derive(Debug, Clone, Default)]
+pub enum LauncherUpdateState {
+    #[default]
+    Idle,
+    Checking,
+    Downloading {
+        tag: String,
+    },
+    ReadyToInstall(crate::launcher_update::StagedUpdate),
+    InstallOnExit(crate::launcher_update::StagedUpdate),
 }
 
 /// Used to temporarily "block" auto-saving something,
@@ -307,6 +323,9 @@ impl Launcher {
             autosave: HashSet::new(),
             images: ImageState::default(),
             modifiers_pressed: iced::keyboard::Modifiers::empty(),
+            #[cfg(feature = "auto_update")]
+            update_state: LauncherUpdateState::Idle,
+            manual_update_check: false,
         })
     }
 
@@ -374,6 +393,9 @@ impl Launcher {
             },
             autosave: HashSet::new(),
             modifiers_pressed: iced::keyboard::Modifiers::empty(),
+            #[cfg(feature = "auto_update")]
+            update_state: LauncherUpdateState::Idle,
+            manual_update_check: false,
         }
     }
 

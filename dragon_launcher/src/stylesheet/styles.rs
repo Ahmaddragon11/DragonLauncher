@@ -859,6 +859,68 @@ impl LauncherTheme {
         }
     }
 
+    /// Smooth 0.0..=1.0 sinusoidal pulse wave driven by `tick_timer` for subtle UI animations.
+    #[must_use]
+    pub fn pulse_wave(tick_timer: usize) -> f32 {
+        ((tick_timer as f32 * 0.28).sin() * 0.5 + 0.5).clamp(0.0, 1.0)
+    }
+
+    /// Animated 3-dot wave indicator for launching/downloading/loading states.
+    #[must_use]
+    pub fn anim_wave_dots(tick_timer: usize) -> &'static str {
+        match (tick_timer / 2) % 3 {
+            0 => "● ○ ○",
+            1 => "○ ● ○",
+            _ => "○ ○ ●",
+        }
+    }
+
+    /// Animated pulsing accent card (used for Update Ready prompt and active highlights).
+    pub fn style_card_pulse(&self, phase: f32) -> widget::container::Style {
+        let mut style = self.style_card_accent();
+        let glow_alpha = 0.28 + phase * 0.42;
+        style.border.color = self.accent_primary().scale_alpha(0.45 + phase * 0.45);
+        style.border.width = 1.2 + phase * 0.5;
+        style.shadow = iced::Shadow {
+            color: self.accent_primary().scale_alpha(glow_alpha * 0.45),
+            offset: iced::Vector::new(0.0, 4.0),
+            blur_radius: 12.0 + phase * 10.0,
+        };
+        style
+    }
+
+    /// Animated breathing emerald badge (used for active Running instance indicator).
+    pub fn style_badge_green_pulse(&self, phase: f32) -> widget::container::Style {
+        let mut style = self.style_badge_green();
+        let g = self.accent_green();
+        style.border.color = g.scale_alpha(0.35 + phase * 0.55);
+        style.shadow = iced::Shadow {
+            color: g.scale_alpha(0.15 + phase * 0.3),
+            offset: iced::Vector::new(0.0, 0.0),
+            blur_radius: 6.0 + phase * 8.0,
+        };
+        style
+    }
+
+    /// Signature glowing cyan→violet gradient button with animated breathing aura.
+    pub fn style_button_primary_pulse(
+        &self,
+        status: widget::button::Status,
+        phase: f32,
+    ) -> widget::button::Style {
+        let mut style = self.style_button_primary(status);
+        if matches!(status, widget::button::Status::Active) {
+            let p = self.accent_primary();
+            style.border.color = p.scale_alpha(0.65 + phase * 0.35);
+            style.shadow = iced::Shadow {
+                color: p.scale_alpha(0.22 + phase * 0.28),
+                offset: iced::Vector::new(0.0, 3.0),
+                blur_radius: 10.0 + phase * 10.0,
+            };
+        }
+        style
+    }
+
     /// Signature glowing cyan→violet gradient button (`+ New Instance`, `Play`, `Install`, `Choose Skin`).
     pub fn style_button_primary(&self, status: widget::button::Status) -> widget::button::Style {
         let p = self.accent_primary();

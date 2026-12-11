@@ -448,6 +448,7 @@ pub struct EditModsUiState {
     pub list_scroll: AbsoluteOffset,
     pub drag_and_drop_hovered: bool,
     pub modal: Option<MenuEditModsModal>,
+    #[allow(dead_code)]
     pub width_name: f32,
 }
 
@@ -1050,6 +1051,7 @@ pub enum State {
     Welcome(MenuWelcome),
     ChangeLog,
     #[cfg(feature = "auto_update")]
+    #[allow(dead_code)]
     UpdateFound(MenuLauncherUpdate),
 
     EditMods(Box<MenuEditMods>),

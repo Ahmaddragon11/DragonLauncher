@@ -209,6 +209,29 @@ impl Launcher {
             return 15;
         }
 
+        #[cfg(feature = "auto_update")]
+        let update_animating = matches!(
+            self.update_state,
+            crate::state::LauncherUpdateState::Downloading { .. }
+                | crate::state::LauncherUpdateState::ReadyToInstall(_)
+                | crate::state::LauncherUpdateState::Checking
+        );
+        #[cfg(not(feature = "auto_update"))]
+        let update_animating = false;
+
+        let instance_running = self
+            .selected_instance
+            .as_ref()
+            .is_some_and(|sel| self.instances.is_running(sel));
+
+        if self.is_launching_game || update_animating || instance_running {
+            return self.config.c_idle_fps().max(12);
+        }
+
+        if matches!(self.state, State::Launch(_)) {
+            return self.config.c_idle_fps().max(8);
+        }
+
         self.config.c_idle_fps()
     }
 

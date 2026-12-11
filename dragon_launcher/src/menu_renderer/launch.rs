@@ -528,6 +528,8 @@ impl Launcher {
         .padding([4, 10])
         .style(LauncherTheme::style_badge);
 
+        let anim_phase = LauncherTheme::pulse_wave(self.tick_timer);
+
         let running_badge: Option<Element> = is_running.then(|| {
             widget::container(
                 row![
@@ -540,7 +542,7 @@ impl Launcher {
                 .align_y(Alignment::Center),
             )
             .padding([4, 10])
-            .style(LauncherTheme::style_badge_green)
+            .style(move |t: &LauncherTheme| t.style_badge_green_pulse(anim_phase))
             .into()
         });
 
@@ -758,19 +760,24 @@ impl Launcher {
         // Right card: Original DragonLauncher Icon (IMG_LOGO) + Version + Dynamic Status
         let (status_label, status_is_running, status_is_launching) = if is_running {
             (
-                tr(lang, "Status: Running", "الحالة: قيد التشغيل"),
+                tr(lang, "Status: Running", "الحالة: قيد التشغيل").to_owned(),
                 true,
                 false,
             )
         } else if self.is_launching_game {
+            let dots = LauncherTheme::anim_wave_dots(self.tick_timer);
             (
-                tr(lang, "Status: Launching...", "الحالة: جارٍ التشغيل..."),
+                if lang == "ar" {
+                    format!("الحالة: جارٍ التشغيل {dots}")
+                } else {
+                    format!("Status: Launching {dots}")
+                },
                 false,
                 true,
             )
         } else {
             (
-                tr(lang, "Status: Ready to Launch", "الحالة: جاهز للتشغيل"),
+                tr(lang, "Status: Ready to Launch", "الحالة: جاهز للتشغيل").to_owned(),
                 false,
                 false,
             )
@@ -784,7 +791,7 @@ impl Launcher {
         .padding([5, 12])
         .style(move |t: &LauncherTheme| {
             if status_is_running {
-                t.style_badge_green()
+                t.style_badge_green_pulse(anim_phase)
             } else if status_is_launching {
                 t.style_badge_amber()
             } else {
@@ -1272,9 +1279,10 @@ impl Launcher {
         selected: &Instance,
     ) -> widget::Tooltip<'_, Message, LauncherTheme> {
         let lang = self.config.c_language();
+        let anim_phase = LauncherTheme::pulse_wave(self.tick_timer);
         let play_button = glass_button(&GLASS_PLAY, tr(lang, "Play", "العب"), 16, 20)
             .padding([10, 22])
-            .style(LauncherTheme::style_button_primary)
+            .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, anim_phase))
             .width(136);
         let is_offline = self.accounts.has_selected_offline();
 
@@ -1305,10 +1313,11 @@ impl Launcher {
                 Position::Bottom,
             )
         } else if self.is_launching_game {
+            let dots = LauncherTheme::anim_wave_dots(self.tick_timer);
             tooltip_text(
-                glass_button(&GLASS_PLAY, "...", 16, 20)
-                    .padding([10, 22])
-                    .style(LauncherTheme::style_button_primary)
+                glass_button(&GLASS_PLAY, dots, 14, 20)
+                    .padding([10, 18])
+                    .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, anim_phase))
                     .width(136),
                 tr(lang, "Launching game...", "جارٍ تشغيل اللعبة..."),
                 Position::Bottom,
@@ -1336,6 +1345,7 @@ impl Launcher {
         selected: &Instance,
     ) -> widget::Tooltip<'_, Message, LauncherTheme> {
         let lang = self.config.c_language();
+        let anim_phase = LauncherTheme::pulse_wave(self.tick_timer);
         if self.instances.is_running(selected) {
             tooltip(
                 glass_button(&GLASS_PLAY, tr(lang, "Stop", "إيقاف"), 16, 20)
@@ -1347,10 +1357,11 @@ impl Launcher {
                 Position::Bottom,
             )
         } else if self.is_launching_game {
+            let dots = LauncherTheme::anim_wave_dots(self.tick_timer);
             tooltip_text(
-                glass_button(&GLASS_PLAY, "...", 16, 20)
-                    .padding([10, 22])
-                    .style(LauncherTheme::style_button_primary)
+                glass_button(&GLASS_PLAY, dots, 14, 20)
+                    .padding([10, 18])
+                    .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, anim_phase))
                     .width(136),
                 tr(lang, "Starting server...", "جارٍ بدء السيرفر..."),
                 Position::Bottom,
@@ -1359,7 +1370,7 @@ impl Launcher {
             tooltip_text(
                 glass_button(&GLASS_PLAY, tr(lang, "Start", "بدء"), 16, 20)
                     .padding([10, 22])
-                    .style(LauncherTheme::style_button_primary)
+                    .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, anim_phase))
                     .width(136)
                     .on_press(LaunchMessage::Start.into()),
                 tr(

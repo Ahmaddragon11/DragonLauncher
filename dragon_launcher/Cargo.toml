@@ -7,7 +7,7 @@ authors = ["AHMADDRAGON"]
 description = "DragonLauncher: a simple, powerful Minecraft launcher by AHMADDRAGON"
 keywords = ["minecraft", "mc", "launcher", "game-tools", "modding"]
 license = "GPL-3.0-only"
-homepage = "https://github.com/Ahmaddragon11/DragonLauncher"
+homepage = "https://ahmaddragon11.github.io/DragonLauncher/"
 repository = "https://github.com/Ahmaddragon11/DragonLauncher/"
 readme = "../README.md"
 categories = ["games"]
@@ -21,9 +21,7 @@ embed-resource = "3"
 static_vcruntime = "3.0"
 
 [features]
-# DragonLauncher fork: upstream auto-update is disabled by default so the
-# original QuantumLauncher updater cannot overwrite this rebranded binary.
-default = ["wgpu", "tiny_skia"]
+default = ["wgpu", "tiny_skia", "auto_update"]
 wgpu = ["iced/wgpu"]
 tiny_skia = ["iced/tiny-skia"]
 # checking for updates, autoupdater

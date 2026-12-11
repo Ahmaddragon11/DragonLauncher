@@ -102,7 +102,7 @@ pub mod flags {
     static LOG_VERBOSE: OnceLock<bool> = OnceLock::new();
 }
 
-pub const WEBSITE: &str = "https://github.com/Ahmaddragon11/DragonLauncher";
+pub const WEBSITE: &str = "https://ahmaddragon11.github.io/DragonLauncher/";
 
 /// To prevent spawning of terminal (windows only).
 ///

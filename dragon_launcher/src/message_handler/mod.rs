@@ -56,6 +56,14 @@ impl Launcher {
     }
 
     pub fn close_launcher(&mut self) -> Task<Message> {
+        #[cfg(feature = "auto_update")]
+        if let crate::state::LauncherUpdateState::InstallOnExit(staged) =
+            std::mem::take(&mut self.update_state)
+        {
+            if let Err(err) = crate::launcher_update::apply_staged_update(&staged, false) {
+                err!("Failed to apply queued update on exit: {err}");
+            }
+        }
         self.uninitialize_presence();
         iced::exit()
     }

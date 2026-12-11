@@ -17,6 +17,8 @@ use crate::{
     },
     stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
 };
+#[cfg(feature = "auto_update")]
+use crate::state::LauncherUpdateState;
 
 impl Launcher {
     pub fn view(&'_ self) -> Element<'_> {
@@ -55,9 +57,9 @@ impl Launcher {
             widget::tooltip::Position::Top,
         );
 
-        let view = column![
-            column![self.view_menu()],
-            row![toggler].push_maybe(self.is_log_open.then(|| {
+        let view = column![column![self.view_menu()].height(Length::Fill)]
+            .push_maybe(self.view_update_banner())
+            .push(row![toggler].push_maybe(self.is_log_open.then(|| {
                 widget::button(
                     widget::text(tr(self.config.c_language(), "Copy Log", "نسخ السجل"))
                         .size(10)
@@ -67,40 +69,258 @@ impl Launcher {
                 .height(DEBUG_LOG_BUTTON_HEIGHT)
                 .style(|n: &LauncherTheme, status| n.style_button(status, StyleButton::FlatDark))
                 .on_press(Message::CoreCopyLog)
-            })),
-        ]
-        .push_maybe(self.is_log_open.then(|| {
-            const TEXT_SIZE: f32 = 12.0;
+            })))
+            .push_maybe(self.is_log_open.then(|| {
+                const TEXT_SIZE: f32 = 12.0;
 
-            Self::view_launcher_log(
-                ql_core::print::get(),
-                TEXT_SIZE,
-                self.log_scroll,
-                Message::CoreLogScroll,
-                Message::CoreLogScrollAbsolute,
-                |(msg, kind)| {
-                    row![
-                        widget::rich_text![widget::span(kind.to_string()).color(match kind {
-                            ql_core::LogType::Info => iced::Color::from_rgb8(0xf9, 0xe2, 0xaf),
-                            ql_core::LogType::Error => iced::Color::from_rgb8(0xe3, 0x44, 0x59),
-                            ql_core::LogType::Point => iced::Color::from_rgb8(128, 128, 128),
-                        })]
-                        .size(12)
-                        .font(FONT_MONO),
-                        widget::text!(" {msg}").font(FONT_MONO).size(12)
-                    ]
-                    .width(Length::Fill)
-                    .into()
-                },
-                |(msg, kind)| format!("{kind} {msg}"),
-            )
-        }));
+                Self::view_launcher_log(
+                    ql_core::print::get(),
+                    TEXT_SIZE,
+                    self.log_scroll,
+                    Message::CoreLogScroll,
+                    Message::CoreLogScrollAbsolute,
+                    |(msg, kind)| {
+                        row![
+                            widget::rich_text![widget::span(kind.to_string()).color(match kind {
+                                ql_core::LogType::Info => iced::Color::from_rgb8(0xf9, 0xe2, 0xaf),
+                                ql_core::LogType::Error => iced::Color::from_rgb8(0xe3, 0x44, 0x59),
+                                ql_core::LogType::Point => iced::Color::from_rgb8(128, 128, 128),
+                            })]
+                            .size(12)
+                            .font(FONT_MONO),
+                            widget::text!(" {msg}").font(FONT_MONO).size(12)
+                        ]
+                        .width(Length::Fill)
+                        .into()
+                    },
+                    |(msg, kind)| format!("{kind} {msg}"),
+                )
+            }));
 
         // if self.window_state.is_maximized || self.config.c_window_decorations() {
         view.into()
         // } else {
         // setup_window_borders(view.into())
         // }
+    }
+
+    #[cfg(feature = "auto_update")]
+    fn view_update_banner(&'_ self) -> Option<Element<'_>> {
+        let lang = self.config.c_language();
+        let phase = LauncherTheme::pulse_wave(self.tick_timer);
+        let dots = LauncherTheme::anim_wave_dots(self.tick_timer);
+
+        let card: Element<'_> = match &self.update_state {
+            LauncherUpdateState::Idle => return None,
+            LauncherUpdateState::Checking => {
+                if !self.manual_update_check {
+                    return None;
+                }
+                widget::container(
+                    row![
+                        widget::text(dots)
+                            .size(12)
+                            .font(FONT_MONO)
+                            .style(|t: &LauncherTheme| widget::text::Style {
+                                color: Some(t.accent_primary()),
+                            }),
+                        widget::text(tr(
+                            lang,
+                            "Checking GitHub for the latest DragonLauncher release...",
+                            "جارٍ التحقق من وجود إصدار أحدث لـ DragonLauncher على GitHub...",
+                        ))
+                        .size(13)
+                        .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                        .shaping(widget::text::Shaping::Advanced),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([10, 16])
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card)
+                .into()
+            }
+            LauncherUpdateState::Downloading { tag } => {
+                let msg = if lang == "ar" {
+                    format!("جارٍ تنزيل تحديث DragonLauncher ({tag}) في الخلفية...")
+                } else {
+                    format!("Downloading DragonLauncher {tag} in the background...")
+                };
+                widget::container(
+                    row![
+                        icons::download_s(14).style(|t: &LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_primary()),
+                        }),
+                        widget::text(msg)
+                            .size(13)
+                            .style(|t: &LauncherTheme| t.style_text(Color::White))
+                            .shaping(widget::text::Shaping::Advanced),
+                        widget::horizontal_space(),
+                        widget::text(dots)
+                            .size(12)
+                            .font(FONT_MONO)
+                            .style(|t: &LauncherTheme| widget::text::Style {
+                                color: Some(t.accent_primary()),
+                            }),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([10, 16])
+                .width(Length::Fill)
+                .style(move |t: &LauncherTheme| t.style_card_pulse(phase))
+                .into()
+            }
+            LauncherUpdateState::ReadyToInstall(staged) => {
+                let title = if lang == "ar" {
+                    format!("تحديث DragonLauncher جاهز للتثبيت ({})", staged.tag)
+                } else {
+                    format!("DragonLauncher Update Ready ({})", staged.tag)
+                };
+                let subtitle = tr(
+                    lang,
+                    "Downloaded from GitHub. Restart now to install, or wait until you close DragonLauncher?",
+                    "تم التنزيل من GitHub. هل تريد إعادة التشغيل والتثبيت الآن، أم الانتظار حتى إغلاق اللانشر؟",
+                );
+                let restart_btn = widget::button(
+                    row![
+                        icons::refresh_s(13),
+                        widget::text(tr(
+                            lang,
+                            "Restart & Install Now",
+                            "إعادة التشغيل والتثبيت الآن",
+                        ))
+                        .size(13)
+                        .shaping(widget::text::Shaping::Advanced),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                )
+                .padding([8, 16])
+                .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, phase))
+                .on_press(Message::UpdateRestartNow);
+
+                let on_exit_btn = widget::button(
+                    row![
+                        icons::checkmark_s(13),
+                        widget::text(tr(lang, "Install on Exit", "التثبيت عند الإغلاق"))
+                            .size(13)
+                            .shaping(widget::text::Shaping::Advanced),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                )
+                .padding([8, 14])
+                .style(LauncherTheme::style_button_glass)
+                .on_press(Message::UpdateInstallOnExit);
+
+                let dismiss_btn = tooltip(
+                    widget::button(icons::close_s(11))
+                        .padding([8, 10])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(Message::UpdateDismiss),
+                    widget::text(tr(lang, "Dismiss", "تجاهل"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::tooltip::Position::Top,
+                );
+
+                widget::container(
+                    row![
+                        widget::container(icons::download_s(16).style(|t: &LauncherTheme| {
+                            widget::text::Style {
+                                color: Some(t.accent_primary()),
+                            }
+                        }))
+                        .padding(9)
+                        .style(LauncherTheme::style_card_inner),
+                        column![
+                            widget::text(title)
+                                .size(14)
+                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                .shaping(widget::text::Shaping::Advanced),
+                            widget::text(subtitle)
+                                .size(12)
+                                .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                                .shaping(widget::text::Shaping::Advanced),
+                        ]
+                        .spacing(3)
+                        .width(Length::Fill),
+                        row![restart_btn, on_exit_btn, dismiss_btn]
+                            .spacing(8)
+                            .align_y(Alignment::Center),
+                    ]
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                )
+                .padding([12, 16])
+                .width(Length::Fill)
+                .style(move |t: &LauncherTheme| t.style_card_pulse(phase))
+                .into()
+            }
+            LauncherUpdateState::InstallOnExit(staged) => {
+                let msg = if lang == "ar" {
+                    format!(
+                        "التحديث ({}) جاهز — سيتم تثبيته تلقائياً عند إغلاق اللانشر",
+                        staged.tag
+                    )
+                } else {
+                    format!(
+                        "Update {} ready — will install automatically when you close DragonLauncher",
+                        staged.tag
+                    )
+                };
+                widget::container(
+                    row![
+                        widget::container(
+                            row![
+                                icons::checkmark_s(11),
+                                widget::text(tr(lang, "Queued", "مجدول"))
+                                    .size(11)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            ]
+                            .spacing(5)
+                            .align_y(Alignment::Center),
+                        )
+                        .padding([3, 9])
+                        .style(move |t: &LauncherTheme| t.style_badge_green_pulse(phase)),
+                        widget::text(msg)
+                            .size(12)
+                            .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                            .shaping(widget::text::Shaping::Advanced),
+                        widget::horizontal_space(),
+                        widget::button(
+                            widget::text(tr(lang, "Restart Now", "إعادة التشغيل الآن"))
+                                .size(12)
+                                .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .padding([5, 12])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(Message::UpdateRestartNow),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([8, 16])
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card)
+                .into()
+            }
+        };
+
+        Some(
+            widget::container(card)
+                .padding([6, 12])
+                .width(Length::Fill)
+                .style(|t: &LauncherTheme| t.style_container_bg(0.0, Some(Color::ExtraDark)))
+                .into(),
+        )
+    }
+
+    #[cfg(not(feature = "auto_update"))]
+    fn view_update_banner(&'_ self) -> Option<Element<'_>> {
+        None
     }
 
     fn view_menu(&'_ self) -> Element<'_> {

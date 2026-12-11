@@ -580,8 +580,17 @@ pub enum Message {
     CoreLogScroll(isize),
     CoreLogScrollAbsolute(isize),
 
+    UpdateCheckManual,
     #[cfg(feature = "auto_update")]
     UpdateCheckResult(Res<crate::launcher_update::UpdateCheckInfo>),
+    #[cfg(feature = "auto_update")]
+    UpdateDownloaded(Res<crate::launcher_update::StagedUpdate>),
+    #[cfg(feature = "auto_update")]
+    UpdateRestartNow,
+    #[cfg(feature = "auto_update")]
+    UpdateInstallOnExit,
+    #[cfg(feature = "auto_update")]
+    UpdateDismiss,
     #[cfg(feature = "auto_update")]
     UpdateDownloadStart,
     #[cfg(feature = "auto_update")]

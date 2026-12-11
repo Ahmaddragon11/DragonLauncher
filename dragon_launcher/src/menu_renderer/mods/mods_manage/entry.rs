@@ -5,46 +5,31 @@ use iced::{
 use ql_mod_manager::store::{ModConfig, ModId, ModIndex, QueryType, SelectedMod};
 
 use crate::{
-    menu_renderer::{Element, FONT_MONO, select_box, tooltip, tr, tsubtitle},
+    icons,
+    menu_renderer::{Element, FONT_MONO, tooltip, tr, tsubtitle},
     state::{ImageState, ManageModsMessage, MenuEditMods, Message, ModListEntry},
     stylesheet::{color::Color, styles::LauncherTheme},
 };
 
-const MOD_ENABLED_COL: Color = Color::Light;
-const MOD_DISABLED_COL: Color = Color::Mid;
-
-const PADDING: iced::Padding = iced::Padding {
-    top: 4.0,
-    bottom: 6.0,
-    right: 15.0,
-    left: 20.0,
-};
-const ICON_SIZE: f32 = 18.0;
-const SPACING: u16 = 16;
-
-/// Pixel width of a single glyph in JetBrains Mono at our UI sizes.
-/// This is relied upon for manual column alignment.
-/// If font/size changes, THIS MUST BE UPDATED.
-const MONO_CHAR_WIDTH: f32 = 7.2;
+const ICON_SIZE: f32 = 26.0;
 
 impl MenuEditMods {
     pub(super) fn render_mod_entry<'a>(
         &'a self,
         entry: &'a ModListEntry,
-        size: iced::Size,
+        _size: iced::Size,
         images: &'a ImageState,
     ) -> Element<'a> {
         match entry {
             ModListEntry::Downloaded { id, config } => {
-                self.render_downloaded_mod_entry(size, images, id, config)
+                self.render_downloaded_mod_entry(images, id, config)
             }
-            ModListEntry::Local(local) => self.render_local_mod_entry(size, local),
+            ModListEntry::Local(local) => self.render_local_mod_entry(local),
         }
     }
 
     fn render_local_mod_entry<'a>(
         &'a self,
-        size: iced::Size,
         local: &'a ql_mod_manager::store::LocalMod,
     ) -> Element<'a> {
         let file_name = &*local.0;
@@ -57,32 +42,47 @@ impl MenuEditMods {
             .contains(&SelectedMod::Local(local.clone()));
 
         let label = file_name.strip_suffix(".disabled").unwrap_or(file_name);
-        // Count chars, not bytes: non-ASCII filenames (e.g. Arabic,
-        // 2 bytes/char) would otherwise overestimate the mono width.
-        let label_len = label.chars().count();
 
-        let name = widget::text(label)
+        let name_text = widget::text(label)
             .font(FONT_MONO)
             .shaping(widget::text::Shaping::Advanced)
             .size(13);
 
         let name: Element = if is_enabled {
-            name.style(|t: &LauncherTheme| t.style_text(MOD_ENABLED_COL))
+            name_text
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .width(Length::Fill)
                 .into()
         } else {
-            widget::stack!(
-                name.style(|t: &LauncherTheme| t.style_text(MOD_DISABLED_COL)),
+            widget::container(widget::stack!(
+                name_text.style(|t: &LauncherTheme| t.style_text(Color::Mid)),
                 row![
                     widget::horizontal_rule(1)
-                        .style(|t: &LauncherTheme| t.style_rule(MOD_DISABLED_COL, 1))
+                        .style(|t: &LauncherTheme| t.style_rule(Color::Mid, 1))
                 ]
                 .height(Length::Fill)
                 .align_y(Alignment::Center)
-            )
+            ))
+            .width(Length::Fill)
             .into()
         };
 
-        select_box(
+        let icon_tile = widget::container(icons::file_jar_s(15))
+            .width(34)
+            .height(34)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
+
+        let local_badge = widget::container(
+            widget::text(tr(&self.ui_lang, "Local", "محلي"))
+                .size(11)
+                .shaping(widget::text::Shaping::Advanced),
+        )
+        .padding([3, 9])
+        .style(LauncherTheme::style_badge_amber);
+
+        mod_card_button(
             row![
                 mod_toggler_or_indicator(
                     &self.ui_lang,
@@ -93,39 +93,22 @@ impl MenuEditMods {
                     is_enabled,
                     true
                 ),
-                name
+                icon_tile,
+                name,
+                local_badge,
             ]
-            .push_maybe({
-                // Measure the length of the text
-                // then from there measure the space it would occupy
-                // (only possible because monospace font)
-
-                // This is for finding the filler space
-                //
-                // ║ some_mod.jar              ║
-                // ║ some_other_mod.jar        ║
-                //
-                //  ╙═╦═══════════════╜  ╙═╦═══╜
-                //  Measured by:         What we want
-                //  `label_len`          to find
-
-                let measured: f32 = (label_len as f32) * MONO_CHAR_WIDTH;
-                let occupied = measured + PADDING.left + PADDING.right + 100.0;
-                let space = size.width - occupied;
-                (space > 0.0).then_some(widget::Space::with_width(space))
-            })
-            .padding(PADDING)
-            .spacing(SPACING),
+            .align_y(Alignment::Center)
+            .spacing(12)
+            .width(Length::Fill),
             is_selected,
+            is_enabled,
             ManageModsMessage::SelectMod(local.0.clone(), None, project_type).into(),
         )
-        .padding(0)
         .into()
     }
 
     fn render_downloaded_mod_entry<'a>(
         &'a self,
-        size: iced::Size,
         images: &ImageState,
         id: &'a ModId,
         config: &'a ModConfig,
@@ -139,9 +122,17 @@ impl MenuEditMods {
                 id: (*id).clone(),
             });
 
-        let image = config.icon_url.as_ref().map_or_else(empty_icon, |url| {
-            images.view(Some(url), Some(ICON_SIZE), Some(ICON_SIZE))
-        });
+        let icon_inner: Element<'_> = config.icon_url.as_ref().map_or_else(
+            || icons::file_jar_s(15).into(),
+            |url| images.view(Some(url), Some(ICON_SIZE), Some(ICON_SIZE)),
+        );
+
+        let icon_tile = widget::container(icon_inner)
+            .width(34)
+            .height(34)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
 
         let toggle: Element = mod_toggler_or_indicator(
             &self.ui_lang,
@@ -154,78 +145,60 @@ impl MenuEditMods {
         );
 
         let is_enabled_ui = is_enabled || !config.project_type.is_toggleable();
-        let name = widget::text(&*config.name)
+        let name_text = widget::text(&*config.name)
             .shaping(widget::text::Shaping::Advanced)
             .size(14);
 
         let name: Element = if is_enabled_ui {
-            name.width(self.ui_state.width_name)
-                .style(|t: &LauncherTheme| t.style_text(MOD_ENABLED_COL))
+            name_text
+                .width(Length::Fill)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .into()
         } else {
-            row![widget::stack!(
-                name.style(|t: &LauncherTheme| t.style_text(MOD_DISABLED_COL)),
+            widget::container(widget::stack!(
+                name_text.style(|t: &LauncherTheme| t.style_text(Color::Mid)),
                 row![
                     widget::horizontal_rule(1)
-                        .style(|t: &LauncherTheme| t.style_rule(MOD_DISABLED_COL, 1))
+                        .style(|t: &LauncherTheme| t.style_rule(Color::Mid, 1))
                 ]
                 .height(Length::Fill)
                 .align_y(Alignment::Center)
-            )]
-            .width(self.ui_state.width_name)
+            ))
+            .width(Length::Fill)
             .into()
         };
 
-        let select = select_box(
-            row![
-                toggle,
-                image,
-                widget::Space::with_width(1),
-                name,
-                widget::text(&config.installed_version)
-                    .style(move |t: &LauncherTheme| t.style_text(if is_enabled {
-                        Color::Mid
+        let version_chip = widget::container(
+            widget::text(&config.installed_version)
+                .font(FONT_MONO)
+                .size(11)
+                .style(move |t: &LauncherTheme| {
+                    t.style_text(if is_enabled_ui {
+                        Color::Light
                     } else {
-                        Color::SecondDark
-                    }))
-                    .font(FONT_MONO)
-                    .size(12)
-            ]
-            .push_maybe({
-                // Measure the length of the text
-                // then from there measure the space it would occupy
-                // (only possible because monospace font)
+                        Color::Mid
+                    })
+                }),
+        )
+        .padding([4, 10])
+        .style(LauncherTheme::style_card_inner);
 
-                // This is for finding the filler space
-                //
-                // ║ Some Mod         v0.0.1                ║
-                // ║ Some other mod   2.4.1-fabric          ║
-                //
-                //  ╙═╦══════════════╜            ╙═╦══════╜
-                //  Measured by:                   What we want
-                //  `self.width_name`              to find
-
-                let measured: f32 =
-                    (config.installed_version.chars().count() as f32) * MONO_CHAR_WIDTH;
-                let occupied =
-                    measured + self.ui_state.width_name + PADDING.left + PADDING.right + 150.0;
-                let space = size.width - occupied;
-                (space > 0.0).then_some(widget::Space::with_width(space))
-            })
-            .align_y(Alignment::Center)
-            .padding(PADDING)
-            .spacing(SPACING),
+        let card_btn = mod_card_button(
+            row![toggle, icon_tile, name, version_chip]
+                .align_y(Alignment::Center)
+                .spacing(12)
+                .width(Length::Fill),
             is_selected,
+            is_enabled_ui,
             ManageModsMessage::SelectMod(
                 config.name.clone(),
                 Some(id.clone()),
                 config.project_type,
             )
             .into(),
-        )
-        .padding(0);
+        );
 
-        self.with_mod_right_click(id, config, select).into()
+        self.with_mod_right_click(id, config, card_btn).into()
     }
 
     fn with_mod_right_click<'a>(
@@ -254,11 +227,64 @@ impl MenuEditMods {
     }
 }
 
-fn empty_icon() -> Element<'static> {
-    widget::Column::new()
-        .width(ICON_SIZE)
-        .height(ICON_SIZE)
-        .into()
+fn mod_card_button<'a>(
+    content: impl Into<Element<'a>>,
+    is_selected: bool,
+    is_enabled: bool,
+    on_press: Message,
+) -> widget::Button<'a, Message, LauncherTheme> {
+    widget::button(content)
+        .padding([10, 14])
+        .width(Length::Fill)
+        .style(move |t: &LauncherTheme, status| {
+            let base_bg = if is_selected {
+                t.accent_primary().scale_alpha(0.16)
+            } else if is_enabled {
+                t.get(Color::Dark)
+            } else {
+                t.get(Color::ExtraDark)
+            };
+
+            let bg = match status {
+                widget::button::Status::Hovered => {
+                    if is_selected {
+                        t.accent_primary().scale_alpha(0.22)
+                    } else {
+                        t.get(Color::SecondDark)
+                    }
+                }
+                widget::button::Status::Pressed => t.accent_primary().scale_alpha(0.24),
+                _ => base_bg,
+            };
+
+            let border_color = if is_selected {
+                t.accent_primary().scale_alpha(0.75)
+            } else if matches!(status, widget::button::Status::Hovered) {
+                t.accent_primary().scale_alpha(0.4)
+            } else {
+                t.get(Color::SecondDark)
+            };
+
+            widget::button::Style {
+                background: Some(iced::Background::Color(bg)),
+                text_color: t.get(Color::White),
+                border: iced::Border {
+                    color: border_color,
+                    width: if is_selected { 1.4 } else { 1.0 },
+                    radius: 12.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: if is_selected {
+                        t.accent_primary().scale_alpha(0.22)
+                    } else {
+                        iced::Color::from_rgba(0.0, 0.0, 0.0, 0.25)
+                    },
+                    offset: iced::Vector::new(0.0, 3.0),
+                    blur_radius: if is_selected { 12.0 } else { 6.0 },
+                },
+            }
+        })
+        .on_press(on_press)
 }
 
 fn mod_toggler_or_indicator<'a>(
@@ -270,18 +296,24 @@ fn mod_toggler_or_indicator<'a>(
     is_enabled: bool,
     manually_installed: bool,
 ) -> Element<'a> {
-    let size = 14;
-
-    let (label, tooltip_text, color) = match project_type {
+    match project_type {
         QueryType::Mods => {
             if manually_installed {
-                return widget::toggler(is_enabled).on_toggle(f).size(14).into();
+                return widget::container(widget::toggler(is_enabled).on_toggle(f).size(16))
+                    .width(56)
+                    .align_x(Alignment::Center)
+                    .into();
             }
-            return tooltip(
-                widget::text(" Dep")
-                    .size(12)
-                    .color(iced::Color::from_rgb8(0x4E, 0x6E, 0x8A))
-                    .width(36),
+            let dep_badge = widget::container(
+                widget::text(tr(lang, "Dep", "تبعية"))
+                    .size(10)
+                    .shaping(widget::text::Shaping::Advanced),
+            )
+            .padding([3, 8])
+            .style(LauncherTheme::style_badge_violet);
+
+            widget::container(tooltip(
+                dep_badge,
                 widget::column![
                     widget::text(format!(
                         "{}{}",
@@ -301,7 +333,7 @@ fn mod_toggler_or_indicator<'a>(
                         index
                             .mods
                             .get(id)
-                            .map(|m| widget::text(&*m.name).size(14).into())
+                            .map(|m| widget::text(&*m.name).size(13).into())
                     })
                 }))
                 .push(
@@ -311,38 +343,48 @@ fn mod_toggler_or_indicator<'a>(
                         "\nللتعطيل/التفعيل (غير موصى به)،\nانقر بزر أيمن ← تبديل",
                     ))
                     .shaping(widget::text::Shaping::Advanced)
-                    .size(12)
+                    .size(11)
                     .style(tsubtitle),
                 ),
-                Position::Left,
-            )
-            .into();
+                Position::Right,
+            ))
+            .width(56)
+            .align_x(Alignment::Center)
+            .into()
         }
-        QueryType::Shaders => (
-            "  S",
+        QueryType::Shaders => type_pill(
             tr(lang, "Shader", "شيدر"),
-            iced::Color::from_rgb8(0xB8, 0x6E, 0x3C),
+            LauncherTheme::style_badge_amber,
         ),
-        QueryType::ModPacks => (
-            "  M",
-            tr(lang, "Modpack", "مودباك"),
-            iced::Color::from_rgb8(0x6E, 0x5A, 0x8A),
+        QueryType::ModPacks => type_pill(
+            tr(lang, "Pack", "حزمة"),
+            LauncherTheme::style_badge_violet,
         ),
-        QueryType::DataPacks => (
-            "  D",
-            tr(lang, "Datapack", "داتاباك"),
-            iced::Color::from_rgb8(0xA4, 0x4E, 0x4E),
+        QueryType::DataPacks => type_pill(
+            tr(lang, "Data", "بيانات"),
+            LauncherTheme::style_badge,
         ),
-        QueryType::ResourcePacks => (
-            "  R",
-            tr(lang, "Resource Pack", "حزمة موارد"),
-            iced::Color::from_rgb8(0x5E, 0x7D, 0x61),
+        QueryType::ResourcePacks => type_pill(
+            tr(lang, "Res", "موارد"),
+            LauncherTheme::style_badge_green,
         ),
-    };
-    tooltip(
-        widget::text(label).size(size).color(color).width(36),
-        tooltip_text,
-        Position::FollowCursor,
+    }
+}
+
+fn type_pill<'a>(
+    label: &'a str,
+    style_fn: fn(&LauncherTheme) -> widget::container::Style,
+) -> Element<'a> {
+    widget::container(
+        widget::container(
+            widget::text(label)
+                .size(10)
+                .shaping(widget::text::Shaping::Advanced),
+        )
+        .padding([3, 7])
+        .style(style_fn),
     )
+    .width(56)
+    .align_x(Alignment::Center)
     .into()
 }

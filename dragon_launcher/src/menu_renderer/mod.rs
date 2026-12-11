@@ -195,6 +195,7 @@ pub fn checkered_list<'a, Item: Into<Element<'a>>>(
     .padding(14)
 }
 
+#[allow(dead_code)]
 pub fn select_box<'a>(
     e: impl Into<Element<'a>>,
     is_checked: bool,

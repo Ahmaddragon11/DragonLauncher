@@ -91,8 +91,11 @@ impl MenuInstallOptifine {
                 back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
                 widget::text(tr(lang, "Install OptiFine", "تثبيت OptiFine"))
                     .size(20)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .shaping(widget::text::Shaping::Advanced),
-            ].spacing(10).align_y(Alignment::Center),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
             widget::container(
                 column![
                     widget::text(tr(
@@ -100,44 +103,65 @@ impl MenuInstallOptifine {
                         "1. Open the OptiFine download page and download the installer.",
                         "1. افتح صفحة تنزيل OptiFine ونزّل المثبّت."
                     ))
+                    .size(14)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .shaping(widget::text::Shaping::Advanced),
                     widget::text(tr(
                         lang,
                         "WARNING: Make sure to download the correct version. You may need to click 'Show all versions'",
                         "تحذير: تأكد من تنزيل الإصدار الصحيح. قد تحتاج إلى النقر على «إظهار كل الإصدارات»"
                     ))
+                    .size(12)
+                    .style(|t: &LauncherTheme| widget::text::Style {
+                        color: Some(t.accent_amber()),
+                    })
                     .shaping(widget::text::Shaping::Advanced),
                     widget::button(
                         widget::text(tr(lang, "Open download page", "فتح صفحة التنزيل"))
+                            .size(13)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .on_press(Message::CoreOpenLink(self.get_url().to_owned()))
+                    .padding([8, 16])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(Message::CoreOpenLink(self.get_url().to_owned()))
                 ]
-                .padding(10)
                 .spacing(10)
-            ),
+            )
+            .padding(16)
+            .width(Length::Fill)
+            .style(LauncherTheme::style_card),
             widget::container(
                 column![
                     widget::text(tr(lang, "2. Select the installer file", "2. اختر ملف المثبّت"))
+                        .size(14)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
                         .shaping(widget::text::Shaping::Advanced),
                     widget::checkbox(
                         tr(lang, "Delete installer after use", "حذف المثبّت بعد الاستخدام"),
                         delete_installer
                     )
-                        .size(14)
-                        .text_size(14)
-                        .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-                        .on_toggle(|t| InstallOptifineMessage::DeleteInstallerToggle(t).into()),
+                    .text_shaping(widget::text::Shaping::Advanced)
+                    .size(14)
+                    .text_size(14)
+                    .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
+                    .on_toggle(|t| InstallOptifineMessage::DeleteInstallerToggle(t).into()),
                     widget::button(
                         widget::text(tr(lang, "Select File", "اختيار ملف"))
+                            .size(13)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                        .on_press(InstallOptifineMessage::SelectInstallerStart.into())
+                    .padding([9, 18])
+                    .style(LauncherTheme::style_button_primary)
+                    .on_press(InstallOptifineMessage::SelectInstallerStart.into())
                 ]
-                .padding(10)
                 .spacing(10)
             )
+            .padding(16)
+            .width(Length::Fill)
+            .style(LauncherTheme::style_card_accent)
         ]
+        .padding(14)
+        .spacing(12)
         .width(Length::Fill)
         .height(Length::Fill)
     }
