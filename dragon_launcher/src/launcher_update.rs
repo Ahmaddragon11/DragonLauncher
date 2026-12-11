@@ -20,6 +20,7 @@ use tokio::task::JoinError;
 pub struct AvailableUpdate {
     pub tag: String,
     pub url: String,
+    pub release_url: String,
     pub asset_name: String,
     pub asset_size: u64,
     pub updated_at: String,
@@ -28,6 +29,7 @@ pub struct AvailableUpdate {
 #[derive(Debug, Clone)]
 pub struct StagedUpdate {
     pub tag: String,
+    pub release_url: String,
     pub staged_path: PathBuf,
     #[allow(dead_code)]
     pub updated_at: String,
@@ -45,9 +47,11 @@ pub enum UpdateCheckInfo {
 
 const GITHUB_RELEASES_API: &str =
     "https://api.github.com/repos/Ahmaddragon11/DragonLauncher/releases";
+const GITHUB_RELEASES_PAGE: &str =
+    "https://github.com/Ahmaddragon11/DragonLauncher/releases";
 
 /// Checks GitHub Releases for a newer DragonLauncher version (or a newer
-/// rolling CI release asset for the same tag).
+/// rolling CI release asset for the same tag) that ships a binary for this platform.
 pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
     const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -61,8 +65,8 @@ pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
     .await
     .map_err(|_| UpdateError::Timeout("checking for launcher updates"))??;
 
-    let mut latest: Option<GithubRelease> = None;
-    let mut version: Option<semver::Version> = None;
+    let mut best: Option<(semver::Version, GithubRelease, GithubAsset)> = None;
+    let mut saw_any_valid_tag = false;
     let mut last_invalid_tag: Option<String> = None;
 
     for release in json {
@@ -73,35 +77,56 @@ pub async fn check() -> Result<UpdateCheckInfo, UpdateError> {
             last_invalid_tag = Some(release.tag_name.clone());
             continue;
         };
-        version = Some(parsed);
-        latest = Some(release);
-        break;
+        saw_any_valid_tag = true;
+        let Some(asset) = pick_platform_asset(&release.assets).cloned() else {
+            continue;
+        };
+        let is_better = match &best {
+            None => true,
+            Some((best_ver, _, best_asset)) => match parsed.cmp(best_ver) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Less => false,
+                std::cmp::Ordering::Equal => asset.updated_at > best_asset.updated_at,
+            },
+        };
+        if is_better {
+            best = Some((parsed, release, asset));
+        }
     }
 
-    let (latest, version) = match (latest, version) {
-        (Some(latest), Some(version)) => (latest, version),
-        _ => match last_invalid_tag {
-            Some(tag) => return Err(UpdateError::InvalidVersionTag(tag)),
-            None => return Err(UpdateError::NoReleases),
-        },
+    let (version, latest, matching_asset) = match best {
+        Some(found) => found,
+        None => {
+            if saw_any_valid_tag {
+                return Err(UpdateError::NoMatchingDownloadFound);
+            }
+            return match last_invalid_tag {
+                Some(tag) => Err(UpdateError::InvalidVersionTag(tag)),
+                None => Err(UpdateError::NoReleases),
+            };
+        }
     };
-
-    let matching_asset = pick_platform_asset(&latest.assets)
-        .ok_or(UpdateError::NoMatchingDownloadFound)?;
 
     let is_newer = match version.cmp(&LAUNCHER_VERSION) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => return Ok(UpdateCheckInfo::UpToDate),
-        std::cmp::Ordering::Equal => is_rolling_asset_newer(matching_asset),
+        std::cmp::Ordering::Equal => is_rolling_asset_newer(&matching_asset),
     };
 
     if !is_newer {
         return Ok(UpdateCheckInfo::UpToDate);
     }
 
+    let release_url = if latest.html_url.is_empty() {
+        format!("{GITHUB_RELEASES_PAGE}/tag/{}", latest.tag_name)
+    } else {
+        latest.html_url.clone()
+    };
+
     let available = AvailableUpdate {
         tag: latest.tag_name.clone(),
         url: matching_asset.browser_download_url.clone(),
+        release_url,
         asset_name: matching_asset.name.clone(),
         asset_size: matching_asset.size,
         updated_at: matching_asset.updated_at.clone(),
@@ -118,14 +143,24 @@ fn parse_release_tag(raw: &str) -> Option<semver::Version> {
     if let Some(stripped) = tag.strip_prefix('v').or_else(|| tag.strip_prefix('V')) {
         tag = stripped.to_owned();
     }
-    if tag.chars().filter(|n| *n == '.').count() == 1 {
-        tag.push_str(".0");
-    }
     if tag
         .trim_end_matches(|c: char| c.is_numeric())
         .ends_with("-D")
     {
         return None;
+    }
+    // Strip rolling CI short-SHA suffixes like `0.6.0-abc1234` so they compare
+    // as equal to `0.6.0` (where timestamp check handles rolling builds) rather
+    // than semver pre-releases lower than `0.6.0`.
+    if let Some((base, suffix)) = tag.split_once('-')
+        && suffix.len() >= 6
+        && suffix.len() <= 12
+        && suffix.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        tag = base.to_owned();
+    }
+    if tag.chars().filter(|n| *n == '.').count() == 1 {
+        tag.push_str(".0");
     }
     semver::Version::parse(&tag).ok()
 }
@@ -228,6 +263,7 @@ pub async fn download_to_staging(update: AvailableUpdate) -> Result<StagedUpdate
         info!("Using already-staged launcher update {}", update.tag);
         return Ok(StagedUpdate {
             tag: update.tag,
+            release_url: update.release_url,
             staged_path: staged_bin_path,
             updated_at: update.updated_at,
         });
@@ -246,6 +282,21 @@ pub async fn download_to_staging(update: AvailableUpdate) -> Result<StagedUpdate
     )
     .await
     .map_err(|_| UpdateError::Timeout("downloading new launcher version"))??;
+
+    // Verify downloaded file is complete before replacing any staged binary.
+    let downloaded_size = tokio::fs::metadata(&part_target)
+        .await
+        .path(&part_target)?
+        .len();
+    if downloaded_size == 0
+        || (update.asset_size > 0 && downloaded_size != update.asset_size)
+    {
+        _ = tokio::fs::remove_file(&part_target).await;
+        return Err(UpdateError::IncompleteDownload {
+            expected: update.asset_size,
+            actual: downloaded_size,
+        });
+    }
 
     tokio::fs::rename(&part_target, &raw_target)
         .await
@@ -307,6 +358,7 @@ pub async fn download_to_staging(update: AvailableUpdate) -> Result<StagedUpdate
     info!("Launcher update {} staged at {:?}", update.tag, staged_bin_path);
     Ok(StagedUpdate {
         tag: update.tag,
+        release_url: update.release_url,
         staged_path: staged_bin_path,
         updated_at: update.updated_at,
     })
@@ -368,6 +420,8 @@ pub fn apply_staged_update(staged: &StagedUpdate, relaunch: bool) -> Result<(), 
             String::new()
         };
 
+        // Use copy /Y + del instead of move /Y so updates work reliably even
+        // when %APPDATA% (C:) and the launcher executable (e.g. D:) are on different drives.
         let script = format!(
             "@echo off\r\n\
              setlocal\r\n\
@@ -379,8 +433,11 @@ pub fn apply_staged_update(staged: &StagedUpdate, relaunch: bool) -> Result<(), 
              )\r\n\
              :replace\r\n\
              for /L %%j in (1,1,15) do (\r\n\
-               move /Y \"{staged_str}\" \"{target_str}\" >nul 2>&1\r\n\
-               if not errorlevel 1 goto :done\r\n\
+               copy /Y \"{staged_str}\" \"{target_str}\" >nul 2>&1\r\n\
+               if not errorlevel 1 (\r\n\
+                 del /F /Q \"{staged_str}\" >nul 2>&1\r\n\
+                 goto :done\r\n\
+               )\r\n\
                timeout /t 1 /nobreak >nul\r\n\
              )\r\n\
              :done\r\n\
@@ -448,6 +505,7 @@ pub async fn install(url: String, progress: Sender<GenericProgress>) -> Result<(
     let staged = download_to_staging(AvailableUpdate {
         tag: "latest".to_owned(),
         url,
+        release_url: GITHUB_RELEASES_PAGE.to_owned(),
         asset_name,
         asset_size: 0,
         updated_at: String::new(),
@@ -512,6 +570,8 @@ pub enum UpdateError {
     UnknownFileExtension(String),
     #[error("{ERR_PREFIX}timed out while {0}")]
     Timeout(&'static str),
+    #[error("{ERR_PREFIX}incomplete download (got {actual} bytes, expected {expected} bytes)")]
+    IncompleteDownload { expected: u64, actual: u64 },
     #[error("{ERR_PREFIX}no usable release tag could be parsed (last seen: {0})")]
     InvalidVersionTag(String),
     #[error("{ERR_PREFIX}downloaded update did not contain the launcher executable at:\n{0:?}")]
@@ -529,6 +589,8 @@ impl_3_errs_jri!(UpdateError, Json, Request, Io);
 #[derive(Deserialize)]
 struct GithubRelease {
     tag_name: String,
+    #[serde(default)]
+    html_url: String,
     assets: Vec<GithubAsset>,
     #[serde(default)]
     draft: bool,
@@ -536,7 +598,7 @@ struct GithubRelease {
     prerelease: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct GithubAsset {
     name: String,
     browser_download_url: String,
@@ -558,6 +620,10 @@ mod tests {
         );
         assert_eq!(
             parse_release_tag("v0.6"),
+            Some(semver::Version::new(0, 6, 0))
+        );
+        assert_eq!(
+            parse_release_tag("v0.6.0-a1b2c3d"),
             Some(semver::Version::new(0, 6, 0))
         );
         assert_eq!(parse_release_tag("v0.5.4-D"), None);

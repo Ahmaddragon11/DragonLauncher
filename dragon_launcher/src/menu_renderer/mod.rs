@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod create;
+mod duplicate;
 mod edit_instance;
 mod launch;
 mod log;
@@ -35,7 +36,7 @@ pub(crate) use launch::{
     INSTANCE_ICON_CHOICES, edition_icon_id, files_navigate, instance_icon_handle,
     instance_icon_id, instance_skin_path, invalidate_screenshots_cache, set_instance_icon,
 };
-pub use onboarding::changelog;
+pub use onboarding::{IMG_LOGO, changelog};
 
 /// Pick the localized string for the active UI language ("ar" = Arabic).
 pub fn tr<'a>(lang: &str, en: &'a str, ar: &'a str) -> &'a str {
@@ -513,16 +514,124 @@ pub fn back_to_launch_screen(message: Option<InfoMessage>) -> Message {
 }
 
 impl<T: Progress> ProgressBar<T> {
+    /// Fraction in `0.0..=1.0` (guards against `total == 0` and overshoot).
+    pub fn fraction(&self) -> f32 {
+        let total = T::total();
+        if total <= f32::EPSILON {
+            return 0.0;
+        }
+        (self.num / total).clamp(0.0, 1.0)
+    }
+
     pub fn view(&'_ self) -> Column<'_> {
         let total = T::total();
-        column![widget::progress_bar(0.0..=total, self.num)]
-            .push_maybe(
-                self.message
-                    .as_deref()
-                    .map(|m| widget::text(m).shaping(widget::text::Shaping::Advanced)),
-            )
+        let percent = (self.fraction() * 100.0).round() as u32;
+        column![
+            row![
+                widget::text(self.message.as_deref().unwrap_or(""))
+                    .size(13)
+                    .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                    .shaping(widget::text::Shaping::Advanced)
+                    .width(Length::Fill),
+                widget::text(format!("{percent}%"))
+                    .size(13)
+                    .font(FONT_MONO)
+                    .style(|t: &LauncherTheme| widget::text::Style {
+                        color: Some(t.accent_primary()),
+                    }),
+            ]
             .spacing(10)
+            .align_y(Alignment::Center),
+            widget::progress_bar(0.0..=total, self.num.clamp(0.0, total)).height(10),
+        ]
+        .spacing(8)
     }
+}
+
+/// A centered glass card used by every long-running download / install
+/// screen (Forge, NeoForge, Fabric, Java, modpacks, mod updates...).
+///
+/// It is drawn on an opaque surface so it stays readable even when the
+/// window opacity setting is lowered.
+pub fn progress_card<'a>(
+    title: String,
+    subtitle: &'a str,
+    sections: Vec<(String, Element<'a>)>,
+    tick_timer: usize,
+    footer: Option<Element<'a>>,
+) -> Element<'a> {
+    let phase = LauncherTheme::pulse_wave(tick_timer);
+    let dots = LauncherTheme::anim_wave_dots(tick_timer);
+
+    let header = row![
+        widget::container(icons::download_s(20).style(|t: &LauncherTheme| {
+            widget::text::Style {
+                color: Some(t.accent_primary()),
+            }
+        }))
+        .width(46)
+        .height(46)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(move |t: &LauncherTheme| t.style_card_pulse(phase)),
+        column![
+            widget::text(title)
+                .size(20)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .shaping(widget::text::Shaping::Advanced),
+            widget::text(subtitle)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .spacing(3)
+        .width(Length::Fill),
+        widget::text(dots)
+            .size(13)
+            .font(FONT_MONO)
+            .style(|t: &LauncherTheme| widget::text::Style {
+                color: Some(t.accent_primary()),
+            }),
+    ]
+    .spacing(14)
+    .align_y(Alignment::Center);
+
+    let mut body = column![header, widget::horizontal_rule(1).style(barthin)].spacing(16);
+    for (label, section) in sections {
+        body = body.push(
+            column![]
+                .push_maybe((!label.is_empty()).then(|| {
+                    widget::text(label)
+                        .size(13)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
+                        .shaping(widget::text::Shaping::Advanced)
+                }))
+                .push(section)
+                .spacing(8),
+        );
+    }
+    let body = body.push_maybe(footer);
+
+    widget::container(
+        widget::container(body)
+            .padding(24)
+            .max_width(620)
+            .style(|t: &LauncherTheme| {
+                let mut s = t.style_card_accent();
+                s.background = Some(iced::Background::Color(t.get(Color::Dark)));
+                s
+            }),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .padding(24)
+    .center_x(Length::Fill)
+    .center_y(Length::Fill)
+    .style(|t: &LauncherTheme| widget::container::Style {
+        background: Some(iced::Background::Color(t.get(Color::ExtraDark))),
+        ..Default::default()
+    })
+    .into()
 }
 
 impl MenuCurseforgeManualDownload {

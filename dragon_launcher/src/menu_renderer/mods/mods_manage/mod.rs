@@ -2,7 +2,7 @@ use crate::{
     icons,
     menu_renderer::{
         CTXI_SIZE, Column, Element, back_to_launch_screen, barthin, button_with_icon, ctx_button,
-        ctx_button_empty, ctx_button_icon, dots, offsetbox, onboarding::IMG_LOGO,
+        ctx_button_empty, ctx_button_icon, dots, offsetbox, onboarding::IMG_LOGO, progress_card,
         subbutton_with_icon, tr, tsubtitle, view_info_message_lang,
     },
     message_handler::ForgeKind,
@@ -34,15 +34,20 @@ impl MenuEditMods {
         window_height: f32,
     ) -> Element<'a> {
         if let Some(progress) = &self.updates.progress {
-            return column![
-                widget::text(tr(&self.ui_lang, "Updating mods", "جارٍ تحديث المودات"))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                progress.view()
-            ]
-            .padding(16)
-            .spacing(12)
-            .into();
+            return progress_card(
+                tr(&self.ui_lang, "Updating Mods", "جارٍ تحديث المودات").to_owned(),
+                tr(
+                    &self.ui_lang,
+                    "Downloading the latest compatible versions for this instance...",
+                    "جارٍ تنزيل أحدث الإصدارات المتوافقة لهذه النسخة...",
+                ),
+                vec![(
+                    tr(&self.ui_lang, "Update progress", "تقدم التحديث").to_owned(),
+                    progress.view().into(),
+                )],
+                tick_timer,
+                None,
+            );
         }
 
         let menu_main = widget::Column::new()
@@ -318,6 +323,20 @@ impl MenuEditMods {
                     .style(LauncherTheme::style_button_primary)
                     .on_press(InstallModsMessage::Open.into()),
                     button_with_icon(
+                        icons::refresh_s(13),
+                        tr(&self.ui_lang, "Check Mod Updates", "فحص تحديثات المودات"),
+                        13,
+                    )
+                    .padding([8, 12])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press_maybe(
+                        self.updates
+                            .check_handle
+                            .is_none()
+                            .then_some(ManageModsMessage::UpdateCheck.into())
+                    ),
+                    button_with_icon(
                         icons::file_jar(),
                         tr(&self.ui_lang, "Jarmod Patches", "باتشات Jarmod"),
                         13,
@@ -328,8 +347,9 @@ impl MenuEditMods {
                     .on_press(ManageJarModsMessage::Open.into()),
                 ]
                 .spacing(6),
-                self.get_profiles_pane(selected_instance),
                 self.get_mod_update_pane(tick_timer),
+                self.get_collections_pane(),
+                self.get_profiles_pane(selected_instance),
             ]
             .padding(12)
             .spacing(10),
@@ -339,15 +359,101 @@ impl MenuEditMods {
         .height(Length::Fill)
     }
 
+    fn get_collections_pane(&self) -> Column<'_> {
+        let lang = &self.ui_lang;
+        let collections = global_mod_collections();
+        let mut col = column![
+            widget::horizontal_rule(1).style(barthin),
+            row![
+                icons::file_zip_s(13).style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                }),
+                widget::text(tr(lang, "Mod Collections", "مجموعات المودات"))
+                    .size(14)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+            widget::text(tr(
+                lang,
+                "Reusable mod bundles you can install into any instance.",
+                "مجموعات مودات جاهزة يمكنك تركيبها في أي نسخة.",
+            ))
+            .size(11)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
+            button_with_icon(
+                icons::new_s(12),
+                tr(lang, "Create Collection...", "إنشاء مجموعة جديدة..."),
+                12,
+            )
+            .padding([6, 10])
+            .width(Length::Fill)
+            .style(LauncherTheme::style_button_glass)
+            .on_press(EditPresetsMessage::Open.into()),
+        ]
+        .spacing(6);
+
+        if collections.is_empty() {
+            col = col.push(
+                widget::text(tr(
+                    lang,
+                    "No saved collections yet.",
+                    "لا توجد مجموعات محفوظة بعد.",
+                ))
+                .size(11)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+            );
+        } else {
+            for path in collections {
+                let name = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "collection".to_owned());
+                col = col.push(
+                    row![
+                        widget::button(
+                            row![
+                                icons::download_s(11),
+                                widget::text(name)
+                                    .size(12)
+                                    .wrapping(widget::text::Wrapping::None)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            ]
+                            .spacing(6)
+                            .align_y(Alignment::Center),
+                        )
+                        .width(Length::Fill)
+                        .padding([5, 8])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(ManageModsMessage::ApplyCollection(path.clone()).into()),
+                        widget::button(icons::bin_s(11))
+                            .padding([5, 7])
+                            .style(LauncherTheme::style_button_danger)
+                            .on_press(ManageModsMessage::DeleteCollection(path).into()),
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center),
+                );
+            }
+        }
+
+        col
+    }
+
     fn get_profiles_pane(&self, selected_instance: &Instance) -> Column<'_> {
         let mut col = column![
+            widget::horizontal_rule(1).style(barthin),
             widget::text(tr(&self.ui_lang, "Mod profiles", "بروفايلات المودات"))
-                .size(16)
+                .size(14)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             widget::text(tr(
                 &self.ui_lang,
-                "Save the currently enabled downloaded mods as a named set, then re-apply it anytime.",
-                "احفظ المودات المنزّلة المفعّلة حاليًا كمجموعة باسم، ثم أعِد تطبيقها في أي وقت.",
+                "Save enabled mods in this instance to toggle between sets.",
+                "احفظ المودات المفعّلة في هذه النسخة للتبديل بينها.",
             ))
             .size(11)
             .style(tsubtitle)
@@ -357,10 +463,12 @@ impl MenuEditMods {
                 tr(&self.ui_lang, "Save current set...", "حفظ المجموعة الحالية..."),
                 12,
             )
-                .padding([4, 8])
-                .on_press(ManageModsMessage::SaveProfile.into()),
+            .padding([5, 10])
+            .width(Length::Fill)
+            .style(LauncherTheme::style_button_glass)
+            .on_press(ManageModsMessage::SaveProfile.into()),
         ]
-        .spacing(5);
+        .spacing(6);
 
         for path in mod_profile_files(selected_instance) {
             let name = path
@@ -374,14 +482,16 @@ impl MenuEditMods {
             col = col.push(
                 row![
                     widget::button(label_row)
-                        .width(150)
-                        .padding([4, 8])
+                        .width(Length::Fill)
+                        .padding([5, 8])
+                        .style(LauncherTheme::style_button_glass)
                         .on_press(ManageModsMessage::ApplyProfile(path.clone()).into()),
                     widget::button(icons::bin_s(11))
-                        .padding([4, 6])
+                        .padding([5, 7])
+                        .style(LauncherTheme::style_button_danger)
                         .on_press(ManageModsMessage::DeleteProfile(path).into()),
                 ]
-                .spacing(5),
+                .spacing(4),
             );
         }
 
@@ -391,83 +501,115 @@ impl MenuEditMods {
     fn get_mod_update_pane(&'_ self, tick_timer: usize) -> Column<'_> {
         if self.updates.check_handle.is_some() {
             column![
-                widget::text(format!(
-                    "{}{}",
-                    tr(
-                        &self.ui_lang,
-                        "Checking for mod updates",
-                        "جارٍ فحص تحديثات المودات"
-                    ),
-                    dots(tick_timer)
-                ))
-                .size(12)
-                .shaping(widget::text::Shaping::Advanced)
+                widget::container(
+                    row![
+                        icons::refresh_s(12).style(|t: &LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_primary()),
+                        }),
+                        widget::text(format!(
+                            "{}{}",
+                            tr(
+                                &self.ui_lang,
+                                "Checking updates",
+                                "جارٍ فحص التحديثات"
+                            ),
+                            dots(tick_timer)
+                        ))
+                        .size(12)
+                        .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                        .shaping(widget::text::Shaping::Advanced),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                )
+                .padding([8, 10])
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card_inner),
             ]
         } else if self.updates.available.is_empty() {
             column![]
         } else {
+            let phase = LauncherTheme::pulse_wave(tick_timer);
             column![
-                widget::horizontal_rule(1),
-                widget::text(format!(
-                    "{} {}",
-                    self.updates.available.len(),
-                    tr(
-                        &self.ui_lang,
-                        if self.updates.available.len() == 1 {
-                            "mod update available"
-                        } else {
-                            "mod updates available"
-                        },
-                        if self.updates.available.len() == 1 {
-                            "تحديث مود متاح"
-                        } else {
-                            "تحديثات مودات متاحة"
-                        },
-                    )
-                ))
-                .size(15)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::text(tr(
-                    &self.ui_lang,
-                    "Checked updates will be installed. Uncheck a mod to skip it.",
-                    "ستُثبَّت التحديثات المحددة. ألغِ تحديد مود لتخطيه.",
-                ))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::column(self.updates.available.iter().enumerate().map(
-                    |(i, (id, update_name, is_enabled))| {
-                        let title = self
-                            .file_data
-                            .mod_index
-                            .mods
-                            .get(id)
-                            .map_or_default(|n| &*n.name);
+                widget::container(
+                    column![
+                        row![
+                            widget::container(
+                                widget::text(self.updates.available.len().to_string())
+                                    .size(11)
+                            )
+                            .padding([2, 7])
+                            .style(LauncherTheme::style_badge_green),
+                            widget::text(tr(
+                                &self.ui_lang,
+                                if self.updates.available.len() == 1 {
+                                    "Update available"
+                                } else {
+                                    "Updates available"
+                                },
+                                if self.updates.available.len() == 1 {
+                                    "تحديث متاح"
+                                } else {
+                                    "تحديثات متاحة"
+                                },
+                            ))
+                            .size(13)
+                            .style(|t: &LauncherTheme| t.style_text(Color::White))
+                            .shaping(widget::text::Shaping::Advanced),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center),
+                        widget::column(self.updates.available.iter().enumerate().map(
+                            |(i, (id, update_name, is_enabled))| {
+                                let title = self
+                                    .file_data
+                                    .mod_index
+                                    .mods
+                                    .get(id)
+                                    .map_or_default(|n| &*n.name);
 
-                        let toggle = move |b| ManageModsMessage::UpdateCheckToggle(i, b).into();
+                                let toggle = move |b| ManageModsMessage::UpdateCheckToggle(i, b).into();
 
-                        widget::mouse_area(row![
-                            widget::checkbox("", *is_enabled).on_toggle(toggle),
-                            column![
-                                widget::text(title).size(12),
-                                widget::text!("{update_name}").size(10).style(tsubtitle)
-                            ]
-                        ])
-                        .on_press(toggle(!*is_enabled))
-                        .into()
-                    }
-                ))
-                .spacing(5),
-                button_with_icon(
-                    icons::version_download(),
-                    tr(&self.ui_lang, "Update", "تحديث"),
-                    16,
+                                widget::mouse_area(
+                                    row![
+                                        widget::checkbox("", *is_enabled)
+                                            .size(14)
+                                            .on_toggle(toggle),
+                                        column![
+                                            widget::text(title)
+                                                .size(12)
+                                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                                .shaping(widget::text::Shaping::Advanced),
+                                            widget::text!("→ {update_name}")
+                                                .size(10)
+                                                .style(tsubtitle),
+                                        ]
+                                        .spacing(1),
+                                    ]
+                                    .spacing(6)
+                                    .align_y(Alignment::Center),
+                                )
+                                .on_press(toggle(!*is_enabled))
+                                .into()
+                            }
+                        ))
+                        .spacing(5),
+                        button_with_icon(
+                            icons::version_download_s(13),
+                            tr(&self.ui_lang, "Update Selected", "تحديث المحدد"),
+                            13,
+                        )
+                        .padding([7, 12])
+                        .width(Length::Fill)
+                        .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, phase))
+                        .on_press(ManageModsMessage::UpdatePerform.into()),
+                    ]
+                    .spacing(8),
                 )
-                .on_press(ManageModsMessage::UpdatePerform.into()),
+                .padding(10)
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card_accent),
             ]
-            .padding(5)
-            .spacing(10)
-            .width(MODS_SIDEBAR_WIDTH)
         }
     }
 
@@ -1038,6 +1180,43 @@ fn mod_profile_files(instance: &Instance) -> Vec<std::path::PathBuf> {
             cache.clear();
         }
         cache.insert(dir, (Instant::now(), files.clone()));
+    }
+    files
+}
+
+fn global_mod_collections() -> Vec<std::path::PathBuf> {
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+
+    static CACHE: LazyLock<Mutex<Option<(Instant, Vec<std::path::PathBuf>)>>> =
+        LazyLock::new(|| Mutex::new(None));
+
+    if let Ok(cache) = CACHE.lock()
+        && let Some((at, files)) = cache.as_ref()
+        && at.elapsed() < Duration::from_secs(2)
+    {
+        return files.clone();
+    }
+
+    let dir = ql_core::LAUNCHER_DIR.join("collections");
+    let files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .map(|read_dir| {
+            let mut list: Vec<std::path::PathBuf> = read_dir
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("qmp"))
+                })
+                .collect();
+            list.sort();
+            list
+        })
+        .unwrap_or_default();
+
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((Instant::now(), files.clone()));
     }
     files
 }

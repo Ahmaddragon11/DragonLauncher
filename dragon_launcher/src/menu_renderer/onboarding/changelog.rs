@@ -11,23 +11,23 @@ pub fn changelog(config: &LauncherConfig) -> Element<'static> {
 
     let items: &[&str] = if lang == "ar" {
         &[
-            "ثيمات داكنة مميزة جديدة: سماوي الأوبسيديان، بنفسجي الفراغ، قمر الدم",
-            "دعم كامل للغة العربية مع اتجاه RTL (الشريط الجانبي يمينًا)",
-            "أيقونات بلوكات جاهزة لكل نسخة وسكن خاص لكل نسخة",
-            "تبويبات: الملفات، العوالم مع النسخ الاحتياطي، اللقطات مع الحذف",
-            "بروفايلات مودات، كشف التكرار، وبريسيتات أداء RAM",
-            "لوحة تخزين وتحليلات أعطال في السجلات",
-            "تحسينات أداء واستهلاك ذاكرة في كل الشاشات",
+            "شاشة بداية متحركة عند تشغيل اللانشر مع أنيميشن سلس وتصميم Dragon Aurora",
+            "تنظيم جديد للشريط الجانبي مع إصلاح نظام المجلدات والمجلدات الفرعية وفتح/طي الكل",
+            "ميزة نسخ النسخ مع التخصيص (المودات، الإعدادات، العوالم، الحزم، اللقطات) واللصق داخل أي مجلد",
+            "إصلاح متجر المودات بالكامل: ثبات التمرير عند التحميل، حالة التحميل والتثبيت، وعدم العودة للمودات عند تثبيت المودباكات",
+            "فحص وتحديث تلقائي للمودات لكل نسخة مع زر تحديث فوري لكل مود ومجموعات مودات جاهزة قابلة للتركيب في أي نسخة",
+            "إصلاح مثبّت Forge و NeoForge وإعادة تصميم جميع شاشات التحميل والتثبيت ببطاقات زجاجية واضحة",
+            "تحسين نظام التحديث التلقائي من GitHub مع التحقق من سلامة الملف وإعادة المحاولة وملاحظات الإصدار",
         ]
     } else {
         &[
-            "New distinctive dark themes: Obsidian Cyan, Void Violet, Blood Moon",
-            "Full Arabic support with RTL layout (sidebar on the right)",
-            "Ready-made block icons and per-instance skins",
-            "Tabs: Files, Worlds with backups, Screenshots with delete",
-            "Mod profiles, duplicate detector, and RAM performance presets",
-            "Storage dashboard and crash hints in Logs",
-            "Performance and memory improvements across all screens",
+            "Animated startup splash screen with smooth cubic ease-out progress and Dragon Aurora glow",
+            "Reorganized left sidebar with fixed in-place folder deletion, subfolders, counts, and Expand/Collapse All",
+            "Instance Duplicate / Copy with Customization (Mods, Configs, Worlds, Packs, Screenshots) and Paste into any folder",
+            "Fixed Mod Store: preserved scroll position while downloading, live animated Installing/Installed states, and Modpacks stay in Modpacks",
+            "Automatic per-instance mod update checks with one-click per-mod updates and reusable global Mod Collections",
+            "Fixed Forge & NeoForge installers (async execution, proper Java selection, accurate progress) and unified opaque download cards",
+            "Hardened GitHub auto-updater with download size verification, Retry on error, release notes link, and cross-drive Windows updates",
         ]
     };
 

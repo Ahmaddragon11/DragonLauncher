@@ -145,6 +145,18 @@ impl Launcher {
                     MenuEditMods::update_locally_installed_mods(&mod_index, instance, *n)
                 }));
 
+            let has_downloaded_mods = !mod_index.mods.is_empty();
+            let (auto_update_task, check_handle) = if has_downloaded_mods {
+                let (task, handle) = Task::perform(
+                    ql_mod_manager::store::check_for_updates(instance.clone()),
+                    |n| ManageModsMessage::UpdateCheckResult(n.strerr()).into(),
+                )
+                .abortable();
+                (task, Some(handle.abort_on_drop()))
+            } else {
+                (Task::none(), None)
+            };
+
             let locally_installed_mods = HashSet::new();
 
             this.state = State::EditMods(Box::new(MenuEditMods {
@@ -159,7 +171,8 @@ impl Launcher {
                 updates: EditModsUpdates {
                     available: Vec::new(),
                     progress: None,
-                    check_handle: None,
+                    check_handle,
+                    silent_check: true,
                 },
                 ui_state: EditModsUiState {
                     info_message,
@@ -180,7 +193,7 @@ impl Launcher {
                 content_filter: None,
             }));
 
-            Ok(Task::batch([update_local_mods_task]))
+            Ok(Task::batch([update_local_mods_task, auto_update_task]))
         }
         match block_on(inner(self, msg)) {
             Ok(n) => n,
@@ -269,7 +282,7 @@ impl Launcher {
         }
     }
 
-    fn load_qmp_from_path(&mut self, path: &Path) -> Task<Message> {
+    pub(crate) fn load_qmp_from_path(&mut self, path: &Path) -> Task<Message> {
         let file = match std::fs::read(path) {
             Ok(n) => n,
             Err(err) => {

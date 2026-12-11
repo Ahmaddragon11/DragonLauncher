@@ -8,7 +8,7 @@ use ql_mod_manager::loaders::fabric::{self, FabricVersionList, FabricVersionList
 use crate::state::{InstallPaperMessage, MenuInstallPaper};
 use crate::{
     icons,
-    menu_renderer::{Element, back_button_lang, button_with_icon, tr},
+    menu_renderer::{Element, back_button_lang, button_with_icon, progress_card, tr},
     state::{
         InstallFabricMessage, InstallOptifineMessage, ManageModsMessage, MenuInstallFabric,
         MenuInstallForge, MenuInstallOptifine, Message,
@@ -18,38 +18,61 @@ use crate::{
 use crate::{menu_renderer::Column, stylesheet::color::Color};
 
 impl MenuInstallOptifine {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, tick_timer: usize) -> Element<'_> {
         match self {
-            MenuInstallOptifine::InstallingB173 { ui_lang } => column![
-                widget::text(if ui_lang == "ar" {
-                    "جارٍ تثبيت OptiFine للإصدار Beta 1.7.3...".to_string()
-                } else {
-                    "Installing OptiFine for Beta 1.7.3...".to_string()
-                })
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced)
-            ]
-            .padding(10),
+            MenuInstallOptifine::InstallingB173 { ui_lang } => progress_card(
+                tr(
+                    ui_lang,
+                    "Installing OptiFine (Beta 1.7.3)",
+                    "جارٍ تثبيت OptiFine لإصدار Beta 1.7.3",
+                )
+                .to_owned(),
+                tr(
+                    ui_lang,
+                    "Patching the client jar...",
+                    "جارٍ تعديل ملف اللعبة...",
+                ),
+                vec![(
+                    String::new(),
+                    widget::progress_bar(0.0..=1.0, LauncherTheme::pulse_wave(tick_timer))
+                        .height(10)
+                        .into(),
+                )],
+                tick_timer,
+                Some(install_hint(ui_lang)),
+            ),
             MenuInstallOptifine::Installing {
                 ui_lang,
                 optifine_install_progress,
                 java_install_progress,
                 is_java_being_installed,
                 ..
-            } => column![
-                widget::text(tr(ui_lang, "Installing OptiFine", "جارٍ تثبيت OptiFine"))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                optifine_install_progress.view()
-            ]
-            .push_maybe(
-                java_install_progress
+            } => {
+                let mut sections: Vec<(String, Element<'_>)> = vec![(
+                    tr(ui_lang, "OptiFine Installer", "مثبّت OptiFine").to_owned(),
+                    optifine_install_progress.view().into(),
+                )];
+                if let Some(java) = java_install_progress
                     .as_ref()
                     .filter(|_| *is_java_being_installed)
-                    .map(|java| java.view()),
-            )
-            .padding(10)
-            .spacing(10),
+                {
+                    sections.push((
+                        tr(ui_lang, "Downloading Java", "تنزيل Java").to_owned(),
+                        java.view().into(),
+                    ));
+                }
+                progress_card(
+                    tr(ui_lang, "Installing OptiFine", "جارٍ تثبيت OptiFine").to_owned(),
+                    tr(
+                        ui_lang,
+                        "Extracting and configuring OptiFine for this instance...",
+                        "جارٍ استخراج وإعداد OptiFine لهذه النسخة...",
+                    ),
+                    sections,
+                    tick_timer,
+                    Some(install_hint(ui_lang)),
+                )
+            }
             MenuInstallOptifine::Choosing {
                 ui_lang,
                 delete_installer,
@@ -73,12 +96,12 @@ impl MenuInstallOptifine {
                             .shaping(widget::text::Shaping::Advanced)
                         ))
                     )]
+                    .into()
                 } else {
-                    menu
+                    menu.into()
                 }
             }
         }
-        .into()
     }
 
     fn install_optifine_screen<'a>(
@@ -174,19 +197,12 @@ impl MenuInstallFabric {
                 ui_lang, is_quilt, ..
             } => {
                 let loader_name = if *is_quilt { "Quilt" } else { "Fabric" };
-                let dots = ".".repeat((tick_timer % 3) + 1);
-                let text = if ui_lang == "ar" {
-                    format!("جارٍ تحميل قائمة إصدارات {loader_name}{dots}")
+                let title = if ui_lang == "ar" {
+                    format!("جارٍ تحميل إصدارات {loader_name}")
                 } else {
-                    format!("Loading {loader_name} version list{dots}")
+                    format!("Loading {loader_name} versions")
                 };
-
-                column![
-                    back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
-                    widget::text(text)
-                        .size(20)
-                        .shaping(widget::text::Shaping::Advanced)
-                ]
+                loading_card(ui_lang, &title, tick_timer)
             }
             MenuInstallFabric::Loaded {
                 ui_lang,
@@ -194,28 +210,34 @@ impl MenuInstallFabric {
                 backend,
                 ..
             } => {
-                column![
-                    widget::text(if ui_lang == "ar" {
-                        format!("جارٍ تثبيت {backend}...")
-                    } else {
-                        format!("Installing {backend}...")
-                    })
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                    progress.view(),
-                ]
+                let title = if ui_lang == "ar" {
+                    format!("جارٍ تثبيت {backend}")
+                } else {
+                    format!("Installing {backend}")
+                };
+                progress_card(
+                    title,
+                    tr(
+                        ui_lang,
+                        "Downloading loader libraries and setting up the instance...",
+                        "جارٍ تنزيل مكتبات المحمّل وإعداد النسخة...",
+                    ),
+                    vec![(
+                        tr(ui_lang, "Mod loader", "محمّل المودات").to_owned(),
+                        progress.view().into(),
+                    )],
+                    tick_timer,
+                    Some(install_hint(ui_lang)),
+                )
             }
             MenuInstallFabric::Unsupported { ui_lang, is_quilt } => {
                 let loader_name = if *is_quilt { "Quilt" } else { "Fabric" };
-                column![
-                    back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
-                    widget::text(if ui_lang == "ar" {
-                        format!("{loader_name} غير مدعوم لإصدار Minecraft هذا.")
-                    } else {
-                        format!("{loader_name} is unsupported for this Minecraft version.")
-                    })
-                    .shaping(widget::text::Shaping::Advanced)
-                ]
+                let msg = if ui_lang == "ar" {
+                    format!("{loader_name} غير مدعوم لإصدار Minecraft هذا.")
+                } else {
+                    format!("{loader_name} is unsupported for this Minecraft version.")
+                };
+                unsupported_card(ui_lang, msg)
             }
             MenuInstallFabric::Loaded {
                 ui_lang,
@@ -223,15 +245,12 @@ impl MenuInstallFabric {
                 backend,
                 ..
             } => {
-                column![
-                    back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
-                    widget::text(if ui_lang == "ar" {
-                        format!("{backend} غير مدعوم لإصدار Minecraft هذا.")
-                    } else {
-                        format!("{backend} is unsupported for this Minecraft version.")
-                    })
-                    .shaping(widget::text::Shaping::Advanced)
-                ]
+                let msg = if ui_lang == "ar" {
+                    format!("{backend} غير مدعوم لإصدار Minecraft هذا.")
+                } else {
+                    format!("{backend} is unsupported for this Minecraft version.")
+                };
+                unsupported_card(ui_lang, msg)
             }
             MenuInstallFabric::Loaded {
                 ui_lang,
@@ -247,10 +266,36 @@ impl MenuInstallFabric {
                 ui_lang,
             ),
         }
-        .padding(10)
-        .spacing(10)
-        .into()
     }
+}
+
+fn unsupported_card(lang: &str, msg: String) -> Element<'static> {
+    widget::container(
+        widget::container(
+            column![
+                widget::text(msg)
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
+            ]
+            .spacing(16)
+            .align_x(Alignment::Center),
+        )
+        .padding(24)
+        .max_width(520)
+        .style(|t: &LauncherTheme| {
+            let mut s = t.style_card();
+            s.background = Some(iced::Background::Color(t.get(Color::Dark)));
+            s
+        }),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(Alignment::Center)
+    .align_y(Alignment::Center)
+    .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark))
+    .into()
 }
 
 fn install_fabric_main<'a>(
@@ -259,7 +304,7 @@ fn install_fabric_main<'a>(
     fabric_version: &'a str,
     fabric_versions: &'a FabricVersionList,
     lang: &str,
-) -> widget::Column<'a, Message, LauncherTheme> {
+) -> Element<'a> {
     let picker = match fabric_versions {
         FabricVersionList::Quilt(l)
         | FabricVersionList::Fabric(l)
@@ -285,6 +330,8 @@ fn install_fabric_main<'a>(
                     "Pick an implementation of Fabric for beta 1.7.3:",
                     "اختر تنفيذًا لـ Fabric للإصدار beta 1.7.3:"
                 ))
+                .size(13)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
                 widget::pick_list(
                     [
@@ -294,10 +341,11 @@ fn install_fabric_main<'a>(
                     ],
                     Some(backend),
                     |b| InstallFabricMessage::ChangeBackend(b).into()
-                ),
+                )
+                .padding([8, 12]),
                 version_list(list, fabric_version, lang),
             ]
-            .spacing(5)
+            .spacing(8)
         }
         FabricVersionList::Both {
             legacy_fabric,
@@ -315,6 +363,8 @@ fn install_fabric_main<'a>(
                     "Pick an implementation of Fabric:",
                     "اختر تنفيذًا لـ Fabric:"
                 ))
+                .size(13)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
                 widget::pick_list(
                     [
@@ -323,28 +373,32 @@ fn install_fabric_main<'a>(
                     ],
                     Some(backend),
                     |b| InstallFabricMessage::ChangeBackend(b).into()
-                ),
+                )
+                .padding([8, 12]),
                 version_list(list, fabric_version, lang),
             ]
-            .spacing(5)
+            .spacing(8)
         }
 
         FabricVersionList::Unsupported => unreachable!(),
     };
 
-    column![
-        back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
-        widget::text(if lang == "ar" {
-            format!("تثبيت {backend} لـ «{}»", selected_instance.get_name())
-        } else {
-            format!("Install {backend} for \"{}\"", selected_instance.get_name())
-        })
-        .size(20)
-        .shaping(widget::text::Shaping::Advanced),
-        picker,
-        button_with_icon(icons::download(), tr(lang, "Install", "تثبيت"), 16)
-            .on_press(InstallFabricMessage::ButtonClicked.into()),
-    ]
+    let title = if lang == "ar" {
+        format!("تثبيت {backend} لـ «{}»", selected_instance.get_name())
+    } else {
+        format!("Install {backend} for \"{}\"", selected_instance.get_name())
+    };
+    chooser_card(
+        lang,
+        &title,
+        tr(
+            lang,
+            "Lightweight, fast mod loader. The latest version is usually recommended.",
+            "محمّل مودات خفيف وسريع. يُنصح عادةً باختيار أحدث إصدار.",
+        ),
+        picker.into(),
+        InstallFabricMessage::ButtonClicked.into(),
+    )
 }
 
 fn version_list<'a>(
@@ -358,112 +412,204 @@ fn version_list<'a>(
         },
     };
     column![
-        widget::text(tr(lang, "Version:", "الإصدار:")).shaping(widget::text::Shaping::Advanced),
-        row![widget::pick_list(list, Some(selected.clone()), |n| {
-            InstallFabricMessage::VersionSelected(n.loader.version).into()
-        })]
-        .push_maybe(list.first().filter(|n| **n == selected).map(|_| tr(
-            lang,
-            "(latest, recommended)",
-            "(الأحدث، موصى به)"
-        )))
-        .spacing(5)
+        widget::text(tr(lang, "Version", "الإصدار"))
+            .size(13)
+            .style(|t: &LauncherTheme| t.style_text(Color::White))
+            .shaping(widget::text::Shaping::Advanced),
+        row![
+            widget::pick_list(list, Some(selected.clone()), |n| {
+                InstallFabricMessage::VersionSelected(n.loader.version).into()
+            })
+            .padding([8, 12])
+        ]
+        .push_maybe(
+            list.first()
+                .filter(|n| **n == selected)
+                .map(|_| latest_badge(lang))
+        )
+        .spacing(10)
         .align_y(Alignment::Center),
     ]
-    .spacing(5)
+    .spacing(8)
 }
 
 impl MenuInstallForge {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, tick_timer: usize) -> Element<'_> {
         let lang = &self.ui_lang;
-        let main_block = column![
-            widget::text(tr(
-                lang,
-                "Installing Forge/NeoForge...",
-                "جارٍ تثبيت Forge/NeoForge..."
-            ))
-            .size(20)
-            .shaping(widget::text::Shaping::Advanced),
-            self.forge_progress.view()
-        ]
-        .spacing(10);
-
+        let mut sections: Vec<(String, Element<'_>)> = vec![(
+            tr(lang, "Mod loader", "محمّل المودات").to_owned(),
+            self.forge_progress.view().into(),
+        )];
         if self.is_java_getting_installed && self.java_progress.num < 1.0 {
-            column![
-                main_block,
-                widget::text(tr(lang, "Installing Java...", "جارٍ تثبيت Java..."))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                self.java_progress.view()
-            ]
-        } else {
-            main_block
+            sections.push((
+                tr(lang, "Downloading the required Java", "تنزيل Java المطلوبة").to_owned(),
+                self.java_progress.view().into(),
+            ));
         }
-        .padding(20)
-        .spacing(10)
-        .into()
+        progress_card(
+            tr(lang, "Installing Forge / NeoForge", "جارٍ تثبيت Forge / NeoForge").to_owned(),
+            tr(
+                lang,
+                "The official installer runs in the background. This can take a few minutes the first time.",
+                "يعمل المثبّت الرسمي في الخلفية. قد يستغرق ذلك بضع دقائق في المرة الأولى.",
+            ),
+            sections,
+            tick_timer,
+            Some(install_hint(lang)),
+        )
     }
+}
+
+fn install_hint(lang: &str) -> Element<'static> {
+    widget::container(
+        widget::text(tr(
+            lang,
+            "Tip: keep the launcher open until installation finishes. Your game files are not touched until it succeeds.",
+            "نصيحة: أبقِ اللانشر مفتوحًا حتى ينتهي التثبيت. لن تُعدَّل ملفات اللعبة حتى ينجح التثبيت.",
+        ))
+        .size(11)
+        .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+        .shaping(widget::text::Shaping::Advanced),
+    )
+    .padding([8, 12])
+    .width(Length::Fill)
+    .style(LauncherTheme::style_card_inner)
+    .into()
 }
 
 impl MenuInstallPaper {
     pub fn view(&'_ self, tick_timer: usize) -> Element<'_> {
         match self {
-            MenuInstallPaper::Loading { ui_lang, .. } => {
-                let dots = ".".repeat((tick_timer % 3) + 1);
-                let text = if ui_lang == "ar" {
-                    format!("جارٍ التحميل{dots}")
-                } else {
-                    format!("Loading{dots}")
-                };
-                column![
-                    back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
-                    widget::text(text)
-                        .size(20)
-                        .shaping(widget::text::Shaping::Advanced),
-                ]
-            }
-            .padding(10)
-            .spacing(10)
-            .into(),
+            MenuInstallPaper::Loading { ui_lang, .. } => loading_card(
+                ui_lang,
+                tr(ui_lang, "Loading Paper versions", "جارٍ تحميل إصدارات Paper"),
+                tick_timer,
+            ),
             MenuInstallPaper::Loaded {
                 ui_lang,
                 version,
                 versions,
-            } => column![
-                back_button_lang(ui_lang).on_press(ManageModsMessage::Open.into()),
-                widget::text(tr(ui_lang, "Select Version", "اختر الإصدار"))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                row![widget::pick_list(versions.clone(), Some(version), |v| {
-                    Message::InstallPaper(InstallPaperMessage::VersionSelected(v))
-                })]
-                .push_maybe(versions.first().is_some_and(|n| n == version).then_some(tr(
+            } => {
+                let is_latest = versions.first().is_some_and(|n| n == version);
+                chooser_card(
                     ui_lang,
-                    "(latest, recommended)",
-                    "(الأحدث، موصى به)"
-                )),)
-                .align_y(Alignment::Center),
-                button_with_icon(icons::download(), tr(ui_lang, "Install", "تثبيت"), 16)
-                    .on_press(Message::InstallPaper(InstallPaperMessage::ButtonClicked)),
-            ]
-            .padding(10)
-            .spacing(10)
-            .into(),
-            MenuInstallPaper::Installing { ui_lang } => {
-                let dots = ".".repeat((tick_timer % 3) + 1);
-                let text = if ui_lang == "ar" {
-                    format!("جارٍ تثبيت Paper{dots}")
-                } else {
-                    format!("Installing Paper{dots}")
-                };
-                column![
-                    widget::text(text)
-                        .size(20)
-                        .shaping(widget::text::Shaping::Advanced)
-                ]
-                .padding(10)
-                .into()
+                    tr(ui_lang, "Install Paper", "تثبيت Paper"),
+                    tr(
+                        ui_lang,
+                        "High-performance server software compatible with Bukkit/Spigot plugins.",
+                        "برنامج سيرفر عالي الأداء ومتوافق مع إضافات Bukkit/Spigot.",
+                    ),
+                    column![
+                        widget::text(tr(ui_lang, "Version", "الإصدار"))
+                            .size(13)
+                            .style(|t: &LauncherTheme| t.style_text(Color::White))
+                            .shaping(widget::text::Shaping::Advanced),
+                        row![
+                            widget::pick_list(versions.clone(), Some(version), |v| {
+                                Message::InstallPaper(InstallPaperMessage::VersionSelected(v))
+                            })
+                            .padding([8, 12])
+                        ]
+                        .push_maybe(is_latest.then(|| latest_badge(ui_lang)))
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                    ]
+                    .spacing(8)
+                    .into(),
+                    Message::InstallPaper(InstallPaperMessage::ButtonClicked),
+                )
             }
+            MenuInstallPaper::Installing { ui_lang } => progress_card(
+                tr(ui_lang, "Installing Paper", "جارٍ تثبيت Paper").to_owned(),
+                tr(
+                    ui_lang,
+                    "Downloading the server jar...",
+                    "جارٍ تنزيل ملف السيرفر...",
+                ),
+                vec![(
+                    String::new(),
+                    widget::progress_bar(0.0..=1.0, LauncherTheme::pulse_wave(tick_timer))
+                        .height(10)
+                        .into(),
+                )],
+                tick_timer,
+                None,
+            ),
         }
     }
+}
+
+fn latest_badge(lang: &str) -> Element<'static> {
+    widget::container(
+        widget::text(tr(lang, "Latest · Recommended", "الأحدث · موصى به"))
+            .size(11)
+            .shaping(widget::text::Shaping::Advanced),
+    )
+    .padding([3, 9])
+    .style(LauncherTheme::style_badge_green)
+    .into()
+}
+
+fn loading_card<'a>(lang: &str, title: &str, tick_timer: usize) -> Element<'a> {
+    progress_card(
+        title.to_owned(),
+        tr(lang, "Fetching the version list...", "جارٍ جلب قائمة الإصدارات..."),
+        vec![(
+            String::new(),
+            widget::progress_bar(0.0..=1.0, LauncherTheme::pulse_wave(tick_timer))
+                .height(10)
+                .into(),
+        )],
+        tick_timer,
+        Some(
+            back_button_lang(lang)
+                .on_press(ManageModsMessage::Open.into())
+                .into(),
+        ),
+    )
+}
+
+/// Glass "pick a version and install" card shared by Fabric/Quilt/Paper.
+fn chooser_card<'a>(
+    lang: &str,
+    title: &str,
+    subtitle: &str,
+    picker: Element<'a>,
+    install: Message,
+) -> Element<'a> {
+    let title = title.to_owned();
+    let subtitle = subtitle.to_owned();
+    column![
+        row![
+            back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
+            widget::text(title)
+                .size(20)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+        widget::container(
+            column![
+                widget::text(subtitle)
+                    .size(12)
+                    .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                    .shaping(widget::text::Shaping::Advanced),
+                picker,
+                button_with_icon(icons::download_s(14), tr(lang, "Install", "تثبيت"), 14)
+                    .padding([9, 22])
+                    .style(LauncherTheme::style_button_primary)
+                    .on_press(install),
+            ]
+            .spacing(14),
+        )
+        .padding(18)
+        .width(Length::Fill)
+        .style(LauncherTheme::style_card_accent),
+    ]
+    .padding(16)
+    .spacing(14)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }

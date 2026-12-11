@@ -169,19 +169,54 @@ impl Launcher {
             }
             ManageModsMessage::ToggleSelected => return self.manage_mods_toggle_selected(),
 
-            ManageModsMessage::UpdatePerform => return self.apply_mod_updates(),
+            ManageModsMessage::UpdatePerform => return self.apply_mod_updates(None),
+            ManageModsMessage::UpdateOne(id) => return self.apply_mod_updates(Some(id)),
             ManageModsMessage::UpdatePerformDone(Ok((file, should_write_changelog))) => {
                 if let State::EditMods(menu) = &mut self.state {
-                    menu.updates.available.clear();
+                    menu.updates.progress = None;
+                    let is_ar = menu.ui_lang == "ar";
+                    menu.updates.available.retain(|(_, _, enabled)| !*enabled);
                     menu.ui_state.info_message = if let Some(file) = file {
                         Some(InfoMessage {
-                            text: format!("{} written to disk", file.filename),
+                            text: if is_ar {
+                                format!("تم تحديث المودات وحفظ {}", file.filename)
+                            } else {
+                                format!("Mods updated — {} written to disk", file.filename)
+                            },
                             kind: InfoMessageKind::AtPath(file.path),
                         })
+                    } else if should_write_changelog {
+                        Some(InfoMessage::error(if is_ar {
+                            "تم التحديث ولكن لم يُحفظ سجل التغييرات"
+                        } else {
+                            "Changelog was not written to disk"
+                        }))
                     } else {
-                        should_write_changelog
-                            .then(|| InfoMessage::error("Changelog was not written to disk"))
+                        Some(InfoMessage::success(if is_ar {
+                            "تم تحديث المودات بنجاح!"
+                        } else {
+                            "Mods updated successfully!"
+                        }))
                     };
+                }
+            }
+
+            ManageModsMessage::ApplyCollection(path) => {
+                return self.load_qmp_from_path(&path);
+            }
+            ManageModsMessage::DeleteCollection(path) => {
+                let name = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let _ = std::fs::remove_file(&path);
+                if let State::EditMods(menu) = &mut self.state {
+                    let msg = if menu.ui_lang == "ar" {
+                        format!("تم حذف المجموعة «{name}»")
+                    } else {
+                        format!("Deleted collection \"{name}\"")
+                    };
+                    menu.ui_state.info_message = Some(InfoMessage::success(msg));
                 }
             }
 
@@ -201,6 +236,7 @@ impl Launcher {
                 .abortable();
                 if let State::EditMods(menu) = &mut self.state {
                     menu.updates.check_handle = Some(handle.abort_on_drop());
+                    menu.updates.silent_check = false;
                     menu.ui_state.modal = None;
                 }
                 return task;
@@ -208,11 +244,17 @@ impl Launcher {
             ManageModsMessage::UpdateCheckResult(updates) => {
                 if let State::EditMods(menu) = &mut self.state {
                     menu.updates.check_handle = None;
+                    let silent = std::mem::take(&mut menu.updates.silent_check);
+                    let is_ar = menu.ui_lang == "ar";
                     match updates {
                         Ok(updates) => {
-                            if updates.is_empty() {
+                            if updates.is_empty() && !silent {
                                 menu.ui_state.info_message = Some(InfoMessage {
-                                    text: "No updates found".to_owned(),
+                                    text: if is_ar {
+                                        "جميع المودات محدّثة لآخر إصدار!".to_owned()
+                                    } else {
+                                        "All mods are up to date!".to_owned()
+                                    },
                                     kind: InfoMessageKind::Success,
                                 });
                             }
@@ -231,9 +273,13 @@ impl Launcher {
                                 .collect();
                         }
                         Err(err) => {
-                            menu.ui_state.info_message = Some(InfoMessage::error(format!(
-                                "Couldn't check for mod updates: {err}"
-                            )));
+                            if !silent {
+                                menu.ui_state.info_message = Some(InfoMessage::error(if is_ar {
+                                    format!("تعذّر فحص تحديثات المودات: {err}")
+                                } else {
+                                    format!("Couldn't check for mod updates: {err}")
+                                }));
+                            }
                         }
                     }
                 }
@@ -476,10 +522,15 @@ impl Launcher {
         Task::none()
     }
 
-    fn apply_mod_updates(&mut self) -> Task<Message> {
+    fn apply_mod_updates(&mut self, single_id: Option<ModId>) -> Task<Message> {
         if let State::EditMods(menu) = &mut self.state {
             if menu.updates.progress.is_some() {
                 return Task::none();
+            }
+            if let Some(target_id) = &single_id {
+                for (id, _, enabled) in &mut menu.updates.available {
+                    *enabled = id == target_id;
+                }
             }
             // Respect the per-update checkboxes: only apply the updates
             // the user left checked.
@@ -491,16 +542,22 @@ impl Launcher {
                 .map(|(id, version, _)| (id.clone(), version.clone()))
                 .collect();
             if updates.is_empty() {
-                menu.ui_state.info_message = Some(InfoMessage::error(
-                    "No updates selected. Check at least one update, then try again.",
-                ));
+                menu.ui_state.info_message = Some(InfoMessage::error(if menu.ui_lang == "ar" {
+                    "لم يتم تحديد أي تحديثات. حدد تحديثًا واحدًا على الأقل ثم حاول مجددًا."
+                } else {
+                    "No updates selected. Check at least one update, then try again."
+                }));
                 return Task::none();
             }
             let write_changelog = self.config.c_persistent().write_mod_update_changelog;
             let (sender, receiver) = std::sync::mpsc::channel();
             menu.updates.progress = Some(ProgressBar::with_recv_and_msg(
                 receiver,
-                "Deleting Mods".to_owned(),
+                if menu.ui_lang == "ar" {
+                    "جارٍ تحضير التحديثات...".to_owned()
+                } else {
+                    "Preparing updates...".to_owned()
+                },
             ));
             let selected_instance = self.selected_instance.clone().unwrap();
             Task::perform(
@@ -1079,6 +1136,7 @@ impl ManageModsMessage {
             | ManageModsMessage::UpdateCheckResult(_)
             | ManageModsMessage::UpdateCheckToggle(_, _)
             | ManageModsMessage::UpdatePerform
+            | ManageModsMessage::UpdateOne(_)
             | ManageModsMessage::AddFile(_, _)
             | ManageModsMessage::SetSearch(_)
             | ManageModsMessage::SetContentFilter(_)
@@ -1088,6 +1146,8 @@ impl ManageModsMessage {
             | ManageModsMessage::SaveProfile
             | ManageModsMessage::ApplyProfile(_)
             | ManageModsMessage::DeleteProfile(_)
+            | ManageModsMessage::ApplyCollection(_)
+            | ManageModsMessage::DeleteCollection(_)
             | ManageModsMessage::CurseforgeManualToggleDelete(_)
             | ManageModsMessage::SetInfoMessage(_) => false,
         }

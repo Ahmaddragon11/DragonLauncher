@@ -234,6 +234,12 @@ impl Launcher {
                 menu,
                 self.config.c_language(),
                 self.window_state.size,
+                self.instance_clipboard.as_ref(),
+                self.config.sidebar.as_ref().is_some_and(|s| s.has_any_folder()),
+                self.config
+                    .sidebar
+                    .as_ref()
+                    .is_some_and(|s| s.has_any_expanded_folder()),
             ))
             .push_maybe(self.sidebar_drag_tooltip(menu))
             .into()
@@ -1141,6 +1147,35 @@ impl Launcher {
             .spacing(4)
         });
 
+        let brand_header = widget::container(
+            row![
+                widget::image(IMG_LOGO.clone()).width(24),
+                widget::text("DragonLauncher")
+                    .size(14)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White)),
+                horizontal_space(),
+                tooltip(
+                    widget::button(icons::lines_s(12))
+                        .padding([5, 7])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(MainMenuMessage::ToggleSidebar.into()),
+                    widget::text(tr(lang, "Collapse sidebar", "طي الشريط الجانبي"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                    Position::Bottom,
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .padding(iced::Padding {
+            top: 12.0,
+            right: 12.0,
+            bottom: 4.0,
+            left: 12.0,
+        })
+        .width(Length::Fill);
+
         let top_controls = column![
             get_sidebar_new_button(lang),
             row![
@@ -1152,22 +1187,97 @@ impl Launcher {
             .width(Length::Fill),
         ]
         .spacing(8)
-        .padding([12, 10]);
+        .padding([8, 10]);
+
+        let has_folders = self
+            .config
+            .sidebar
+            .as_ref()
+            .is_some_and(|s| s.has_any_folder());
+        let any_expanded = self
+            .config
+            .sidebar
+            .as_ref()
+            .is_some_and(|s| s.has_any_expanded_folder());
 
         let section_header = widget::container(
-            widget::text(tr(lang, "INSTANCES", "النسخ"))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
+            row![
+                widget::text(tr(lang, "INSTANCES", "النسخ"))
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::container(
+                    widget::text(match_count.to_string())
+                        .size(10)
+                        .font(FONT_MONO)
+                )
+                .padding([1, 6])
+                .style(LauncherTheme::style_badge),
+                horizontal_space(),
+            ]
+            .push_maybe(self.instance_clipboard.as_ref().map(|copied| {
+                let tip = if lang == "ar" {
+                    format!("لصق «{}»", copied.get_name())
+                } else {
+                    format!("Paste \"{}\"", copied.get_name())
+                };
+                tooltip(
+                    widget::button(
+                        row![
+                            icons::floppydisk_s(10),
+                            widget::text(tr(lang, "Paste", "لصق"))
+                                .size(10)
+                                .shaping(widget::text::Shaping::Advanced),
+                        ]
+                        .spacing(4)
+                        .align_y(Alignment::Center),
+                    )
+                    .padding([3, 7])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(SidebarMessage::PasteInstance(None).into()),
+                    widget::text(tip)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                    Position::Top,
+                )
+            }))
+            .push_maybe(has_folders.then(|| {
+                let target_expanded = !any_expanded;
+                let tip = if target_expanded {
+                    tr(lang, "Expand all folders", "فتح كل المجلدات")
+                } else {
+                    tr(lang, "Collapse all folders", "طي كل المجلدات")
+                };
+                tooltip(
+                    widget::button(if target_expanded {
+                        icons::arrow_down_s(10)
+                    } else {
+                        icons::arrow_up_s(10)
+                    })
+                    .padding([3, 6])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(SidebarMessage::SetAllExpanded(target_expanded).into()),
+                    widget::text(tip)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                    Position::Top,
+                )
+            }))
+            .spacing(6)
+            .align_y(Alignment::Center),
         )
-        .padding([4, 14]);
+        .padding([4, 12]);
 
         widget::container(
-            column![top_controls]
-                .push_maybe(search_box)
-                .push(section_header)
-                .push(list_section)
-                .spacing(4),
+            column![
+                brand_header,
+                top_controls,
+                widget::horizontal_rule(1).style(barthin),
+            ]
+            .push_maybe(search_box)
+            .push(section_header)
+            .push(list_section)
+            .spacing(4),
         )
         .height(Length::Fill)
         .style(move |t: &LauncherTheme| {

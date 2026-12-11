@@ -11,7 +11,7 @@ use crate::{
     icons,
     menu_renderer::{
         Column, Element, back_to_launch_screen, button_with_icon, dots, launch::import_description,
-        shortcut_ctrl, sidebar_button, tooltip, tr, tsubtitle,
+        progress_card, shortcut_ctrl, sidebar_button, tooltip, tr, tsubtitle,
     },
     state::{CreateInstanceMessage, MenuCreateInstance, MenuCreateInstanceChoosing, Message},
     stylesheet::{color::Color, styles::LauncherTheme},
@@ -26,31 +26,44 @@ impl MenuCreateInstance {
     ) -> Element<'_> {
         match self {
             MenuCreateInstance::Choosing(menu) => menu.view(existing_instances, timer).into(),
-            MenuCreateInstance::DownloadingInstance(progress, kind) => column![
-                widget::text(format!(
-                    "{} {}...",
-                    tr(lang, "Downloading", "تنزيل"),
+            MenuCreateInstance::DownloadingInstance(progress, kind) => {
+                let title = format!(
+                    "{} {}",
+                    tr(lang, "Downloading", "جارٍ تنزيل"),
                     match kind {
                         InstanceKind::Server => tr(lang, "Server", "السيرفر"),
                         InstanceKind::Client => tr(lang, "Instance", "النسخة"),
                     }
-                ))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
-                progress.view()
-            ]
-            .padding(10)
-            .spacing(5)
-            .into(),
-            MenuCreateInstance::ImportingInstance(progress) => column![
-                widget::text(tr(lang, "Importing Instance...", "جارٍ استيراد النسخة..."))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                progress.view()
-            ]
-            .padding(10)
-            .spacing(5)
-            .into(),
+                );
+                progress_card(
+                    title,
+                    tr(
+                        lang,
+                        "Downloading game libraries, version manifest, and assets...",
+                        "جارٍ تنزيل مكتبات اللعبة وملفات الإصدار والموارد...",
+                    ),
+                    vec![(
+                        tr(lang, "Download progress", "تقدم التنزيل").to_owned(),
+                        progress.view().into(),
+                    )],
+                    timer,
+                    None,
+                )
+            }
+            MenuCreateInstance::ImportingInstance(progress) => progress_card(
+                tr(lang, "Importing Instance", "جارٍ استيراد النسخة").to_owned(),
+                tr(
+                    lang,
+                    "Extracting files and preparing the imported instance...",
+                    "جارٍ استخراج الملفات وإعداد النسخة المستوردة...",
+                ),
+                vec![(
+                    tr(lang, "Import progress", "تقدم الاستيراد").to_owned(),
+                    progress.view().into(),
+                )],
+                timer,
+                None,
+            ),
         }
     }
 }

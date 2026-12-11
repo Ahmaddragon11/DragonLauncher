@@ -43,7 +43,7 @@
     nav_download: 'التحميل',
     nav_faq: 'الأسئلة',
     cmd_btn: 'انتقال سريع',
-    hero_eyebrow: 'الإصدار v0.5.3 · مبني 100% بلغة Rust',
+    hero_eyebrow: 'الإصدار v0.6.0 · مبني 100% بلغة Rust',
     hero_h1_a: 'شغّل ماين كرافت بأقصى',
     hero_h1_b: 'سرعة أصلية.',
     hero_lead: 'لانشر أصلي خارق السرعة بلغة Rust لويندوز ولينكس وماك. نسخ معزولة، متجرا Modrinth وCurseForge مع التحميل بالخلفية، وإعدادات Java 21 G1GC جاهزة — بواجهة عربية كاملة (RTL).',
@@ -341,7 +341,7 @@
           </div>
           <div class="sim-card sim-brand-card">
             <img src="assets/dragon_logo.png" alt="DragonLauncher" />
-            <strong>DragonLauncher v0.5.3</strong>
+            <strong>DragonLauncher v0.6.0</strong>
             <span class="sim-telemetry">${statusText}</span>
           </div>
         </div>

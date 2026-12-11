@@ -18,7 +18,6 @@ use std::{
     fmt::Write,
     io::Cursor,
     path::{Path, PathBuf},
-    process::Command,
     sync::mpsc::Sender,
 };
 use tokio::fs;
@@ -223,20 +222,16 @@ impl ForgeInstaller {
 
         self.run_installer_create_garbage_files().await?;
 
-        let java_version = if cfg!(target_os = "windows") {
-            // WTF: No clue why this is needed, but it won't work without this.
-            // Hey, that's what you get for not using PrismLauncher!
-            self.version_json
-                .javaVersion
-                .clone()
-                .map_or(JavaVersion::Java21, JavaVersion::from)
-        } else {
-            JavaVersion::Java8
-        };
+        let java_version = self
+            .version_json
+            .javaVersion
+            .clone()
+            .map_or(JavaVersion::Java21, JavaVersion::from);
         let java_path = get_java_binary(java_version, JAVA, j_progress).await?;
         info!("Running Installer...");
         self.send_progress(ForgeInstallProgress::P4RunningInstaller);
-        let mut command = Command::new(&java_path);
+        let mut command = tokio::process::Command::new(&java_path);
+        ql_core::no_window!(command);
         pt!(
             "{}: {:?}",
             "Install Path".underline(),
@@ -250,11 +245,11 @@ impl ForgeInstaller {
             ])
             .current_dir(&self.forge_dir);
 
-        let output = command.output().path(java_path)?;
+        let output = command.output().await.path(java_path)?;
         if !output.status.success() {
             return Err(ForgeInstallError::InstallerError(
-                String::from_utf8(output.stdout)?,
-                String::from_utf8(output.stderr)?,
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
             ));
         }
         Ok(())
@@ -338,7 +333,13 @@ impl ForgeInstaller {
         let (file, path) = Self::get_filename_and_path(lib, ver, &library, class)?;
 
         if class == "net.minecraftforge" && lib == "forge" && self.major_version < 49 {
-            pt!("(_/{num_libraries}): built-in forge library, skipping...");
+            let mut i = library_i.lock().unwrap();
+            *i += 1;
+            pt!("({}/{num_libraries}): built-in forge library, skipping...", *i);
+            self.send_progress(ForgeInstallProgress::P5DownloadingLibrary {
+                num: *i,
+                out_of: num_libraries,
+            });
             return Ok(());
         }
 
@@ -483,11 +484,16 @@ pub enum ForgeInstallProgress {
 impl Progress for ForgeInstallProgress {
     fn get_num(&self) -> f32 {
         match self {
-            ForgeInstallProgress::P1Start | ForgeInstallProgress::P2DownloadingJson => 0.0,
-            ForgeInstallProgress::P3DownloadingInstaller => 1.0,
-            ForgeInstallProgress::P4RunningInstaller => 2.0,
+            ForgeInstallProgress::P1Start => 0.4,
+            ForgeInstallProgress::P2DownloadingJson => 1.0,
+            ForgeInstallProgress::P3DownloadingInstaller => 2.0,
+            ForgeInstallProgress::P4RunningInstaller => 3.5,
             ForgeInstallProgress::P5DownloadingLibrary { num, out_of } => {
-                4.0 + (*num as f32 * 2.0 / *out_of as f32)
+                if *out_of == 0 {
+                    7.5
+                } else {
+                    4.0 + ((*num as f32 / *out_of as f32).clamp(0.0, 1.0) * 3.5)
+                }
             }
             ForgeInstallProgress::P7Done => 8.0,
         }
@@ -495,14 +501,14 @@ impl Progress for ForgeInstallProgress {
 
     fn get_message(&self) -> Option<String> {
         Some(match self {
-            ForgeInstallProgress::P1Start => "Installing forge...".to_owned(),
-            ForgeInstallProgress::P2DownloadingJson => "Downloading JSON".to_owned(),
-            ForgeInstallProgress::P3DownloadingInstaller => "Downloading installer".to_owned(),
+            ForgeInstallProgress::P1Start => "Preparing Forge / NeoForge installer...".to_owned(),
+            ForgeInstallProgress::P2DownloadingJson => "Fetching version metadata...".to_owned(),
+            ForgeInstallProgress::P3DownloadingInstaller => "Downloading installer...".to_owned(),
             ForgeInstallProgress::P4RunningInstaller => {
-                "Running Installer (this might take a while)".to_owned()
+                "Running official installer (this might take a while)...".to_owned()
             }
             ForgeInstallProgress::P5DownloadingLibrary { num, out_of } => {
-                format!("Downloading Library ({num}/{out_of})")
+                format!("Downloading libraries ({num}/{out_of})")
             }
             ForgeInstallProgress::P7Done => "Done!".to_owned(),
         })
@@ -529,6 +535,7 @@ pub async fn install_client(
     let (installer_file, installer_name, _) = installer.download_forge_installer().await?;
     if installer.version_json.is_legacy_version() && installer.version_json.get_id() != "1.5.2" {
         ql_core::jarmod::insert(instance.clone(), installer_file, "Forge").await?;
+        installer.send_progress(ForgeInstallProgress::P7Done);
         return Ok(());
     }
 
@@ -587,10 +594,11 @@ pub async fn install_client(
     change_instance_type(
         &installer.instance_dir,
         Loader::Forge,
-        Some(ModTypeInfo::new_regular(installer.version)),
+        Some(ModTypeInfo::new_regular(installer.version.clone())),
     )
     .await?;
 
+    installer.send_progress(ForgeInstallProgress::P7Done);
     info!("Finished installing forge");
     Ok(())
 }

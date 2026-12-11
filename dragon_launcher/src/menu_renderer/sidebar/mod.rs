@@ -15,8 +15,8 @@ use crate::{
         tr,
     },
     state::{
-        EditInstanceMessage, LaunchMessage, LaunchModal, LaunchTab, Launcher, MainMenuMessage,
-        ManageModsMessage, MenuLaunch, Message, SidebarMessage, State,
+        DuplicateInstanceMessage, EditInstanceMessage, LaunchMessage, LaunchModal, LaunchTab,
+        Launcher, MainMenuMessage, ManageModsMessage, MenuLaunch, Message, SidebarMessage, State,
     },
     stylesheet::{
         color::Color,
@@ -248,8 +248,22 @@ impl Launcher {
             })
             .into();
 
+        let is_copied = self
+            .instance_clipboard
+            .as_ref()
+            .is_some_and(|c| c == &instance);
+        let lang = self.config.c_language();
         let row_content = row![icon_tile, text]
             .spacing(10)
+            .push_maybe(is_copied.then(|| {
+                widget::container(
+                    widget::text(tr(lang, "Copied", "منسوخ"))
+                        .size(9)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([1, 5])
+                .style(LauncherTheme::style_badge)
+            }))
             .push_maybe(self.get_running_icon(&node.name, kind))
             .padding([6, 10])
             .width(Length::Fill)
@@ -355,12 +369,16 @@ impl Launcher {
         menu: &'a MenuLaunch,
         lang: &str,
         window_size: (f32, f32),
+        clipboard: Option<&Instance>,
+        has_folders: bool,
+        any_expanded: bool,
     ) -> Option<widget::Row<'a, Message, LauncherTheme>> {
         let Some(LaunchModal::SCtxMenu(instance, (raw_x, raw_y))) = &menu.modal else {
             return None;
         };
 
         let instance = instance.as_ref();
+        let has_clipboard = clipboard.is_some();
 
         let new_folder_b =
             ctx_button_icon(icons::new_s(CTXI_SIZE), tr(lang, "New Folder", "مجلد جديد"))
@@ -370,22 +388,52 @@ impl Launcher {
 
         let Some((inst, name)) = instance else {
             // Right clicked in empty space
-            let x = raw_x.clamp(8.0, (window_size.0 - 156.0).max(8.0));
-            let y = raw_y.clamp(8.0, (window_size.1 - 68.0).max(8.0));
-            return Some(offset(ctxbox(new_folder_b).width(146), x, y));
+            let mut empty_items = column![new_folder_b].spacing(2);
+            if has_clipboard {
+                empty_items = empty_items.push(
+                    ctx_button_icon(
+                        icons::floppydisk_s(CTXI_SIZE),
+                        tr(lang, "Paste Instance", "لصق النسخة"),
+                    )
+                    .on_press(SidebarMessage::PasteInstance(None).into()),
+                );
+            }
+            if has_folders {
+                let target_expanded = !any_expanded;
+                empty_items = empty_items.push(
+                    ctx_button_icon(
+                        if target_expanded {
+                            icons::arrow_down_s(CTXI_SIZE)
+                        } else {
+                            icons::arrow_up_s(CTXI_SIZE)
+                        },
+                        if target_expanded {
+                            tr(lang, "Expand All Folders", "فتح كل المجلدات")
+                        } else {
+                            tr(lang, "Collapse All Folders", "طي كل المجلدات")
+                        },
+                    )
+                    .on_press(SidebarMessage::SetAllExpanded(target_expanded).into()),
+                );
+            }
+            let x = raw_x.clamp(8.0, (window_size.0 - 186.0).max(8.0));
+            let y = raw_y.clamp(8.0, (window_size.1 - 120.0).max(8.0));
+            return Some(offset(ctxbox(empty_items).width(176), x, y));
         };
 
         let menu_height = match inst {
-            SidebarSelection::Instance(_, _) => 235.0,
-            SidebarSelection::Folder(_) => 150.0,
+            SidebarSelection::Instance(_, _) => 320.0,
+            SidebarSelection::Folder(_) => 210.0,
         };
-        let x = raw_x.clamp(8.0, (window_size.0 - 190.0).max(8.0));
+        let x = raw_x.clamp(8.0, (window_size.0 - 208.0).max(8.0));
         let y = raw_y.clamp(8.0, (window_size.1 - menu_height).max(8.0));
 
         let mut items = column![].spacing(2);
         if let SidebarSelection::Instance(inst_name, kind) = inst {
             let target = Instance::new(inst_name, *kind);
             let target_mods = target.clone();
+            let target_dup = target.clone();
+            let target_copy = target.clone();
             let target_folder = target.get_dot_minecraft_path();
             items = items
                 .push(
@@ -417,29 +465,72 @@ impl Launcher {
                 )
                 .push(widget::Space::with_height(4))
                 .push(widget::horizontal_rule(1))
+                .push(widget::Space::with_height(4))
+                .push(
+                    ctx_button_icon(
+                        icons::file_gear_s(CTXI_SIZE),
+                        tr(lang, "Duplicate / Options...", "نسخ مع تخصيص..."),
+                    )
+                    .on_press(Message::Multiple(vec![
+                        MainMenuMessage::Modal(None).into(),
+                        DuplicateInstanceMessage::Open {
+                            source: target_dup,
+                            target_folder: None,
+                        }
+                        .into(),
+                    ])),
+                )
+                .push(
+                    ctx_button_icon(icons::floppydisk_s(CTXI_SIZE), tr(lang, "Copy", "نسخ"))
+                        .on_press(SidebarMessage::CopyInstance(target_copy).into()),
+                )
+                .push_maybe(has_clipboard.then(|| {
+                    ctx_button_icon(icons::new_s(CTXI_SIZE), tr(lang, "Paste", "لصق"))
+                        .on_press(SidebarMessage::PasteInstance(None).into())
+                }))
+                .push(widget::Space::with_height(4))
+                .push(widget::horizontal_rule(1))
+                .push(widget::Space::with_height(4));
+        } else if let SidebarSelection::Folder(folder_id) = inst {
+            let fid = *folder_id;
+            items = items
+                .push(
+                    ctx_button_icon(
+                        icons::folder_s(CTXI_SIZE),
+                        tr(lang, "New Subfolder", "مجلد فرعي جديد"),
+                    )
+                    .on_press(SidebarMessage::NewSubfolder(fid).into()),
+                )
+                .push_maybe(has_clipboard.then(|| {
+                    ctx_button_icon(
+                        icons::floppydisk_s(CTXI_SIZE),
+                        tr(lang, "Paste Instance Here", "لصق النسخة هنا"),
+                    )
+                    .on_press(SidebarMessage::PasteInstance(Some(fid)).into())
+                }))
+                .push(widget::Space::with_height(4))
+                .push(widget::horizontal_rule(1))
                 .push(widget::Space::with_height(4));
         }
 
-        items = items
-            .push(new_folder_b)
-            .push(
-                ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"))
-                    .on_press_with(move || match inst {
-                        SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
-                            MainMenuMessage::InstanceSelected(Instance::new(name, *kind)).into(),
-                            MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
-                            EditInstanceMessage::RenameToggle.into(),
-                        ]),
-                        SidebarSelection::Folder(folder_id) => {
-                            MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(
-                                *folder_id,
-                                name.to_string(),
-                                false,
-                            )))
-                            .into()
-                        }
-                    }),
-            );
+        items = items.push(new_folder_b).push(
+            ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"))
+                .on_press_with(move || match inst {
+                    SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
+                        MainMenuMessage::InstanceSelected(Instance::new(name, *kind)).into(),
+                        MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
+                        EditInstanceMessage::RenameToggle.into(),
+                    ]),
+                    SidebarSelection::Folder(folder_id) => {
+                        MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(
+                            *folder_id,
+                            name.to_string(),
+                            false,
+                        )))
+                        .into()
+                    }
+                }),
+        );
 
         if let SidebarSelection::Instance(inst_name, kind) = inst {
             let target = Instance::new(inst_name, *kind);
@@ -457,40 +548,52 @@ impl Launcher {
                     ),
                 );
         } else if let SidebarSelection::Folder(id) = inst {
-            items = items.push(
-                ctx_button_icon(
-                    icons::bin_s(CTXI_SIZE),
-                    tr(lang, "Delete Folder", "حذف المجلد"),
-                )
-                .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
-            );
+            items = items
+                .push(widget::Space::with_height(4))
+                .push(widget::horizontal_rule(1))
+                .push(widget::Space::with_height(4))
+                .push(
+                    ctx_button_icon(
+                        icons::bin_s(CTXI_SIZE),
+                        tr(lang, "Delete Folder", "حذف المجلد"),
+                    )
+                    .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
+                );
         }
 
-        Some(offset(ctxbox(items).width(178), x, y))
+        Some(offset(ctxbox(items).width(198), x, y))
     }
 
     fn create_folder_view<'a>(
         node: &'a SidebarNode,
-        _folder: &SidebarFolder,
+        folder: &SidebarFolder,
         is_expanded: bool,
     ) -> widget::Stack<'a, Message, LauncherTheme> {
+        let count = count_matching_instances(&folder.children, "");
         let name_color = if is_expanded {
-            Color::Light
+            Color::White
         } else {
-            Color::SecondLight
+            Color::Light
         };
         let text = widget::text(&*node.name)
             .size(13)
             .style(move |t: &LauncherTheme| t.style_text(name_color))
+            .width(Length::Fill)
             .shaping(widget::text::Shaping::Advanced);
 
-        let expand_sign: Element = widget::container(
-            widget::text(if is_expanded { "-" } else { "+" })
-                .font(FONT_MONO)
-                .size(12)
-                .style(|t: &LauncherTheme| widget::text::Style {
-                    color: Some(t.accent_primary()),
+        let chevron: Element = widget::container(
+            if is_expanded {
+                icons::arrow_down_s(9)
+            } else {
+                icons::play_s(8)
+            }
+            .style(move |t: &LauncherTheme| widget::text::Style {
+                color: Some(if is_expanded {
+                    t.accent_primary()
+                } else {
+                    t.get(Color::SecondLight)
                 }),
+            }),
         )
         .width(18)
         .height(18)
@@ -498,12 +601,16 @@ impl Launcher {
         .align_y(Alignment::Center)
         .style(move |t: &LauncherTheme| widget::container::Style {
             background: Some(iced::Background::Color(if is_expanded {
-                t.accent_primary().scale_alpha(0.15)
+                t.accent_primary().scale_alpha(0.16)
             } else {
                 t.get(Color::Dark)
             })),
             border: iced::Border {
-                color: t.get(Color::SecondDark).scale_alpha(0.75),
+                color: if is_expanded {
+                    t.accent_primary().scale_alpha(0.35)
+                } else {
+                    t.get(Color::SecondDark).scale_alpha(0.75)
+                },
                 width: 1.0,
                 radius: 5.0.into(),
             },
@@ -511,17 +618,55 @@ impl Launcher {
         })
         .into();
 
+        let count_pill = widget::container(
+            widget::text(count.to_string())
+                .font(FONT_MONO)
+                .size(10)
+                .style(|t: &LauncherTheme| t.style_text(Color::SecondLight)),
+        )
+        .padding([1, 6])
+        .style(LauncherTheme::style_card_inner);
+
         widget::stack!(
-            row![
-                widget::Space::with_width(6),
-                expand_sign,
-                icons::folder_s(13).style(|t: &LauncherTheme| t.style_text(Color::SecondLight)),
-                text
-            ]
+            widget::container(
+                row![
+                    chevron,
+                    icons::folder_s(13).style(move |t: &LauncherTheme| {
+                        if is_expanded {
+                            widget::text::Style {
+                                color: Some(t.accent_primary()),
+                            }
+                        } else {
+                            t.style_text(Color::SecondLight)
+                        }
+                    }),
+                    text,
+                    count_pill,
+                    widget::Space::with_width(14),
+                ]
+                .width(Length::Fill)
+                .align_y(Alignment::Center)
+                .spacing(7)
+                .padding([6, 8]),
+            )
             .width(Length::Fill)
-            .align_y(Alignment::Center)
-            .spacing(7)
-            .padding([6, 8])
+            .style(move |t: &LauncherTheme| widget::container::Style {
+                background: Some(iced::Background::Color(if is_expanded {
+                    t.get(Color::Dark).scale_alpha(0.55)
+                } else {
+                    iced::Color::TRANSPARENT
+                })),
+                border: iced::Border {
+                    color: if is_expanded {
+                        t.get(Color::SecondDark).scale_alpha(0.6)
+                    } else {
+                        iced::Color::TRANSPARENT
+                    },
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                ..Default::default()
+            })
         )
     }
 }

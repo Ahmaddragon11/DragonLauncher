@@ -11,8 +11,9 @@ use crate::{
     config::{AfterLaunchBehavior, sidebar::SidebarSelection},
     message_handler::{SIDEBAR_LIMIT_LEFT, SIDEBAR_LIMIT_RIGHT},
     state::{
-        AutoSaveKind, InfoMessage, LaunchMessage, LaunchModal, LaunchTab, Launcher,
-        MainMenuMessage, Message, ProgressBar, SidebarMessage, State,
+        AutoSaveKind, DuplicateInstanceMessage, InfoMessage, LaunchMessage, LaunchModal, LaunchTab,
+        Launcher, MainMenuMessage, MenuDuplicateInstance, Message, ProgressBar, SidebarMessage,
+        State,
     },
 };
 
@@ -344,15 +345,40 @@ impl Launcher {
                 }
             }
             SidebarMessage::NewFolder(at_position) => {
+                let default_name = if self.config.c_language() == "ar" {
+                    "مجلد جديد"
+                } else {
+                    "New Folder"
+                };
                 let folder_id = self
                     .config
                     .c_sidebar()
-                    .new_folder_at(at_position, "New Folder");
+                    .new_folder_at(at_position, default_name);
                 self.sidebar_update_state();
                 if let State::Launch(menu) = &mut self.state {
                     menu.modal = Some(LaunchModal::SRenamingFolder(
                         folder_id,
-                        "New Folder".to_owned(),
+                        default_name.to_owned(),
+                        true,
+                    ));
+                    return iced::widget::text_input::focus("MenuLaunch:rename_folder");
+                }
+            }
+            SidebarMessage::NewSubfolder(parent_id) => {
+                let default_name = if self.config.c_language() == "ar" {
+                    "مجلد فرعي"
+                } else {
+                    "Subfolder"
+                };
+                let folder_id = self
+                    .config
+                    .c_sidebar()
+                    .new_subfolder(parent_id, default_name);
+                self.sidebar_update_state();
+                if let State::Launch(menu) = &mut self.state {
+                    menu.modal = Some(LaunchModal::SRenamingFolder(
+                        folder_id,
+                        default_name.to_owned(),
                         true,
                     ));
                     return iced::widget::text_input::focus("MenuLaunch:rename_folder");
@@ -366,6 +392,32 @@ impl Launcher {
                 let sidebar = self.config.c_sidebar();
                 sidebar.toggle_visibility(id);
                 self.sidebar_update_state();
+            }
+            SidebarMessage::SetAllExpanded(expanded) => {
+                self.config.c_sidebar().set_all_folders_expanded(expanded);
+                self.sidebar_update_state();
+            }
+            SidebarMessage::CopyInstance(inst) => {
+                let name = inst.get_name().to_owned();
+                self.instance_clipboard = Some(inst);
+                self.hide_submenu();
+                let msg = if self.config.c_language() == "ar" {
+                    format!("تم نسخ «{name}» — انقر بزر الفأرة الأيمن على أي مجلد أو القائمة للصقها")
+                } else {
+                    format!("Copied \"{name}\" — right-click a folder or sidebar to Paste")
+                };
+                if let State::Launch(menu) = &mut self.state {
+                    menu.message = Some(InfoMessage::success(msg));
+                }
+            }
+            SidebarMessage::PasteInstance(target_folder) => {
+                self.hide_submenu();
+                if let Some(source) = self.instance_clipboard.clone() {
+                    return self.update_duplicate_instance(DuplicateInstanceMessage::Open {
+                        source,
+                        target_folder,
+                    });
+                }
             }
             SidebarMessage::DragDrop(location) => {
                 if let State::Launch(menu) = &mut self.state
@@ -388,11 +440,24 @@ impl Launcher {
             }
             SidebarMessage::FolderRenameConfirm => {
                 if let State::Launch(menu) = &mut self.state
-                    && let Some(LaunchModal::SRenamingFolder(id, name, _)) = &mut menu.modal
+                    && let Some(LaunchModal::SRenamingFolder(id, name, is_creating)) =
+                        &mut menu.modal
                 {
-                    self.config
-                        .c_sidebar()
-                        .rename(&SidebarSelection::Folder(*id), name);
+                    let trimmed = name.trim();
+                    let final_name = if trimmed.is_empty() && *is_creating {
+                        if self.config.c_language() == "ar" {
+                            "مجلد جديد"
+                        } else {
+                            "New Folder"
+                        }
+                    } else {
+                        trimmed
+                    };
+                    if !final_name.is_empty() {
+                        self.config
+                            .c_sidebar()
+                            .rename(&SidebarSelection::Folder(*id), final_name);
+                    }
                     self.hide_submenu();
                 }
                 self.sidebar_update_state();
@@ -400,4 +465,193 @@ impl Launcher {
         }
         Task::none()
     }
+
+    pub fn update_duplicate_instance(
+        &mut self,
+        message: DuplicateInstanceMessage,
+    ) -> Task<Message> {
+        match message {
+            DuplicateInstanceMessage::Open {
+                source,
+                target_folder,
+            } => {
+                let existing = self.instances.list_get(source.kind).unwrap_or(&[]);
+                let suggested = suggest_copy_name(source.get_name(), existing);
+                self.state = State::DuplicateInstance(MenuDuplicateInstance {
+                    ui_lang: self.config.c_language().to_owned(),
+                    source,
+                    new_name: suggested,
+                    copy_mods: true,
+                    copy_configs: true,
+                    copy_worlds: false,
+                    copy_packs: true,
+                    copy_screenshots: false,
+                    target_folder,
+                    is_copying: false,
+                });
+            }
+            DuplicateInstanceMessage::NameInput(name) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.new_name = name;
+                }
+            }
+            DuplicateInstanceMessage::ToggleMods(b) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.copy_mods = b;
+                }
+            }
+            DuplicateInstanceMessage::ToggleConfigs(b) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.copy_configs = b;
+                }
+            }
+            DuplicateInstanceMessage::ToggleWorlds(b) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.copy_worlds = b;
+                }
+            }
+            DuplicateInstanceMessage::TogglePacks(b) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.copy_packs = b;
+                }
+            }
+            DuplicateInstanceMessage::ToggleScreenshots(b) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.copy_screenshots = b;
+                }
+            }
+            DuplicateInstanceMessage::TargetFolder(folder) => {
+                if let State::DuplicateInstance(menu) = &mut self.state {
+                    menu.target_folder = folder;
+                }
+            }
+            DuplicateInstanceMessage::Start => {
+                let State::DuplicateInstance(menu) = &mut self.state else {
+                    return Task::none();
+                };
+                if menu.is_copying {
+                    return Task::none();
+                }
+                let new_name = menu.new_name.trim().to_owned();
+                if new_name.is_empty()
+                    || new_name.chars().any(|c| {
+                        matches!(
+                            c,
+                            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'
+                        )
+                    })
+                {
+                    return Task::none();
+                }
+                let source = menu.source.clone();
+                let target_inst = Instance::new(&new_name, source.kind);
+                let src_dir = source.get_instance_path();
+                let dst_dir = target_inst.get_instance_path();
+                if dst_dir.exists() {
+                    return Task::none();
+                }
+
+                let copy_mods = menu.copy_mods;
+                let copy_configs = menu.copy_configs;
+                let copy_worlds = menu.copy_worlds;
+                let copy_packs = menu.copy_packs;
+                let copy_screenshots = menu.copy_screenshots;
+                let target_folder = menu.target_folder;
+
+                menu.is_copying = true;
+                self.pending_instance_placement = Some((
+                    new_name.clone(),
+                    source.kind,
+                    target_folder,
+                    Some(source.clone()),
+                ));
+
+                return Task::perform(
+                    async move {
+                        let mc_root = if source.is_server() {
+                            src_dir.clone()
+                        } else {
+                            src_dir.join(".minecraft")
+                        };
+
+                        // Always skip transient logs and cache dirs for clean fast copies
+                        let mut exceptions = vec![
+                            mc_root.join("logs"),
+                            mc_root.join("crash-reports"),
+                            mc_root.join(".cache"),
+                        ];
+                        if !copy_mods {
+                            exceptions.push(mc_root.join("mods"));
+                            exceptions.push(mc_root.join("mod_index.json"));
+                        }
+                        if !copy_configs {
+                            exceptions.push(mc_root.join("config"));
+                            exceptions.push(mc_root.join("options.txt"));
+                            exceptions.push(mc_root.join("optionsof.txt"));
+                            exceptions.push(mc_root.join("servers.dat"));
+                        }
+                        if !copy_worlds {
+                            exceptions.push(mc_root.join("saves"));
+                        }
+                        if !copy_packs {
+                            exceptions.push(mc_root.join("resourcepacks"));
+                            exceptions.push(mc_root.join("texturepacks"));
+                            exceptions.push(mc_root.join("shaderpacks"));
+                            exceptions.push(mc_root.join("datapacks"));
+                        }
+                        if !copy_screenshots {
+                            exceptions.push(mc_root.join("screenshots"));
+                        }
+
+                        ql_core::file_utils::copy_dir_recursive_ext(&src_dir, &dst_dir, &exceptions)
+                            .await
+                            .map(|()| target_inst)
+                            .strerr()
+                    },
+                    |r| DuplicateInstanceMessage::Done(r).into(),
+                );
+            }
+            DuplicateInstanceMessage::Done(res) => match res {
+                Ok(new_inst) => {
+                    let kind = new_inst.kind;
+                    let name = new_inst.get_name().to_owned();
+                    let p = self.config.c_persistent();
+                    p.selected_instance = Some(name.clone().into());
+                    p.selected_instance_kind = Some(kind);
+                    self.selected_instance = Some(new_inst);
+                    self.autosave.remove(&AutoSaveKind::LauncherConfig);
+                    let msg = if self.config.c_language() == "ar" {
+                        format!("تم إنشاء النسخة «{name}» بنجاح!")
+                    } else {
+                        format!("Duplicated instance \"{name}\"!")
+                    };
+                    let reload_task = Task::perform(
+                        crate::state::get_entries(kind),
+                        Message::CoreListLoaded,
+                    );
+                    let main_task = self.go_to_main_menu(Some(InfoMessage::success(msg)));
+                    return Task::batch([reload_task, main_task]);
+                }
+                Err(err) => {
+                    self.pending_instance_placement = None;
+                    self.set_error(err);
+                }
+            },
+        }
+        Task::none()
+    }
+}
+
+fn suggest_copy_name(base: &str, existing: &[String]) -> String {
+    let candidate = format!("{base} (Copy)");
+    if !existing.iter().any(|n| n.eq_ignore_ascii_case(&candidate)) {
+        return candidate;
+    }
+    for n in 2..=99 {
+        let candidate = format!("{base} (Copy {n})");
+        if !existing.iter().any(|e| e.eq_ignore_ascii_case(&candidate)) {
+            return candidate;
+        }
+    }
+    format!("{base}-copy")
 }

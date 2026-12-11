@@ -97,11 +97,108 @@ impl Launcher {
                 )
             }));
 
-        // if self.window_state.is_maximized || self.config.c_window_decorations() {
-        view.into()
-        // } else {
-        // setup_window_borders(view.into())
-        // }
+        let main_view: Element<'_> = view.into();
+        if let Some(started) = self.splash_started {
+            return widget::stack!(main_view, self.view_splash_screen(started)).into();
+        }
+        main_view
+    }
+
+    fn view_splash_screen(&'_ self, started: std::time::Instant) -> Element<'_> {
+        let lang = self.config.c_language();
+        let elapsed = started.elapsed().as_secs_f32();
+        let raw_t = (elapsed / 1.55).clamp(0.0, 1.0);
+        // Smooth cubic ease-out progress fill
+        let eased = 1.0 - (1.0 - raw_t).powi(3);
+        let phase = LauncherTheme::pulse_wave(self.tick_timer);
+        let dots = LauncherTheme::anim_wave_dots(self.tick_timer);
+
+        let logo_frame = widget::container(
+            widget::image(crate::menu_renderer::IMG_LOGO.clone()).width(96),
+        )
+        .padding(18)
+        .style(move |t: &LauncherTheme| {
+            let mut s = t.style_card_pulse(phase);
+            s.background = Some(iced::Background::Color(t.get(Color::Dark)));
+            s.border.radius = 24.0.into();
+            s
+        });
+
+        let version_badge = widget::container(
+            widget::text(format!("v{}", ql_core::LAUNCHER_VERSION_NAME))
+                .size(12)
+                .font(FONT_MONO),
+        )
+        .padding([3, 10])
+        .style(LauncherTheme::style_badge);
+
+        let card = widget::container(
+            column![
+                logo_frame,
+                row![
+                    widget::text("DragonLauncher")
+                        .size(28)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White)),
+                    version_badge,
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+                widget::text(tr(
+                    lang,
+                    "Fast · Modern · Crafted for Minecraft",
+                    "سريع · عصري · مصمّم لماين كرافت",
+                ))
+                .size(13)
+                .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                .shaping(widget::text::Shaping::Advanced),
+                widget::Space::with_height(8),
+                widget::container(widget::progress_bar(0.0..=1.0, eased).height(7))
+                    .width(260),
+                row![
+                    widget::text(tr(lang, "Starting up", "جارٍ تشغيل اللانشر"))
+                        .size(11)
+                        .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::text(dots)
+                        .size(11)
+                        .font(FONT_MONO)
+                        .style(|t: &LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_primary()),
+                        }),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+                widget::Space::with_height(6),
+                widget::text(tr(
+                    lang,
+                    "Click anywhere to skip",
+                    "انقر في أي مكان للمتابعة فورًا",
+                ))
+                .size(10)
+                .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(10)
+            .align_x(Alignment::Center),
+        )
+        .padding(36)
+        .style(|t: &LauncherTheme| {
+            let mut s = t.style_card_accent();
+            s.background = Some(iced::Background::Color(t.get(Color::Dark)));
+            s.border.radius = 20.0.into();
+            s
+        });
+
+        widget::mouse_area(
+            widget::container(card)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark)),
+        )
+        .on_press(Message::SplashDismiss)
+        .into()
     }
 
     #[cfg(feature = "auto_update")]
@@ -141,31 +238,52 @@ impl Launcher {
                 .style(LauncherTheme::style_card)
                 .into()
             }
-            LauncherUpdateState::Downloading { tag } => {
-                let msg = if lang == "ar" {
-                    format!("جارٍ تنزيل تحديث DragonLauncher ({tag}) في الخلفية...")
+            LauncherUpdateState::Downloading {
+                tag,
+                asset_size,
+                release_url,
+            } => {
+                let size_str = if *asset_size > 0 {
+                    format!(" · {:.1} MB", *asset_size as f64 / (1024.0 * 1024.0))
                 } else {
-                    format!("Downloading DragonLauncher {tag} in the background...")
+                    String::new()
+                };
+                let msg = if lang == "ar" {
+                    format!("جارٍ تنزيل تحديث DragonLauncher ({tag}{size_str}) في الخلفية...")
+                } else {
+                    format!("Downloading DragonLauncher {tag}{size_str} in the background...")
                 };
                 widget::container(
-                    row![
-                        icons::download_s(14).style(|t: &LauncherTheme| widget::text::Style {
-                            color: Some(t.accent_primary()),
-                        }),
-                        widget::text(msg)
-                            .size(13)
-                            .style(|t: &LauncherTheme| t.style_text(Color::White))
-                            .shaping(widget::text::Shaping::Advanced),
-                        widget::horizontal_space(),
-                        widget::text(dots)
-                            .size(12)
-                            .font(FONT_MONO)
-                            .style(|t: &LauncherTheme| widget::text::Style {
+                    column![
+                        row![
+                            icons::download_s(14).style(|t: &LauncherTheme| widget::text::Style {
                                 color: Some(t.accent_primary()),
                             }),
+                            widget::text(msg)
+                                .size(13)
+                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                .shaping(widget::text::Shaping::Advanced),
+                            widget::horizontal_space(),
+                            widget::button(
+                                widget::text(tr(lang, "Release Notes", "ملاحظات الإصدار"))
+                                    .size(11)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            )
+                            .padding([4, 10])
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(Message::CoreOpenLink(release_url.clone())),
+                            widget::text(dots)
+                                .size(12)
+                                .font(FONT_MONO)
+                                .style(|t: &LauncherTheme| widget::text::Style {
+                                    color: Some(t.accent_primary()),
+                                }),
+                        ]
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                        widget::progress_bar(0.0..=1.0, phase).height(5),
                     ]
-                    .spacing(10)
-                    .align_y(Alignment::Center),
+                    .spacing(8),
                 )
                 .padding([10, 16])
                 .width(Length::Fill)
@@ -215,6 +333,15 @@ impl Launcher {
                 .style(LauncherTheme::style_button_glass)
                 .on_press(Message::UpdateInstallOnExit);
 
+                let notes_btn = widget::button(
+                    widget::text(tr(lang, "Notes", "التفاصيل"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([8, 12])
+                .style(LauncherTheme::style_button_glass)
+                .on_press(Message::CoreOpenLink(staged.release_url.clone()));
+
                 let dismiss_btn = tooltip(
                     widget::button(icons::close_s(11))
                         .padding([8, 10])
@@ -247,7 +374,7 @@ impl Launcher {
                         ]
                         .spacing(3)
                         .width(Length::Fill),
-                        row![restart_btn, on_exit_btn, dismiss_btn]
+                        row![restart_btn, on_exit_btn, notes_btn, dismiss_btn]
                             .spacing(8)
                             .align_y(Alignment::Center),
                     ]
@@ -307,6 +434,67 @@ impl Launcher {
                 .style(LauncherTheme::style_card)
                 .into()
             }
+            LauncherUpdateState::Failed {
+                tag,
+                error,
+                release_url,
+            } => {
+                let title = if lang == "ar" {
+                    format!("تعذّر تنزيل التحديث ({tag})")
+                } else {
+                    format!("Couldn't download update ({tag})")
+                };
+                widget::container(
+                    row![
+                        icons::warn_s(15).style(|t: &LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_danger()),
+                        }),
+                        column![
+                            widget::text(title)
+                                .size(13)
+                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                .shaping(widget::text::Shaping::Advanced),
+                            widget::text(error)
+                                .size(11)
+                                .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
+                                .shaping(widget::text::Shaping::Advanced),
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
+                        widget::button(
+                            row![
+                                icons::refresh_s(11),
+                                widget::text(tr(lang, "Retry", "إعادة المحاولة"))
+                                    .size(12)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            ]
+                            .spacing(5)
+                            .align_y(Alignment::Center),
+                        )
+                        .padding([6, 12])
+                        .style(LauncherTheme::style_button_primary)
+                        .on_press(Message::UpdateRetry),
+                        widget::button(
+                            widget::text(tr(lang, "Open GitHub", "فتح GitHub"))
+                                .size(12)
+                                .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .padding([6, 12])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(Message::CoreOpenLink(release_url.clone())),
+                        widget::button(icons::close_s(11))
+                            .padding([6, 8])
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(Message::UpdateDismiss),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([10, 16])
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card)
+                .into()
+            }
         };
 
         Some(
@@ -326,19 +514,22 @@ impl Launcher {
     fn view_menu(&'_ self) -> Element<'_> {
         let menu = match &self.state {
             State::Launch(menu) => self.view_main_menu(menu),
-            State::AccountLoginProgress(progress) => column![
-                widget::text(tr(
+            State::AccountLoginProgress(progress) => crate::menu_renderer::progress_card(
+                tr(
                     self.config.c_language(),
-                    "Logging into Microsoft account",
-                    "جارٍ تسجيل الدخول إلى حساب Microsoft"
-                ))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
-                progress.view()
-            ]
-            .spacing(12)
-            .padding(16)
-            .into(),
+                    "Logging into Microsoft Account",
+                    "جارٍ تسجيل الدخول إلى حساب Microsoft",
+                )
+                .to_owned(),
+                tr(
+                    self.config.c_language(),
+                    "Completing authentication and verifying your Minecraft profile...",
+                    "جارٍ إكمال المصادقة والتحقق من ملف ماين كرافت الخاص بك...",
+                ),
+                vec![(String::new(), progress.view().into())],
+                self.tick_timer,
+                None,
+            ),
             // `msg` is a dynamic message from elsewhere; shaping only, content unchanged.
             State::GenericMessage(msg) => {
                 column![widget::text(msg).shaping(widget::text::Shaping::Advanced)]
@@ -371,6 +562,11 @@ impl Launcher {
                     self.config.c_language(),
                 )
             }
+            State::DuplicateInstance(menu) => menu.view(
+                self.instances.list_get(menu.source.kind),
+                self.config.sidebar.as_ref(),
+                self.tick_timer,
+            ),
             State::ConfirmAction {
                 msg1,
                 msg2,
@@ -385,20 +581,28 @@ impl Launcher {
                     widget::Space::new(Length::Fill, Length::Fill).into()
                 }
             }
-            State::InstallJava => column![
-                widget::text(tr(
-                    self.config.c_language(),
-                    "Downloading Java",
-                    "جارٍ تنزيل Java"
-                ))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced)
-            ]
-            .push_maybe(self.java_recv.as_ref().map(|n| n.view()))
-            .padding(16)
-            .spacing(12)
-            .into(),
-            State::ModsDownload(menu) => menu.view(&self.images, self.tick_timer),
+            State::InstallJava => {
+                let lang = self.config.c_language();
+                let sections = self
+                    .java_recv
+                    .as_ref()
+                    .map(|n| vec![(tr(lang, "Java Runtime", "بيئة Java").to_owned(), n.view().into())])
+                    .unwrap_or_default();
+                crate::menu_renderer::progress_card(
+                    tr(lang, "Downloading Java", "جارٍ تنزيل Java").to_owned(),
+                    tr(
+                        lang,
+                        "Installing the required Java runtime for this Minecraft version...",
+                        "جارٍ تثبيت بيئة Java المطلوبة لإصدار ماين كرافت هذا...",
+                    ),
+                    sections,
+                    self.tick_timer,
+                    None,
+                )
+            }
+            State::ModsDownload(menu) => {
+                menu.view(&self.images, self.tick_timer, self.window_state.size.0)
+            }
             State::ModDescription(menu) => menu.view(&self.images, self.tick_timer),
             State::LauncherSettings(menu) => {
                 menu.view(&self.config, &self.discord_connection_state)
@@ -413,19 +617,23 @@ impl Launcher {
                     widget::Space::new(Length::Fill, Length::Fill).into()
                 }
             }
-            State::ImportModpack(progress) => column![
-                widget::text(tr(
-                    self.config.c_language(),
-                    "Installing mods...",
-                    "جارٍ تثبيت المودات..."
-                ))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
-                progress.view()
-            ]
-            .padding(16)
-            .spacing(12)
-            .into(),
+            State::ImportModpack(progress) => {
+                let lang = self.config.c_language();
+                crate::menu_renderer::progress_card(
+                    tr(lang, "Installing Modpack", "جارٍ تثبيت حزمة المودات").to_owned(),
+                    tr(
+                        lang,
+                        "Downloading mods and extracting overrides into your instance...",
+                        "جارٍ تنزيل المودات واستخراج الملفات إلى نسختك...",
+                    ),
+                    vec![(
+                        tr(lang, "Installation progress", "تقدم التثبيت").to_owned(),
+                        progress.view().into(),
+                    )],
+                    self.tick_timer,
+                    None,
+                )
+            }
             State::LogUploadResult { url } => view_log_upload_result(url, self.config.c_language()),
             State::CreateShortcut(menu) => menu.view(self.accounts.ui_dropdown()),
             State::LoginAlternate(menu) => menu.view(self.tick_timer, self.config.c_language()),
@@ -435,11 +643,11 @@ impl Launcher {
             State::CurseforgeManualDownload(menu) => menu.view(self.config.c_language()),
             State::License(menu) => menu.view(self.config.c_language()),
             State::ExportModsText(menu) => menu.view(),
-            State::InstallForge(menu) => menu.view(),
+            State::InstallForge(menu) => menu.view(self.tick_timer),
             #[cfg(feature = "auto_update")]
             State::UpdateFound(menu) => menu.view(self.config.c_language()),
-            State::InstallOptifine(menu) => menu.view(),
-            State::ManagePresets(menu) => menu.view(),
+            State::InstallOptifine(menu) => menu.view(self.tick_timer),
+            State::ManagePresets(menu) => menu.view(self.tick_timer),
             State::RecommendedMods(menu) => menu.view(),
         };
 

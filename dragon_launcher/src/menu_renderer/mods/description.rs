@@ -42,11 +42,13 @@ impl MenuModDescription {
             images,
             tick_timer,
             lang,
+            None,
         )
     }
 }
 
 /// Renders the mod description page (from the mod store).
+#[allow(clippy::too_many_arguments)]
 pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'a>>(
     description: Result<&'a Option<MarkState>, T>,
     backend: StoreBackendType,
@@ -55,6 +57,7 @@ pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'
     images: &'a ImageState,
     tick_timer: usize,
     lang: &str,
+    action_button: Option<Element<'a>>,
 ) -> Element<'a> {
     view_project_description_inner(
         description,
@@ -65,9 +68,11 @@ pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'
         images,
         tick_timer,
         lang,
+        action_button,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>(
     description: Result<&'a Option<MarkState>, T>,
     backend: StoreBackendType,
@@ -77,6 +82,7 @@ fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>
     images: &'a ImageState,
     tick_timer: usize,
     lang: &str,
+    action_button: Option<Element<'a>>,
 ) -> Element<'a> {
     // Parses the Markdown description of the mod.
     let markdown_description: Element = match description {
@@ -133,6 +139,7 @@ fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>
         row![
             button_with_icon(icons::back_s(12), tr(lang, "Back", "رجوع"), 13)
                 .padding([5, 8])
+                .style(LauncherTheme::style_button_glass)
                 .on_press(back_msg.into()),
             widget::Space::with_width(0),
             images.view(hit.icon_url.as_deref(), Some(20.0), Some(20.0)),
@@ -140,6 +147,9 @@ fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>
                 .shaping(widget::text::Shaping::Advanced)
                 .width(Length::Fill)
                 .size(16),
+        ]
+        .push_maybe(action_button)
+        .push(
             widget::tooltip(
                 button_with_icon(
                     icons::globe_s(12),
@@ -147,11 +157,14 @@ fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>
                     13
                 )
                 .padding([5, 8])
+                .style(LauncherTheme::style_button_glass)
                 .on_press(Message::CoreOpenLink(url.clone())),
                 widget::text(url),
                 widget::tooltip::Position::Bottom
             )
             .style(|n| n.style_container_sharp_box(0.0, Color::ExtraDark)),
+        )
+        .push(
             widget::button(
                 widget::text(tr(lang, "Copy ID", "نسخ المعرف"))
                     .size(13)
@@ -159,13 +172,14 @@ fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>
                     .shaping(widget::text::Shaping::Advanced)
             )
             .padding([5, 8])
+            .style(LauncherTheme::style_button_glass)
             .on_press_with(|| Message::CoreCopyText(hit.id.to_string())),
-        ]
+        )
         .align_y(Alignment::Center)
         .spacing(10),
     )
     .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
-    .padding([5, 10]);
+    .padding([8, 12]);
 
     let scroll = |e, p| {
         widget::scrollable(e)

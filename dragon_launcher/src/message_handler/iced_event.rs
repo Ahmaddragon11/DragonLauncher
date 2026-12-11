@@ -344,6 +344,10 @@ impl Launcher {
         match &self.state {
             State::ChangeLog
             | State::Create(MenuCreateInstance::Choosing { .. })
+            | State::DuplicateInstance(crate::state::MenuDuplicateInstance {
+                is_copying: false,
+                ..
+            })
             | State::Error { .. }
             | State::LauncherSettings(_)
             | State::LoginMS(MenuLoginMS { .. })
@@ -399,6 +403,14 @@ impl Launcher {
             | State::ModDescription(_) => {
                 ret_to_mods = true;
             }
+            State::ModsDownload(menu) if menu.pending_modpack_confirm.is_some() => {
+                if affect {
+                    return (
+                        true,
+                        self.update(crate::state::InstallModsMessage::CancelModpackConfirm.into()),
+                    );
+                }
+            }
             State::ModsDownload(menu) if menu.opened_mod.is_some() => {
                 ret_to_mod_store = true;
             }
@@ -415,6 +427,7 @@ impl Launcher {
             | State::InstallFabric(_)
             | State::EditMods(_)
             | State::Create(_)
+            | State::DuplicateInstance(_)
             | State::ManagePresets(_)
             | State::GenericMessage(_)
             | State::AccountLoginProgress(_)

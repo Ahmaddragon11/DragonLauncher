@@ -24,39 +24,56 @@ impl Launcher {
         match message {
             // A download the user deliberately cancelled is not a
             // failure: drop its progress entry and move on quietly.
-            InstallModsMessage::DownloadComplete(Err(err))
+            InstallModsMessage::DownloadComplete((id, Err(err)))
                 if err.contains(ModrinthBackend::DOWNLOAD_CANCELLED_MESSAGE) =>
             {
-                let id = err.rsplit(": ").next().unwrap_or_default();
-                ModrinthBackend::clear_download_cancel(id);
+                ModrinthBackend::clear_download_cancel(&id.get_internal_id());
                 if let State::ModsDownload(menu) = &mut self.state {
-                    menu.mods_download_in_progress
-                        .retain(|k, _| &*k.get_internal_id() != id);
+                    menu.mods_download_in_progress.remove(&id);
                 }
                 err!("{err}");
             }
             InstallModsMessage::LoadedDescription(Err(err))
             | InstallModsMessage::LoadedExtendedInfo(Err(err))
-            | InstallModsMessage::IndexUpdated(Err(err))
-            | InstallModsMessage::UninstallComplete(Err(err)) => {
+            | InstallModsMessage::IndexUpdated(Err(err)) => {
                 self.set_error(err);
+            }
+            InstallModsMessage::UninstallComplete((id, Err(err))) => {
+                if let State::ModsDownload(menu) = &mut self.state {
+                    menu.mods_download_in_progress.remove(&id);
+                    menu.info_message = Some(InfoMessage::error(err));
+                } else {
+                    self.set_error(err);
+                }
             }
             InstallModsMessage::SearchResult(Err(err)) => {
                 if let State::ModsDownload(menu) = &mut self.state {
                     // Keep the store (and any results already on screen)
                     // open instead of yanking the user to a full-screen
                     // error: the loading view offers Retry, and the
-                    // failure is also shown on the main menu.
+                    // failure is shown inline.
                     menu.is_loading_continuation = false;
                     err!("{err}");
-                    self.pending_info_message = Some(InfoMessage::error(err));
+                    menu.info_message = Some(InfoMessage::error(err));
                 } else {
                     self.set_error(err);
                 }
             }
-            InstallModsMessage::DownloadComplete(Err(err)) => {
-                if matches!(self.state, State::ModsDownload(_)) {
-                    self.set_error(err);
+            InstallModsMessage::DownloadComplete((id, Err(err))) => {
+                ModrinthBackend::clear_download_cancel(&id.get_internal_id());
+                if let State::ModsDownload(menu) = &mut self.state {
+                    let title = menu
+                        .mods_download_in_progress
+                        .remove(&id)
+                        .map(|(t, _)| t)
+                        .unwrap_or_else(|| id.get_internal_id());
+                    let msg = if menu.ui_lang == "ar" {
+                        format!("تعذّر تثبيت «{title}»: {err}")
+                    } else {
+                        format!("Couldn't install \"{title}\": {err}")
+                    };
+                    err!("{msg}");
+                    menu.info_message = Some(InfoMessage::error(msg));
                 } else {
                     // Finished (badly) in the background while the user
                     // was elsewhere: don't hijack their screen, show it
@@ -225,12 +242,21 @@ impl Launcher {
             InstallModsMessage::Download(index) => {
                 return self.mod_download(index);
             }
-            InstallModsMessage::DownloadComplete(Ok((id, not_allowed))) => {
+            InstallModsMessage::DownloadComplete((id, Ok(not_allowed))) => {
                 let internal_id = id.get_internal_id();
                 ModrinthBackend::clear_download_cancel(&internal_id);
                 let mut reload_index_task = Task::none();
                 if let State::ModsDownload(menu) = &mut self.state {
-                    menu.mods_download_in_progress.remove(&id);
+                    let title = menu.mods_download_in_progress.remove(&id).map(|(t, _)| t);
+                    menu.recently_installed.insert(id.clone());
+                    if let Some(title) = title {
+                        let msg = if menu.ui_lang == "ar" {
+                            format!("تم تثبيت «{title}» بنجاح")
+                        } else {
+                            format!("Installed \"{title}\"")
+                        };
+                        menu.info_message = Some(InfoMessage::success(msg));
+                    }
                     if let Some(instance) = self.selected_instance.clone() {
                         reload_index_task = Task::perform(
                             async move { ModIndex::load(&instance).await },
@@ -318,49 +344,54 @@ impl Launcher {
                 }
             }
 
+            InstallModsMessage::CancelModpackConfirm => {
+                if let State::ModsDownload(menu) = &mut self.state {
+                    menu.pending_modpack_confirm = None;
+                }
+            }
+            InstallModsMessage::DismissInfoMessage => {
+                if let State::ModsDownload(menu) = &mut self.state {
+                    menu.info_message = None;
+                }
+            }
+
             InstallModsMessage::InstallModpack(id) => {
                 let Some(selected_instance) = self.selected_instance.clone() else {
                     return Task::none();
                 };
-                // Run in the background like regular mod downloads
-                // instead of replacing the whole screen with a modal
-                // progress view (the old `ImportModpack` state trapped
-                // the user until the install finished). The confirm
-                // dialog replaced the store state, so reopen the store
-                // first if we are not currently in it; the install then
-                // shows up as a background task in the store banner and
-                // the user can navigate away freely.
-                let mut open_task = Task::none();
-                if !matches!(self.state, State::ModsDownload(_)) {
-                    match block_on(self.open_mods_store()) {
-                        Ok(task) => open_task = task,
-                        Err(err) => {
-                            self.set_error(err);
-                            return Task::none();
-                        }
-                    }
-                }
-
+                // Keep the user right inside the store (preserving QueryType::ModPacks,
+                // backend, search results, and scroll position!).
                 ModrinthBackend::clear_download_cancel(&id.get_internal_id());
                 if let State::ModsDownload(menu) = &mut self.state {
+                    let title = menu
+                        .pending_modpack_confirm
+                        .take()
+                        .and_then(|(pending_id, t)| (pending_id == id).then_some(t))
+                        .or_else(|| {
+                            menu.results.as_ref().and_then(|res| {
+                                res.mods
+                                    .iter()
+                                    .find(|m| m.get_id() == id)
+                                    .map(|m| m.title.clone())
+                            })
+                        })
+                        .unwrap_or_else(|| id.get_internal_id());
+
                     if menu.mods_download_in_progress.contains_key(&id) {
-                        return open_task;
+                        return Task::none();
                     }
-                    menu.mods_download_in_progress.insert(
-                        id.clone(),
-                        (id.get_internal_id(), ModOperation::Downloading),
-                    );
+                    menu.mods_download_in_progress
+                        .insert(id.clone(), (title, ModOperation::Downloading));
                 }
 
-                let download_task = Task::perform(
-                    async move {
-                        store::download_mod(&id, &selected_instance, None)
-                            .await
-                            .map(|not_allowed| (id, not_allowed))
+                let id_for_msg = id.clone();
+                return Task::perform(
+                    async move { store::download_mod(&id, &selected_instance, None).await },
+                    move |n| {
+                        InstallModsMessage::DownloadComplete((id_for_msg.clone(), n.strerr()))
+                            .into()
                     },
-                    |n| InstallModsMessage::DownloadComplete(n.strerr()).into(),
                 );
-                return Task::batch([open_task, download_task]);
             }
             InstallModsMessage::Uninstall(index) => {
                 let Some(selected_instance) = self.selected_instance.clone() else {
@@ -402,15 +433,22 @@ impl Launcher {
                 menu.mods_download_in_progress
                     .insert(actual_id.clone(), (hit.title.clone(), ModOperation::Deleting));
 
+                let id_for_msg = actual_id.clone();
                 return Task::perform(
                     store::delete_mods(vec![actual_id], selected_instance),
-                    |n| InstallModsMessage::UninstallComplete(n.strerr()).into(),
+                    move |n| {
+                        InstallModsMessage::UninstallComplete((id_for_msg.clone(), n.strerr()))
+                            .into()
+                    },
                 );
             }
-            InstallModsMessage::UninstallComplete(Ok(ids)) => {
+            InstallModsMessage::UninstallComplete((req_id, Ok(ids))) => {
                 if let State::ModsDownload(menu) = &mut self.state {
+                    menu.mods_download_in_progress.remove(&req_id);
+                    menu.recently_installed.remove(&req_id);
                     for id in ids {
                         menu.mods_download_in_progress.remove(&id);
+                        menu.recently_installed.remove(&id);
                         menu.mod_index.mods.remove(&id);
                     }
                 }
@@ -440,6 +478,9 @@ impl Launcher {
             opened_mod: None,
             mod_descriptions: HashMap::new(),
             mods_download_in_progress: HashMap::new(),
+            recently_installed: std::collections::HashSet::new(),
+            info_message: None,
+            pending_modpack_confirm: None,
             mod_index,
             is_loading_continuation: false,
             has_continuation_ended: false,
@@ -481,8 +522,7 @@ impl Launcher {
         if let Some((_, operation)) = menu.mods_download_in_progress.get(&mod_id) {
             // Already downloading/deleting this mod; don't start it
             // twice. Pressing the button again instead *cancels* a
-            // running Modrinth download (the store's background banner
-            // sends this same message); deletions and CurseForge
+            // running Modrinth download; deletions and CurseForge
             // downloads can't be cancelled cooperatively here.
             if matches!(mod_id, ModId::Modrinth(_))
                 && matches!(operation, ModOperation::Downloading)
@@ -495,28 +535,20 @@ impl Launcher {
         let id = mod_id.clone();
 
         if let QueryType::ModPacks = menu.query_type {
-            // Don't record progress yet: the confirm dialog replaces
-            // this state, and `InstallModpack` registers the background
-            // task once confirmed.
-            self.state = State::ConfirmAction {
-                msg1: format!("install the modpack: {}", hit.title),
-                msg2: "This might take a while, install many files, and use a lot of network..."
-                    .to_owned(),
-                yes: InstallModsMessage::InstallModpack(id).into(),
-                no: InstallModsMessage::Open.into(),
-            };
+            // Show an inline modal confirmation overlay inside the store so
+            // we NEVER destroy the store state or switch back to Mods!
+            menu.pending_modpack_confirm = Some((id, hit.title.clone()));
             Task::none()
         } else {
             menu.mods_download_in_progress
                 .insert(mod_id, (hit.title.clone(), ModOperation::Downloading));
             ModrinthBackend::clear_download_cancel(&id.get_internal_id());
+            let id_for_msg = id.clone();
             Task::perform(
-                async move {
-                    store::download_mod(&id, &selected_instance, None)
-                        .await
-                        .map(|not_allowed| (id, not_allowed))
+                async move { store::download_mod(&id, &selected_instance, None).await },
+                move |n| {
+                    InstallModsMessage::DownloadComplete((id_for_msg.clone(), n.strerr())).into()
                 },
-                |n| InstallModsMessage::DownloadComplete(n.strerr()).into(),
             )
         }
     }

@@ -12,6 +12,7 @@ use crate::{
     menu_renderer::{
         Column, Element, FONT_MONO, barthin, button_with_icon,
         mods::description::view_project_description_lang, onboarding::IMG_LOGO, tr, tsubtitle,
+        view_info_message_lang,
     },
     state::{
         ImageState, InstallModsMessage, ManageModsMessage, MenuModsDownload, Message,
@@ -63,10 +64,15 @@ impl std::fmt::Display for LocalizedSort {
 impl MenuModsDownload {
     /// Renders the main store page, with the search bar,
     /// back button, filter sidebar, and 2-column responsive mod card grid.
-    fn view_main<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Element<'a> {
+    fn view_main<'a>(
+        &'a self,
+        images: &'a ImageState,
+        tick_timer: usize,
+        window_width: f32,
+    ) -> Element<'a> {
         let body = if self.ui_lang == "ar" {
             row![
-                self.mods_display(images, tick_timer),
+                self.mods_display(images, tick_timer, window_width),
                 widget::vertical_rule(1).style(barthin),
                 self.get_side_panel(tick_timer),
             ]
@@ -74,17 +80,106 @@ impl MenuModsDownload {
             row![
                 self.get_side_panel(tick_timer),
                 widget::vertical_rule(1).style(barthin),
-                self.mods_display(images, tick_timer),
+                self.mods_display(images, tick_timer, window_width),
             ]
         };
 
-        column![
+        let base: Element<'a> = column![
             self.get_top_bar(),
             widget::horizontal_rule(1).style(barthin),
             body.height(Length::Fill)
         ]
         .width(Length::Fill)
         .height(Length::Fill)
+        .into();
+
+        if let Some((mod_id, title)) = &self.pending_modpack_confirm {
+            return widget::stack!(base, self.modpack_confirm_overlay(mod_id, title)).into();
+        }
+        base
+    }
+
+    fn modpack_confirm_overlay<'a>(&'a self, mod_id: &'a ModId, title: &'a str) -> Element<'a> {
+        let lang = &self.ui_lang;
+        let heading = if lang == "ar" {
+            format!("تثبيت حزمة المودات: {title}")
+        } else {
+            format!("Install modpack: {title}")
+        };
+        let body_text = tr(
+            lang,
+            "This will download and install all mods and configuration overrides in this modpack into the current instance. It runs in the background so you can keep browsing.",
+            "سيقوم هذا بتنزيل وتثبيت جميع المودات وإعدادات هذه الحزمة في النسخة الحالية. سيعمل في الخلفية ويمكنك متابعة التصفح.",
+        );
+        let confirm_id = mod_id.clone();
+
+        widget::container(
+            widget::container(
+                column![
+                    row![
+                        widget::container(icons::file_zip_s(18).style(|t: &LauncherTheme| {
+                            widget::text::Style {
+                                color: Some(t.accent_primary()),
+                            }
+                        }))
+                        .width(40)
+                        .height(40)
+                        .align_x(Alignment::Center)
+                        .align_y(Alignment::Center)
+                        .style(LauncherTheme::style_card_inner),
+                        widget::text(heading)
+                            .size(17)
+                            .style(|t: &LauncherTheme| t.style_text(Color::White))
+                            .shaping(widget::text::Shaping::Advanced),
+                    ]
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                    widget::text(body_text)
+                        .size(13)
+                        .style(tsubtitle)
+                        .shaping(widget::text::Shaping::Advanced),
+                    row![
+                        widget::horizontal_space(),
+                        widget::button(
+                            widget::text(tr(lang, "Cancel", "إلغاء"))
+                                .size(13)
+                                .shaping(widget::text::Shaping::Advanced)
+                        )
+                        .padding([8, 16])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(InstallModsMessage::CancelModpackConfirm.into()),
+                        button_with_icon(
+                            icons::download_s(13),
+                            tr(lang, "Install Modpack", "تثبيت الحزمة"),
+                            13
+                        )
+                        .padding([8, 18])
+                        .style(LauncherTheme::style_button_primary)
+                        .on_press(InstallModsMessage::InstallModpack(confirm_id).into()),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                ]
+                .spacing(16),
+            )
+            .padding(22)
+            .max_width(480)
+            .style(|t: &LauncherTheme| {
+                let mut s = t.style_card_accent();
+                s.background = Some(iced::Background::Color(t.get(Color::Dark)));
+                s
+            }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(|_| widget::container::Style {
+            background: Some(iced::Background::Color(iced::Color::from_rgba(
+                0.0, 0.0, 0.0, 0.62,
+            ))),
+            ..Default::default()
+        })
         .into()
     }
 
@@ -159,12 +254,17 @@ impl MenuModsDownload {
         .padding([10, 16])
     }
 
-    fn mods_display<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Column<'a> {
+    fn mods_display<'a>(
+        &'a self,
+        images: &'a ImageState,
+        tick_timer: usize,
+        window_width: f32,
+    ) -> Column<'a> {
         let lang = &self.ui_lang;
         let qt_label = query_type_label(self.query_type, lang);
         let is_ar = lang == "ar";
 
-        let results_header = self
+        let results_header: Element<'a> = self
             .results
             .as_ref()
             .filter(|results| !results.mods.is_empty())
@@ -221,29 +321,54 @@ impl MenuModsDownload {
                 )
                 .padding([12, 16])
                 .width(Length::Fill)
-            });
-
-        let responsive_list: Element<'a> = widget::responsive(move |size| {
-            let two_cols = size.width >= 680.0;
-            widget::scrollable(self.get_mods_list(images, tick_timer, two_cols).padding([4, 16]))
-                .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
-                .id(widget::scrollable::Id::new(
-                    "MenuModsDownload:main:mods_list",
-                ))
-                .height(Length::Fill)
-                .width(Length::Fill)
-                .spacing(0)
-                .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into())
                 .into()
-        })
-        .into();
+            })
+            .unwrap_or_else(|| widget::Space::with_height(0).into());
 
-        self.mods_view_warnings()
-            .push_maybe(self.background_downloads_banner(tick_timer))
-            .push_maybe(results_header)
-            .push(responsive_list)
-            .width(Length::Fill)
-            .height(Length::Fill)
+        // Fixed tree position for the scrollable! Putting warnings, info
+        // banner, background downloads banner, and header inside constant
+        // slots guarantees the scrollable's child index NEVER shifts when a
+        // download starts or finishes, so iced preserves the scroll offset.
+        let info_slot: Element<'a> = self
+            .info_message
+            .as_ref()
+            .map(|msg| {
+                view_info_message_lang(
+                    msg,
+                    InstallModsMessage::DismissInfoMessage.into(),
+                    &self.ui_lang,
+                )
+                .into()
+            })
+            .unwrap_or_else(|| widget::Space::with_height(0).into());
+
+        let downloads_slot: Element<'a> = self
+            .background_downloads_banner(tick_timer)
+            .unwrap_or_else(|| widget::Space::with_height(0).into());
+
+        let two_cols = (window_width - 230.0) >= 680.0;
+        let mods_scroll = widget::scrollable(
+            self.get_mods_list(images, tick_timer, two_cols)
+                .padding([4, 16]),
+        )
+        .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
+        .id(widget::scrollable::Id::new(
+            "MenuModsDownload:main:mods_list",
+        ))
+        .height(Length::Fill)
+        .width(Length::Fill)
+        .spacing(0)
+        .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into());
+
+        column![
+            widget::container(self.mods_view_warnings()).width(Length::Fill),
+            info_slot,
+            downloads_slot,
+            results_header,
+            mods_scroll,
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill)
     }
 
     /// Persistent, non-blocking indicator for downloads/deletions
@@ -489,6 +614,7 @@ impl MenuModsDownload {
                             &results.mods[idx],
                             images,
                             results.backend,
+                            tick_timer,
                         );
                         let right: Element<'a> = if idx + 1 < results.mods.len() {
                             self.view_mod_card(
@@ -496,6 +622,7 @@ impl MenuModsDownload {
                                 &results.mods[idx + 1],
                                 images,
                                 results.backend,
+                                tick_timer,
                             )
                         } else {
                             widget::Space::new(Length::Fill, Length::Shrink).into()
@@ -512,13 +639,9 @@ impl MenuModsDownload {
                     }
                     rows_col
                 } else {
-                    widget::column(
-                        results
-                            .mods
-                            .iter()
-                            .enumerate()
-                            .map(|(i, hit)| self.view_mod_card(i, hit, images, results.backend)),
-                    )
+                    widget::column(results.mods.iter().enumerate().map(|(i, hit)| {
+                        self.view_mod_card(i, hit, images, results.backend, tick_timer)
+                    }))
                     .spacing(10)
                 };
 
@@ -600,15 +723,11 @@ impl MenuModsDownload {
         }
     }
 
-    /// Renders a single glass mod card (Mockup 3 style):
-    /// Icon left | Title + description + category pills middle | Gold downloads + Install CTA right.
-    fn view_mod_card<'a>(
-        &'a self,
-        i: usize,
-        hit: &'a SearchMod,
-        images: &'a ImageState,
+    fn mod_item_status(
+        &self,
+        hit: &SearchMod,
         backend: StoreBackendType,
-    ) -> Element<'a> {
+    ) -> (bool, Option<ModOperation>) {
         let mod_id = ModId::from_pair(&hit.id, backend);
         let other_installed_id = self
             .mod_index
@@ -617,8 +736,9 @@ impl MenuModsDownload {
             .find(|(_, n)| n.name == hit.title && n.project_source != backend)
             .map(|(id, _)| id);
 
-        let is_installed =
-            self.mod_index.mods.contains_key(&mod_id) || other_installed_id.is_some();
+        let is_installed = self.mod_index.mods.contains_key(&mod_id)
+            || other_installed_id.is_some()
+            || self.recently_installed.contains(&mod_id);
         let in_progress_op = self
             .mods_download_in_progress
             .get(&mod_id)
@@ -626,6 +746,20 @@ impl MenuModsDownload {
                 other_installed_id.and_then(|id| self.mods_download_in_progress.get(id))
             })
             .map(|(_, op)| *op);
+        (is_installed, in_progress_op)
+    }
+
+    /// Renders a single glass mod card (Mockup 3 style):
+    /// Icon left | Title + description + category pills middle | Gold downloads + Install CTA right.
+    fn view_mod_card<'a>(
+        &'a self,
+        i: usize,
+        hit: &'a SearchMod,
+        images: &'a ImageState,
+        backend: StoreBackendType,
+        tick_timer: usize,
+    ) -> Element<'a> {
+        let (is_installed, in_progress_op) = self.mod_item_status(hit, backend);
 
         let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(52.0), Some(52.0)))
             .width(60)
@@ -659,6 +793,36 @@ impl MenuModsDownload {
             .into()
         });
 
+        let status_badge: Option<Element<'a>> = if let Some(op) = in_progress_op {
+            let text = match op {
+                ModOperation::Downloading => tr(&self.ui_lang, "Downloading", "جارٍ التنزيل"),
+                ModOperation::Deleting => tr(&self.ui_lang, "Removing", "جارٍ الإزالة"),
+            };
+            Some(
+                widget::container(
+                    widget::text(text)
+                        .size(10)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([2, 7])
+                .style(LauncherTheme::style_badge_amber)
+                .into(),
+            )
+        } else if is_installed {
+            Some(
+                widget::container(
+                    widget::text(tr(&self.ui_lang, "Installed", "مثبّت"))
+                        .size(10)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([2, 7])
+                .style(LauncherTheme::style_badge_green)
+                .into(),
+            )
+        } else {
+            None
+        };
+
         let title_row = row![
             widget::text(&*hit.title)
                 .size(15)
@@ -666,15 +830,7 @@ impl MenuModsDownload {
                 .wrapping(widget::text::Wrapping::None)
                 .shaping(widget::text::Shaping::Advanced),
         ]
-        .push_maybe((is_installed && in_progress_op.is_none()).then(|| {
-            widget::container(
-                widget::text(tr(&self.ui_lang, "Installed", "مثبّت"))
-                    .size(10)
-                    .shaping(widget::text::Shaping::Advanced),
-            )
-            .padding([2, 7])
-            .style(LauncherTheme::style_badge_green)
-        }))
+        .push_maybe(status_badge)
         .spacing(6)
         .align_y(Alignment::Center);
 
@@ -731,11 +887,22 @@ impl MenuModsDownload {
         .spacing(4)
         .align_y(Alignment::Center);
 
-        let cta = action_cta(i, is_installed, in_progress_op, &self.ui_lang);
+        let cta = action_cta(
+            i,
+            is_installed,
+            in_progress_op,
+            self.query_type,
+            backend,
+            tick_timer,
+            &self.ui_lang,
+        );
 
         let right_col = column![downloads_badge, widget::Space::with_height(16), cta]
             .spacing(8)
             .align_x(Alignment::End);
+
+        let phase = LauncherTheme::pulse_wave(tick_timer);
+        let is_active_dl = in_progress_op.is_some();
 
         widget::container(
             row![clickable_body, right_col]
@@ -744,18 +911,39 @@ impl MenuModsDownload {
         )
         .padding(14)
         .width(Length::Fill)
-        .style(LauncherTheme::style_card)
+        .style(move |t: &LauncherTheme| {
+            if is_active_dl {
+                t.style_card_pulse(phase)
+            } else {
+                t.style_card()
+            }
+        })
         .into()
     }
 
-    pub fn view<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Element<'a> {
+    pub fn view<'a>(
+        &'a self,
+        images: &'a ImageState,
+        tick_timer: usize,
+        window_width: f32,
+    ) -> Element<'a> {
         let (Some(selection), Some(results)) = (self.opened_mod, &self.results) else {
-            return self.view_main(images, tick_timer);
+            return self.view_main(images, tick_timer, window_width);
         };
         let Some(hit) = results.mods.get(selection) else {
-            return self.view_main(images, tick_timer);
+            return self.view_main(images, tick_timer, window_width);
         };
-        view_project_description_lang(
+        let (is_installed, in_progress_op) = self.mod_item_status(hit, results.backend);
+        let cta = action_cta(
+            selection,
+            is_installed,
+            in_progress_op,
+            self.query_type,
+            results.backend,
+            tick_timer,
+            &self.ui_lang,
+        );
+        let desc = view_project_description_lang(
             Ok::<_, &str>(&self.description),
             results.backend,
             InstallModsMessage::BackToMainScreen,
@@ -763,7 +951,12 @@ impl MenuModsDownload {
             images,
             tick_timer,
             &self.ui_lang,
-        )
+            Some(cta),
+        );
+        if let Some((mod_id, title)) = &self.pending_modpack_confirm {
+            return widget::stack!(desc, self.modpack_confirm_overlay(mod_id, title)).into();
+        }
+        desc
     }
 }
 
@@ -967,36 +1160,76 @@ fn action_cta(
     i: usize,
     is_installed: bool,
     in_progress: Option<ModOperation>,
+    query_type: QueryType,
+    backend: StoreBackendType,
+    tick_timer: usize,
     lang: &str,
 ) -> Element<'static> {
+    let phase = LauncherTheme::pulse_wave(tick_timer);
+    let dots = ".".repeat((tick_timer % 3) + 1);
+
     if let Some(op) = in_progress {
-        let label = match op {
-            ModOperation::Deleting => tr(lang, "Removing...", "جارٍ الإزالة..."),
-            ModOperation::Downloading => tr(lang, "Installing...", "جارٍ التثبيت..."),
-        };
-        widget::button(
-            widget::text(label)
-                .size(12)
-                .shaping(widget::text::Shaping::Advanced),
-        )
-        .padding([7, 12])
-        .style(LauncherTheme::style_button_glass)
-        .into()
-    } else if is_installed {
-        widget::button(
-            row![
+        let (icon, label, can_cancel) = match op {
+            ModOperation::Deleting => (
                 icons::bin_s(12),
-                widget::text(tr(lang, "Uninstall", "إزالة"))
+                format!("{}{dots}", tr(lang, "Removing", "جارٍ الإزالة")),
+                false,
+            ),
+            ModOperation::Downloading => (
+                icons::download_s(12),
+                format!("{}{dots}", tr(lang, "Downloading", "جارٍ التنزيل")),
+                backend == StoreBackendType::Modrinth,
+            ),
+        };
+        let btn = widget::button(
+            row![
+                icon,
+                widget::text(label)
                     .size(12)
                     .shaping(widget::text::Shaping::Advanced),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
         )
-        .padding([7, 12])
-        .style(LauncherTheme::style_button_danger)
-        .on_press(InstallModsMessage::Uninstall(i).into())
-        .into()
+        .padding([7, 13])
+        .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, phase));
+
+        if can_cancel {
+            btn.on_press(InstallModsMessage::Download(i).into()).into()
+        } else {
+            btn.into()
+        }
+    } else if is_installed {
+        if query_type == QueryType::ModPacks {
+            widget::container(
+                row![
+                    icons::checkmark_s(12),
+                    widget::text(tr(lang, "Installed", "تم التثبيت"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([7, 13])
+            .style(LauncherTheme::style_badge_green)
+            .into()
+        } else {
+            widget::button(
+                row![
+                    icons::bin_s(12),
+                    widget::text(tr(lang, "Uninstall", "إزالة"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([7, 12])
+            .style(LauncherTheme::style_button_danger)
+            .on_press(InstallModsMessage::Uninstall(i).into())
+            .into()
+        }
     } else {
         widget::button(
             row![

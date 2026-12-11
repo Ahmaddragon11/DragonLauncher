@@ -97,6 +97,17 @@ pub struct Launcher {
     #[cfg(feature = "auto_update")]
     pub update_state: LauncherUpdateState,
     pub manual_update_check: bool,
+    /// Instance copied to clipboard for right-click / toolbar Paste into any folder.
+    pub instance_clipboard: Option<Instance>,
+    /// Target sidebar placement for a newly duplicated/pasted instance once the list refreshes.
+    pub pending_instance_placement: Option<(
+        String,
+        InstanceKind,
+        Option<crate::config::sidebar::FolderId>,
+        Option<Instance>,
+    )>,
+    /// Splash screen timer shown briefly on startup.
+    pub splash_started: Option<std::time::Instant>,
 }
 
 #[cfg(feature = "auto_update")]
@@ -107,9 +118,16 @@ pub enum LauncherUpdateState {
     Checking,
     Downloading {
         tag: String,
+        asset_size: u64,
+        release_url: String,
     },
     ReadyToInstall(crate::launcher_update::StagedUpdate),
     InstallOnExit(crate::launcher_update::StagedUpdate),
+    Failed {
+        tag: String,
+        error: String,
+        release_url: String,
+    },
 }
 
 /// Used to temporarily "block" auto-saving something,
@@ -326,6 +344,9 @@ impl Launcher {
             #[cfg(feature = "auto_update")]
             update_state: LauncherUpdateState::Idle,
             manual_update_check: false,
+            instance_clipboard: None,
+            pending_instance_placement: None,
+            splash_started: Some(std::time::Instant::now()),
         })
     }
 
@@ -396,6 +417,9 @@ impl Launcher {
             #[cfg(feature = "auto_update")]
             update_state: LauncherUpdateState::Idle,
             manual_update_check: false,
+            instance_clipboard: None,
+            pending_instance_placement: None,
+            splash_started: None,
         }
     }
 

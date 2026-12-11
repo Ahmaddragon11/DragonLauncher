@@ -183,8 +183,33 @@ impl MenuEditMods {
         .padding([4, 10])
         .style(LauncherTheme::style_card_inner);
 
+        let update_btn: Option<Element<'a>> = self
+            .updates
+            .available
+            .iter()
+            .find(|(uid, _, _)| uid == id)
+            .map(|(_, new_ver, _)| {
+                let update_id = id.clone();
+                let label = if self.ui_lang == "ar" {
+                    format!("تحديث ↑ {new_ver}")
+                } else {
+                    format!("Update ↑ {new_ver}")
+                };
+                widget::button(
+                    widget::text(label)
+                        .size(11)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([4, 10])
+                .style(LauncherTheme::style_button_primary)
+                .on_press(ManageModsMessage::UpdateOne(update_id).into())
+                .into()
+            });
+
         let card_btn = mod_card_button(
-            row![toggle, icon_tile, name, version_chip]
+            row![toggle, icon_tile, name]
+                .push_maybe(update_btn)
+                .push(version_chip)
                 .align_y(Alignment::Center)
                 .spacing(12)
                 .width(Length::Fill),

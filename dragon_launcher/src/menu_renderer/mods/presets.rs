@@ -8,7 +8,9 @@ use ql_mod_manager::store::SelectedMod;
 
 use crate::{
     icons,
-    menu_renderer::{Element, back_button_lang, button_with_icon, tr, tsubtitle},
+    menu_renderer::{
+        Element, back_button_lang, button_with_icon, progress_card, tr, tsubtitle,
+    },
     state::{
         EditPresetsMessage, ManageModsMessage, MenuEditPresets, MenuRecommendedMods, Message,
         ModListEntry, RecommendedModMessage, SelectedState,
@@ -17,99 +19,162 @@ use crate::{
 };
 
 impl MenuEditPresets {
-    pub fn view(&'_ self) -> Element<'_> {
+    pub fn view(&'_ self, tick_timer: usize) -> Element<'_> {
         let lang = &self.ui_lang;
         if let Some(progress) = &self.progress {
-            return column![
-                widget::text(tr(lang, "Installing mods", "جارٍ تثبيت المودات"))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced),
-                progress.view(),
-                widget::text(tr(
+            return progress_card(
+                tr(lang, "Installing Mod Collection", "جارٍ تثبيت مجموعة المودات").to_owned(),
+                tr(
                     lang,
-                    "Check debug log (at the bottom) for more info",
-                    "راجع سجل التصحيح (في الأسفل) لمزيد من المعلومات"
-                ))
-                .size(12)
-                .shaping(widget::text::Shaping::Advanced),
-            ]
-            .padding(10)
-            .spacing(10)
-            .into();
+                    "Downloading compatible versions of every mod in this collection for your instance...",
+                    "جارٍ تنزيل الإصدارات المتوافقة لكل مود في هذه المجموعة لنسختك...",
+                ),
+                vec![(
+                    tr(lang, "Collection progress", "تقدم التثبيت").to_owned(),
+                    progress.view().into(),
+                )],
+                tick_timer,
+                None,
+            );
         }
 
         if self.is_building {
-            return column![
-                widget::text(tr(lang, "Building Preset", "جارٍ بناء البريسيت"))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced)
-            ]
-            .padding(10)
-            .spacing(10)
-            .into();
+            return progress_card(
+                tr(lang, "Building Mod Collection", "جارٍ تجهيز مجموعة المودات").to_owned(),
+                tr(
+                    lang,
+                    "Packaging selected mods and configurations...",
+                    "جارٍ تجميع المودات والإعدادات المحددة...",
+                ),
+                vec![(
+                    String::new(),
+                    widget::progress_bar(0.0..=1.0, LauncherTheme::pulse_wave(tick_timer))
+                        .height(10)
+                        .into(),
+                )],
+                tick_timer,
+                None,
+            );
         }
 
-        let p_main = row![
+        let selected_count = self.selected_mods.len();
+        let can_save = selected_count > 0;
+
+        let left_panel = widget::scrollable(
             column![
                 back_button_lang(lang).on_press(ManageModsMessage::Open.into()),
-                widget::text(tr(lang, "Mod Presets", "بريسيتات المودات"))
-                    .size(18)
+                widget::text(tr(lang, "Mod Collections & Presets", "مجموعات المودات الجاهزة"))
+                    .size(20)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
-                    "Mod Presets (.qmp files) are a\nsimple way to share\nyour mods/configuration with\nother DragonLauncher users",
-                    "بريسيتات المودات (ملفات ‎.qmp‎) طريقة بسيطة لمشاركة موداتك/إعداداتك مع مستخدمي DragonLauncher الآخرين"
+                    "Bundle mods from this instance into a reusable collection you can install on any other Minecraft version or instance in one click.",
+                    "اجمع المودات من هذه النسخة في مجموعة جاهزة يمكنك تركيبها على أي نسخة أو إصدار ماين كرافت آخر بضغطة زر واحدة.",
                 ))
-                .size(13)
-                .shaping(widget::text::Shaping::Advanced),
-                // TODO: Add modrinth/curseforge modpack export
-                widget::text(tr(
-                    lang,
-                    "In the future, you'll also get\nthe option to export as\nModrinth/Curseforge modpack",
-                    "لاحقًا، ستتمكن أيضًا من التصدير كمجموعة مودات Modrinth/Curseforge"
-                ))
-                .style(tsubtitle)
                 .size(12)
+                .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
-                widget::checkbox(
-                    tr(
-                        lang,
-                        "Include mod settings/configuration (config folder)",
-                        "تضمين إعدادات/تكوين المودات (مجلد config)"
-                    ),
-                    self.include_config
+                widget::container(
+                    column![
+                        widget::text(tr(lang, "Collection Name", "اسم المجموعة"))
+                            .size(13)
+                            .style(|t: &LauncherTheme| t.style_text(Color::White))
+                            .shaping(widget::text::Shaping::Advanced),
+                        widget::text_input(
+                            tr(lang, "e.g. Performance Essentials", "مثال: حزمة الأداء"),
+                            &self.collection_name,
+                        )
+                        .size(13)
+                        .padding([8, 12])
+                        .on_input(|s| EditPresetsMessage::CollectionNameInput(s).into()),
+                        widget::checkbox(
+                            tr(
+                                lang,
+                                "Include mod configs (config folder)",
+                                "تضمين إعدادات المودات (مجلد config)",
+                            ),
+                            self.include_config,
+                        )
+                        .text_shaping(widget::text::Shaping::Advanced)
+                        .size(14)
+                        .text_size(13)
+                        .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::Light)))
+                        .on_toggle(|t| EditPresetsMessage::ToggleIncludeConfig(t).into()),
+                        button_with_icon(
+                            icons::floppydisk_s(13),
+                            tr(lang, "Save to My Collections", "حفظ في مجموعاتي"),
+                            13,
+                        )
+                        .padding([9, 14])
+                        .width(Length::Fill)
+                        .style(LauncherTheme::style_button_primary)
+                        .on_press_maybe(
+                            can_save.then_some(EditPresetsMessage::SaveToCollection.into())
+                        ),
+                        button_with_icon(
+                            icons::upload_s(13),
+                            tr(lang, "Export as .qmp File...", "تصدير كملف .qmp..."),
+                            13,
+                        )
+                        .padding([8, 14])
+                        .width(Length::Fill)
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press_maybe(
+                            can_save.then_some(EditPresetsMessage::BuildYourOwn.into())
+                        ),
+                    ]
+                    .spacing(10),
                 )
-                .on_toggle(|t| EditPresetsMessage::ToggleIncludeConfig(t).into()),
-                button_with_icon(
-                    icons::floppydisk(),
-                    tr(lang, "Build Preset", "بناء البريسيت"),
-                    16
-                )
-                    .on_press(EditPresetsMessage::BuildYourOwn.into()),
+                .padding(14)
+                .width(Length::Fill)
+                .style(LauncherTheme::style_card_accent),
             ]
-            .padding(10)
-            .spacing(10),
+            .padding(14)
+            .spacing(12),
+        )
+        .width(320)
+        .height(Length::Fill)
+        .style(LauncherTheme::style_scrollable_flat_dark);
+
+        let p_main = row![
+            left_panel,
             widget::container(
                 column![
-                    column![
-                        widget::button(widget::text(if let SelectedState::All = self.selected_state {
-                            tr(lang, "Unselect All", "إلغاء تحديد الكل")
+                    row![
+                        widget::text(if lang == "ar" {
+                            format!("المودات المحددة ({selected_count})")
                         } else {
-                            tr(lang, "Select All", "تحديد الكل")
+                            format!("Selected mods ({selected_count})")
                         })
-                        .shaping(widget::text::Shaping::Advanced))
+                        .size(15)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
+                        .shaping(widget::text::Shaping::Advanced),
+                        widget::horizontal_space(),
+                        widget::button(
+                            widget::text(if let SelectedState::All = self.selected_state {
+                                tr(lang, "Unselect All", "إلغاء تحديد الكل")
+                            } else {
+                                tr(lang, "Select All", "تحديد الكل")
+                            })
+                            .size(12)
+                            .shaping(widget::text::Shaping::Advanced)
+                        )
+                        .padding([6, 12])
+                        .style(LauncherTheme::style_button_glass)
                         .on_press(EditPresetsMessage::SelectAll.into())
                     ]
-                    .padding({
-                        let p: iced::Padding = 10.into();
-                        p.bottom(0)
-                    }),
-                    widget::scrollable(self.get_mods_list(&self.selected_mods).padding(10))
+                    .align_y(Alignment::Center)
+                    .padding(iced::Padding::new(14.0).bottom(4.0)),
+                    widget::scrollable(self.get_mods_list(&self.selected_mods).padding(14))
                         .style(|t: &LauncherTheme, s| t.style_scrollable_flat_extra_dark(s))
-                        .width(Length::Fill),
+                        .width(Length::Fill)
+                        .height(Length::Fill),
                 ]
-                .spacing(10)
+                .spacing(6)
             )
+            .width(Length::Fill)
+            .height(Length::Fill)
             .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark))
         ];
 

@@ -72,6 +72,7 @@ impl Launcher {
             Message::Launch(msg) => return self.update_launch(msg),
             Message::MainMenu(msg) => return self.update_main_menu(msg),
             Message::Sidebar(msg) => return self.update_sidebar(msg),
+            Message::DuplicateInstance(msg) => return self.update_duplicate_instance(msg),
             Message::Account(msg) => return self.update_account(msg),
             Message::ExportMods(msg) => return self.update_export_mods(msg),
             Message::ManageJarMods(msg) => return self.update_manage_jar_mods(msg),
@@ -331,7 +332,13 @@ impl Launcher {
                     }
                     Ok(UpdateCheckInfo::NewVersion { available, .. }) => {
                         let tag = available.tag.clone();
-                        self.update_state = crate::state::LauncherUpdateState::Downloading { tag };
+                        let asset_size = available.asset_size;
+                        let release_url = available.release_url.clone();
+                        self.update_state = crate::state::LauncherUpdateState::Downloading {
+                            tag,
+                            asset_size,
+                            release_url,
+                        };
                         return Task::perform(
                             async move {
                                 crate::launcher_update::download_to_staging(available)
@@ -366,8 +373,21 @@ impl Launcher {
                     self.update_state = crate::state::LauncherUpdateState::ReadyToInstall(staged);
                 }
                 Err(err) => {
-                    self.update_state = crate::state::LauncherUpdateState::Idle;
+                    let (tag, release_url) = match &self.update_state {
+                        crate::state::LauncherUpdateState::Downloading {
+                            tag, release_url, ..
+                        } => (tag.clone(), release_url.clone()),
+                        _ => (
+                            "latest".to_owned(),
+                            "https://github.com/Ahmaddragon11/DragonLauncher/releases".to_owned(),
+                        ),
+                    };
                     ql_core::err!("Background launcher update download failed: {err}");
+                    self.update_state = crate::state::LauncherUpdateState::Failed {
+                        tag,
+                        error: err,
+                        release_url,
+                    };
                 }
             },
             #[cfg(feature = "auto_update")]
@@ -416,6 +436,11 @@ impl Launcher {
             #[cfg(feature = "auto_update")]
             Message::UpdateDismiss => {
                 self.update_state = crate::state::LauncherUpdateState::Idle;
+            }
+            #[cfg(feature = "auto_update")]
+            Message::UpdateRetry => {
+                self.update_state = crate::state::LauncherUpdateState::Idle;
+                return self.update(Message::UpdateCheckManual);
             }
             #[cfg(feature = "auto_update")]
             Message::UpdateDownloadStart => return self.update_download_start(),
@@ -613,11 +638,29 @@ impl Launcher {
                     return menu.scroll_fix();
                 }
             }
+            Message::SplashDismiss => {
+                self.splash_started = None;
+            }
         }
         Task::none()
     }
 
     fn core_list_loaded(&mut self, list: Vec<String>, kind: InstanceKind) {
+        if let Some((ref name, p_kind, target_folder, ref after_src)) =
+            self.pending_instance_placement
+            && p_kind == kind
+            && list.iter().any(|n| n == name)
+        {
+            let name_arc: std::sync::Arc<str> = std::sync::Arc::from(name.as_str());
+            let after_clone = after_src.clone();
+            self.config.c_sidebar().insert_instance_at(
+                name_arc,
+                kind,
+                target_folder,
+                after_clone.as_ref(),
+            );
+            self.pending_instance_placement = None;
+        }
         self.config.update_sidebar(&list, kind);
         self.autosave.remove(&AutoSaveKind::LauncherConfig);
 

@@ -88,22 +88,187 @@ impl SidebarConfig {
     }
 
     pub fn delete_folder(&mut self, folder_id: FolderId) {
-        fn walk(node: &mut SidebarNode, folder_id: FolderId, temp: &mut Vec<SidebarNode>) -> bool {
-            if let SidebarNodeKind::Folder(f) = &mut node.kind {
-                if f.id == folder_id {
-                    temp.append(&mut f.children);
-                    return false;
+        fn remove_in_vec(list: &mut Vec<SidebarNode>, folder_id: FolderId) -> bool {
+            let mut i = 0;
+            while i < list.len() {
+                if let SidebarNodeKind::Folder(f) = &mut list[i].kind {
+                    if f.id == folder_id {
+                        let node = list.remove(i);
+                        if let SidebarNodeKind::Folder(removed) = node.kind {
+                            for (offset, child) in removed.children.into_iter().enumerate() {
+                                list.insert(i + offset, child);
+                            }
+                        }
+                        return true;
+                    }
+                    if remove_in_vec(&mut f.children, folder_id) {
+                        return true;
+                    }
                 }
-                let mut temp = Vec::new();
-                f.children.retain_mut(|n| walk(n, folder_id, &mut temp));
-                f.children.extend(temp);
+                i += 1;
             }
-            true
+            false
         }
 
-        let mut temp = Vec::new();
-        self.list.retain_mut(|n| walk(n, folder_id, &mut temp));
-        self.list.extend(temp);
+        remove_in_vec(&mut self.list, folder_id);
+    }
+
+    /// Creates a new subfolder directly inside `parent_id` and expands the parent.
+    pub fn new_subfolder(&mut self, parent_id: FolderId, name: &str) -> FolderId {
+        fn walk(list: &mut [SidebarNode], parent_id: FolderId, name: &str) -> Option<FolderId> {
+            for node in list {
+                if let SidebarNodeKind::Folder(f) = &mut node.kind {
+                    if f.id == parent_id {
+                        let folder = SidebarNode::new_folder(Arc::from(name));
+                        let id = folder
+                            .get_folder_id()
+                            .expect("should be folder, not instance");
+                        f.is_expanded = true;
+                        f.children.push(folder);
+                        return Some(id);
+                    }
+                    if let Some(id) = walk(&mut f.children, parent_id, name) {
+                        return Some(id);
+                    }
+                }
+            }
+            None
+        }
+
+        if let Some(id) = walk(&mut self.list, parent_id, name) {
+            id
+        } else {
+            self.new_folder_at(None, name)
+        }
+    }
+
+    pub fn set_all_folders_expanded(&mut self, expanded: bool) {
+        fn walk(list: &mut [SidebarNode], expanded: bool) {
+            for node in list {
+                if let SidebarNodeKind::Folder(f) = &mut node.kind {
+                    f.is_expanded = expanded;
+                    walk(&mut f.children, expanded);
+                }
+            }
+        }
+        walk(&mut self.list, expanded);
+    }
+
+    pub fn has_any_expanded_folder(&self) -> bool {
+        fn walk(list: &[SidebarNode]) -> bool {
+            for node in list {
+                if let SidebarNodeKind::Folder(f) = &node.kind {
+                    if f.is_expanded || walk(&f.children) {
+                        return true;
+                    }
+                }
+            }
+            false
+        }
+        walk(&self.list)
+    }
+
+    pub fn has_any_folder(&self) -> bool {
+        self.list
+            .iter()
+            .any(|n| matches!(n.kind, SidebarNodeKind::Folder(_)))
+    }
+
+    /// Lists all folders in tree order with their display path (e.g. `Modded / Fabric`).
+    #[must_use]
+    pub fn all_folders(&self) -> Vec<(FolderId, String)> {
+        fn walk(list: &[SidebarNode], prefix: &str, out: &mut Vec<(FolderId, String)>) {
+            for node in list {
+                if let SidebarNodeKind::Folder(f) = &node.kind {
+                    let label = if prefix.is_empty() {
+                        node.name.to_string()
+                    } else {
+                        format!("{prefix} / {}", node.name)
+                    };
+                    out.push((f.id, label.clone()));
+                    walk(&f.children, &label, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.list, "", &mut out);
+        out
+    }
+
+    /// Inserts an instance node either inside `target_folder` (expanding it),
+    /// or right after `after_instance` in whichever folder contains it, or at root.
+    pub fn insert_instance_at(
+        &mut self,
+        name: Arc<str>,
+        kind: InstanceKind,
+        target_folder: Option<FolderId>,
+        after_instance: Option<&ql_core::Instance>,
+    ) {
+        if self.contains_instance(&name, kind) {
+            return;
+        }
+        let new_node = SidebarNode::new_instance(name, kind);
+
+        if let Some(folder_id) = target_folder {
+            fn insert_in_folder(
+                list: &mut [SidebarNode],
+                folder_id: FolderId,
+                node: SidebarNode,
+            ) -> Result<(), SidebarNode> {
+                let mut pending = Some(node);
+                for item in list {
+                    if let SidebarNodeKind::Folder(f) = &mut item.kind {
+                        if f.id == folder_id {
+                            f.is_expanded = true;
+                            f.children.push(pending.take().unwrap());
+                            return Ok(());
+                        }
+                        if let Some(p) = pending.take() {
+                            match insert_in_folder(&mut f.children, folder_id, p) {
+                                Ok(()) => return Ok(()),
+                                Err(returned) => pending = Some(returned),
+                            }
+                        }
+                    }
+                }
+                Err(pending.unwrap())
+            }
+            if let Err(returned) = insert_in_folder(&mut self.list, folder_id, new_node) {
+                self.list.push(returned);
+            }
+            return;
+        }
+
+        if let Some(src) = after_instance {
+            fn insert_after(
+                list: &mut Vec<SidebarNode>,
+                src: &ql_core::Instance,
+                node: SidebarNode,
+            ) -> Result<(), SidebarNode> {
+                if let Some(idx) = list.iter().position(|n| n == src) {
+                    list.insert(idx + 1, node);
+                    return Ok(());
+                }
+                let mut pending = Some(node);
+                for item in list {
+                    if let SidebarNodeKind::Folder(f) = &mut item.kind
+                        && let Some(p) = pending.take()
+                    {
+                        match insert_after(&mut f.children, src, p) {
+                            Ok(()) => return Ok(()),
+                            Err(returned) => pending = Some(returned),
+                        }
+                    }
+                }
+                Err(pending.unwrap())
+            }
+            if let Err(returned) = insert_after(&mut self.list, src, new_node) {
+                self.list.push(returned);
+            }
+            return;
+        }
+
+        self.list.push(new_node);
     }
 
     pub fn rename(&mut self, selection: &SidebarSelection, new_name: &str) {

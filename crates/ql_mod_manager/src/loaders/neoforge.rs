@@ -83,6 +83,7 @@ pub async fn install(
     )
     .await?;
 
+    send_progress(f_progress, ForgeInstallProgress::P7Done);
     Ok(())
 }
 
@@ -102,18 +103,19 @@ async fn download_libraries(
     let mut classpath = String::new();
     let mut clean_classpath = String::new();
 
-    let len = jar_version_json.libraries.len();
-    for (i, library) in jar_version_json
+    let libs: Vec<_> = jar_version_json
         .libraries
         .iter()
         .filter(|n| n.clientreq.unwrap_or(true))
-        .enumerate()
-    {
-        info!("Downloading library {i}/{len}: {}", library.name);
+        .collect();
+    let len = libs.len();
+    for (i, library) in libs.into_iter().enumerate() {
+        let done = i + 1;
+        info!("Downloading library {done}/{len}: {}", library.name);
         send_progress(
             f_progress,
             ForgeInstallProgress::P5DownloadingLibrary {
-                num: i,
+                num: done,
                 out_of: len,
             },
         );
@@ -127,7 +129,7 @@ async fn download_libraries(
             )));
         };
 
-        _ = writeln!(clean_classpath, "{class}:{lib}\n");
+        _ = writeln!(clean_classpath, "{class}:{lib}");
 
         let (url, path) = if let Some(downloads) = &library.downloads {
             (
@@ -387,8 +389,8 @@ pub async fn run_installer(
     let output = command.output().await.path(java_path)?;
     if !output.status.success() {
         return Err(ForgeInstallError::InstallerError(
-            String::from_utf8(output.stdout)?,
-            String::from_utf8(output.stderr)?,
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
         ));
     }
     Ok(())

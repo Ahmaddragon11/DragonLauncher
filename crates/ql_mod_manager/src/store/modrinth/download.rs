@@ -127,6 +127,11 @@ impl ModDownloader {
             } else {
                 err!("Mod {} doesn't support unknown loader!", project_info.title);
             }
+            if manually_installed {
+                return Err(ModError::NoCompatibleVersionFound(
+                    project_info.title.clone(),
+                ));
+            }
             return Ok(());
         }
 

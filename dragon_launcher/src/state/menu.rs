@@ -433,6 +433,7 @@ pub struct EditModsUpdates {
     pub progress: Option<ProgressBar<GenericProgress>>,
     pub check_handle: Option<iced::task::Handle>,
     pub available: Vec<(ModId, String, bool)>,
+    pub silent_check: bool,
 }
 
 pub struct EditModsSelection {
@@ -763,6 +764,16 @@ pub struct MenuModsDownload {
 
     pub mod_descriptions: HashMap<ModId, String>,
     pub mods_download_in_progress: HashMap<ModId, (Arc<str>, ModOperation)>,
+    /// Projects installed during this store session (covers Modpacks which
+    /// aren't recorded by project ID in `mod_index.json`, and gives instant
+    /// visual feedback before disk index reload completes).
+    pub recently_installed: HashSet<ModId>,
+    /// Inline feedback banner inside the store (errors/notices) so failed
+    /// downloads never kick the user out of the store or reset scroll.
+    pub info_message: Option<InfoMessage>,
+    /// Inline confirmation overlay for installing a modpack, preserving
+    /// the current store tab (`QueryType::ModPacks`), backend, and scroll.
+    pub pending_modpack_confirm: Option<(ModId, Arc<str>)>,
     pub opened_mod: Option<usize>,
     pub latest_load: Instant,
     pub scroll_offset: AbsoluteOffset,
@@ -960,6 +971,8 @@ pub struct MenuEditPresets {
     pub selected_state: SelectedState,
     pub is_building: bool,
     pub include_config: bool,
+    pub collection_name: String,
+    pub save_to_collections: bool,
 
     pub progress: Option<ProgressBar<GenericProgress>>,
     pub sorted_mods_list: Vec<ModListEntry>,
@@ -1042,11 +1055,25 @@ pub struct MenuModDescription {
     pub _handle: [iced::task::Handle; 2],
 }
 
+pub struct MenuDuplicateInstance {
+    pub ui_lang: String,
+    pub source: Instance,
+    pub new_name: String,
+    pub copy_mods: bool,
+    pub copy_configs: bool,
+    pub copy_worlds: bool,
+    pub copy_packs: bool,
+    pub copy_screenshots: bool,
+    pub target_folder: Option<FolderId>,
+    pub is_copying: bool,
+}
+
 /// The enum that represents which menu is opened currently.
 pub enum State {
     /// Default home screen
     Launch(Box<MenuLaunch>),
     Create(MenuCreateInstance),
+    DuplicateInstance(MenuDuplicateInstance),
     /// Screen to guide new users to the launcher
     Welcome(MenuWelcome),
     ChangeLog,

@@ -141,10 +141,14 @@ pub enum ManageModsMessage {
     ApplyProfile(PathBuf),
     DeleteProfile(PathBuf),
 
+    ApplyCollection(PathBuf),
+    DeleteCollection(PathBuf),
+
     UpdateCheck,
     UpdateCheckResult(Res<Vec<(ModId, String)>>),
     UpdateCheckToggle(usize, bool),
     UpdatePerform,
+    UpdateOne(ModId),
     UpdatePerformDone(Res<(Option<ql_mod_manager::store::ChangelogFile>, bool)>),
     SetInfoMessage(Option<InfoMessage>),
 
@@ -201,10 +205,12 @@ pub enum InstallModsMessage {
     SearchAfterDelay(u64),
     SearchResult(Res<SearchResult>),
     Download(usize),
-    DownloadComplete(Res<(ModId, HashSet<CurseforgeNotAllowed>)>),
+    DownloadComplete((ModId, Res<HashSet<CurseforgeNotAllowed>>)),
     InstallModpack(ModId),
+    CancelModpackConfirm,
+    DismissInfoMessage,
     Uninstall(usize),
-    UninstallComplete(Res<Vec<ModId>>),
+    UninstallComplete((ModId, Res<Vec<ModId>>)),
 
     CategoriesLoaded(Res<Vec<Category>>),
     CategoriesToggle(String),
@@ -231,6 +237,8 @@ pub enum EditPresetsMessage {
     ToggleCheckboxLocal(LocalMod, bool),
     ToggleIncludeConfig(bool),
     SelectAll,
+    CollectionNameInput(String),
+    SaveToCollection,
     BuildYourOwn,
     BuildYourOwnEnd(Res<Vec<u8>>),
     LoadComplete(Res<HashSet<CurseforgeNotAllowed>>),
@@ -444,13 +452,34 @@ pub enum SidebarMessage {
     FolderRenameConfirm,
 
     NewFolder(Option<SidebarSelection>),
+    NewSubfolder(FolderId),
     DeleteFolder(FolderId),
     ToggleFolderVisibility(FolderId),
+    SetAllExpanded(bool),
+    CopyInstance(Instance),
+    PasteInstance(Option<FolderId>),
     DragDrop(Option<SDragLocation>),
     DragHover {
         location: SDragLocation,
         entered: bool,
     },
+}
+
+#[derive(Debug, Clone)]
+pub enum DuplicateInstanceMessage {
+    Open {
+        source: Instance,
+        target_folder: Option<FolderId>,
+    },
+    NameInput(String),
+    ToggleMods(bool),
+    ToggleConfigs(bool),
+    ToggleWorlds(bool),
+    TogglePacks(bool),
+    ToggleScreenshots(bool),
+    TargetFolder(Option<FolderId>),
+    Start,
+    Done(Res<Instance>),
 }
 
 #[derive(Debug, Clone)]
@@ -528,6 +557,7 @@ pub enum Message {
     RecommendedMods(RecommendedModMessage),
     MainMenu(MainMenuMessage),
     Sidebar(SidebarMessage),
+    DuplicateInstance(DuplicateInstanceMessage),
     ModDescription(ModDescriptionMessage),
 
     MScreenOpen {
@@ -573,6 +603,7 @@ pub enum Message {
     CoreFocusNext,
     CoreTryQuit,
     CoreHideModal,
+    SplashDismiss,
 
     CoreImageDownloaded(Res<ql_mod_manager::store::image::Output>),
 
@@ -591,6 +622,8 @@ pub enum Message {
     UpdateInstallOnExit,
     #[cfg(feature = "auto_update")]
     UpdateDismiss,
+    #[cfg(feature = "auto_update")]
+    UpdateRetry,
     #[cfg(feature = "auto_update")]
     UpdateDownloadStart,
     #[cfg(feature = "auto_update")]
@@ -617,6 +650,7 @@ macro_rules! from_m {
 from_m!(Launch, LaunchMessage);
 from_m!(MainMenu, MainMenuMessage);
 from_m!(Sidebar, SidebarMessage);
+from_m!(DuplicateInstance, DuplicateInstanceMessage);
 from_m!(ManageMods, ManageModsMessage);
 from_m!(ManageJarMods, ManageJarModsMessage);
 from_m!(InstallMods, InstallModsMessage);

@@ -194,13 +194,24 @@ impl Launcher {
             | State::InstallPaper(_)
             | State::CreateShortcut(_)
             | State::ModDescription(_)
+            | State::DuplicateInstance(_)
             | State::ExportModsText(_) => {}
+        }
+
+        if let Some(started) = self.splash_started
+            && started.elapsed() >= std::time::Duration::from_millis(1750)
+        {
+            self.splash_started = None;
         }
 
         Task::none()
     }
 
     pub fn tick_interval(&self) -> u64 {
+        if self.splash_started.is_some() {
+            // Silky-smooth splash screen animation
+            return 30;
+        }
         if let State::Launch(menu) = &self.state
             && let Some(LaunchModal::SDragging { .. }) = &menu.modal
         {
@@ -219,13 +230,46 @@ impl Launcher {
         #[cfg(not(feature = "auto_update"))]
         let update_animating = false;
 
+        let mod_store_downloading = matches!(
+            &self.state,
+            State::ModsDownload(menu) if !menu.mods_download_in_progress.is_empty()
+        );
+        let install_screen = matches!(
+            &self.state,
+            State::InstallForge(_)
+                | State::InstallJava
+                | State::ImportModpack(_)
+                | State::InstallFabric(MenuInstallFabric::Loaded {
+                    progress: Some(_),
+                    ..
+                })
+                | State::InstallOptifine(
+                    MenuInstallOptifine::Installing { .. }
+                        | MenuInstallOptifine::InstallingB173 { .. }
+                )
+                | State::InstallPaper(crate::state::MenuInstallPaper::Installing { .. })
+                | State::Create(
+                    MenuCreateInstance::DownloadingInstance(_, _)
+                        | MenuCreateInstance::ImportingInstance(_)
+                )
+                | State::DuplicateInstance(crate::state::MenuDuplicateInstance {
+                    is_copying: true,
+                    ..
+                })
+        );
+
         let instance_running = self
             .selected_instance
             .as_ref()
             .is_some_and(|sel| self.instances.is_running(sel));
 
-        if self.is_launching_game || update_animating || instance_running {
-            return self.config.c_idle_fps().max(12);
+        if self.is_launching_game
+            || update_animating
+            || mod_store_downloading
+            || install_screen
+            || instance_running
+        {
+            return self.config.c_idle_fps().max(15);
         }
 
         if matches!(self.state, State::Launch(_)) {
