@@ -10,9 +10,19 @@
 </p>
 
 <p align="center">
+  <a href="https://ahmaddragon11.github.io/DragonLauncher/"><img alt="Official Website" src="https://img.shields.io/badge/Website-DragonLauncher-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=031520" /></a>
+  <a href="https://github.com/Ahmaddragon11/DragonLauncher/releases"><img alt="Download Latest Release" src="https://img.shields.io/badge/Download-Latest%20Release-f59e0b?style=for-the-badge&logo=github&logoColor=1c0c02" /></a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" /></a>
   <a href="https://github.com/Ahmaddragon11/DragonLauncher/actions"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/Ahmaddragon11/DragonLauncher/build-windows.yml?branch=main" /></a>
   <a href="https://github.com/Ahmaddragon11/DragonLauncher/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Ahmaddragon11/DragonLauncher" /></a>
+  <a href="https://ahmaddragon11.github.io/DragonLauncher/"><img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub%20Pages-Live-10b981.svg" /></a>
+</p>
+
+<p align="center">
+  🌐 <strong>Official Website:</strong> <a href="https://ahmaddragon11.github.io/DragonLauncher/">https://ahmaddragon11.github.io/DragonLauncher/</a>
 </p>
 
 ---
@@ -42,8 +52,8 @@
 - **Servers** — create and run Minecraft servers from the same launcher.
 - **Arabic interface** — full Arabic UI with RTL layout (Settings →
   Appearance → Language), plus English.
-- **Themes** — Dragon Ember (default), Jade Dragon, Obsidian Cyan,
-  Void Violet, Blood Moon, and more, light and dark.
+- **Themes** — Dragon Aurora (default), Dragon Ember, Jade Dragon,
+  Obsidian Cyan, Void Violet, Blood Moon, and more, light and dark.
 - **Command palette (Ctrl+K)**, keyboard shortcuts, collapsible sidebar,
   and a fast, low-idle-CPU UI written in Rust (iced).
 
