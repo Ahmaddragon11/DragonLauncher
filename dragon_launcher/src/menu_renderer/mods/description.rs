@@ -11,7 +11,10 @@ use crate::{
         Element, FONT_DEFAULT, FONT_MONO, barthin, button_with_icon, tooltip, tr, tsubtitle,
         underline,
     },
-    state::{ImageState, InstallModsMessage, ManageModsMessage, MenuModDescription, Message},
+    state::{
+        ImageState, InstallModsMessage, ManageModsMessage, MenuModDescription, Message,
+        ModDescriptionMessage,
+    },
     stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
 };
 
@@ -30,10 +33,11 @@ impl MenuModDescription {
                 .into();
         };
 
-        view_project_description_lang(
+        view_project_description_inner(
             self.description.as_ref(),
             self.mod_id.get_backend(),
             ManageModsMessage::Open,
+            |n| ModDescriptionMessage::TickDesc(n).into(),
             details,
             images,
             tick_timer,
@@ -42,31 +46,33 @@ impl MenuModDescription {
     }
 }
 
-/// Renders the mod description page (kept for existing callers; defaults to English).
-pub fn view_project_description<'a, T: iced::advanced::text::IntoFragment<'a>>(
+/// Renders the mod description page (from the mod store).
+pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'a>>(
     description: Result<&'a Option<MarkState>, T>,
     backend: StoreBackendType,
     back_msg: impl Into<Message>,
     hit: &'a SearchMod,
     images: &'a ImageState,
     tick_timer: usize,
+    lang: &str,
 ) -> Element<'a> {
-    view_project_description_lang(
+    view_project_description_inner(
         description,
         backend,
         back_msg,
+        |n| InstallModsMessage::TickDesc(n).into(),
         hit,
         images,
         tick_timer,
-        "en",
+        lang,
     )
 }
 
-/// Renders the mod description page
-pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'a>>(
+fn view_project_description_inner<'a, T: iced::advanced::text::IntoFragment<'a>>(
     description: Result<&'a Option<MarkState>, T>,
     backend: StoreBackendType,
     back_msg: impl Into<Message>,
+    on_tick: impl Fn(frostmark::UpdateMsg) -> Message + 'static,
     hit: &'a SearchMod,
     images: &'a ImageState,
     tick_timer: usize,
@@ -77,7 +83,7 @@ pub fn view_project_description_lang<'a, T: iced::advanced::text::IntoFragment<'
         Ok(Some(desc)) => MarkWidget::new(desc)
             .on_clicking_link(Message::CoreOpenLink)
             .on_drawing_image(|img| images.view(Some(img.url), img.width, img.height))
-            .on_updating_state(|n| InstallModsMessage::TickDesc(n).into())
+            .on_updating_state(on_tick)
             .font(FONT_DEFAULT)
             .font_mono(FONT_MONO)
             .into(),

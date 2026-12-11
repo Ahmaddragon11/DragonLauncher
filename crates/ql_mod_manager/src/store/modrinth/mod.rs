@@ -47,7 +47,7 @@ impl ModrinthBackend {
 /// Proper `User-Agent` for the Modrinth API (required by their API
 /// etiquette; requests without one may be throttled/rejected).
 const API_USER_AGENT: &str =
-    "AHMADDRAGON/DragonLauncher (https://github.com/AHMADDRAGON/DragonLauncher)";
+    "Ahmaddragon11/DragonLauncher (https://github.com/Ahmaddragon11/DragonLauncher)";
 /// Per-attempt timeout for API requests. Previously search used the
 /// shared core client with no timeout at all, so a stalled connection
 /// hung the store in "loading" until the peer eventually gave up.
@@ -247,35 +247,49 @@ impl Backend for ModrinthBackend {
         let res = search::do_request(&query, offset).await?;
         let reached_end = res.hits.len() < res.limit;
 
+        let total_hits = (res.total_hits > 0).then_some(res.total_hits);
         let res = SearchResult {
             mods: res
                 .hits
                 .into_iter()
-                .map(|entry| SearchMod {
-                    title: entry.title,
-                    description: entry.description,
-                    downloads: entry.downloads,
-                    internal_name: entry.slug,
-                    project_type: entry.project_type,
-                    id: entry.project_id,
-                    icon_url: entry.icon_url,
-                    backend: StoreBackendType::Modrinth,
-                    gallery: entry
-                        .gallery
+                .map(|entry| {
+                    let raw_cats = if entry.display_categories.is_empty() {
+                        entry.categories
+                    } else {
+                        entry.display_categories
+                    };
+                    let categories = raw_cats
                         .into_iter()
-                        .map(|url| GalleryItem {
-                            url,
-                            title: None,
-                            description: None,
-                        })
-                        .collect(),
-                    urls: Vec::new(),
+                        .map(|c| slug_to_nice_name(&c))
+                        .collect();
+                    SearchMod {
+                        title: entry.title,
+                        description: entry.description,
+                        downloads: entry.downloads,
+                        internal_name: entry.slug,
+                        project_type: entry.project_type,
+                        id: entry.project_id,
+                        icon_url: entry.icon_url,
+                        backend: StoreBackendType::Modrinth,
+                        categories,
+                        gallery: entry
+                            .gallery
+                            .into_iter()
+                            .map(|url| GalleryItem {
+                                url,
+                                title: None,
+                                description: None,
+                            })
+                            .collect(),
+                        urls: Vec::new(),
+                    }
                 })
                 .collect(),
             start_time: instant,
             backend: StoreBackendType::Modrinth,
             offset,
             reached_end,
+            total_hits,
         };
 
         Ok(res)
@@ -460,6 +474,11 @@ impl Backend for ModrinthBackend {
             id: info.id,
             icon_url: info.icon_url,
             backend: StoreBackendType::Modrinth,
+            categories: info
+                .categories
+                .into_iter()
+                .map(|c| slug_to_nice_name(&c))
+                .collect(),
             gallery: info.gallery.into_iter().map(GalleryItem::from).collect(),
         })
     }
@@ -480,6 +499,11 @@ impl Backend for ModrinthBackend {
                     id: info.id,
                     icon_url: info.icon_url,
                     backend: StoreBackendType::Modrinth,
+                    categories: info
+                        .categories
+                        .into_iter()
+                        .map(|c| slug_to_nice_name(&c))
+                        .collect(),
                     gallery: info.gallery.into_iter().map(GalleryItem::from).collect(),
                 }
             })

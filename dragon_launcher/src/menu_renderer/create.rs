@@ -14,7 +14,7 @@ use crate::{
         shortcut_ctrl, sidebar_button, tooltip, tr, tsubtitle,
     },
     state::{CreateInstanceMessage, MenuCreateInstance, MenuCreateInstanceChoosing, Message},
-    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+    stylesheet::{color::Color, styles::LauncherTheme},
 };
 
 impl MenuCreateInstance {
@@ -165,12 +165,12 @@ impl MenuCreateInstanceChoosing {
     }
 
     fn get_sidebar_header(&self) -> Column<'_> {
-        let pb = [4, 10];
+        let pb = [6, 12];
 
         let back_button =
             button_with_icon(icons::back_s(12), tr(&self.ui_lang, "Back", "رجوع"), 13)
                 .padding(pb)
-                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                .style(LauncherTheme::style_button_glass)
                 .on_press(back_to_launch_screen(None));
 
         let enabled_servers = EXPERIMENTAL_SERVERS.read().is_ok_and(|n| *n);
@@ -186,6 +186,7 @@ impl MenuCreateInstanceChoosing {
                 &self.search_box,
             )
             .size(14)
+            .padding([8, 12])
             .on_input(|t| CreateInstanceMessage::SearchInput(t).into())
             .on_submit(CreateInstanceMessage::SearchSubmit.into()),
         ]
@@ -205,6 +206,7 @@ impl MenuCreateInstanceChoosing {
                 .spacing(4)
                 .size(12)
                 .text_size(12)
+                .text_shaping(widget::text::Shaping::Advanced)
             };
             row![
                 widget::text(tr(&self.ui_lang, "Create:", "إنشاء:"))
@@ -217,139 +219,187 @@ impl MenuCreateInstanceChoosing {
             .align_y(Alignment::Center)
             .wrap()
         }))
-        .spacing(7)
+        .spacing(8)
     }
 
     fn get_main_page(&self, existing_instances: Option<&[String]>) -> Element<'_> {
-        let already_exists = existing_instances.is_some_and(|n| {
-            n.contains(&self.instance_name)
-                || (self.instance_name.is_empty() && n.contains(&self.selected_version.name))
-        });
+        let effective_name = if self.instance_name.trim().is_empty() {
+            match self.kind {
+                InstanceKind::Server => format!("{} server", self.selected_version.name),
+                InstanceKind::Client => self.selected_version.name.clone(),
+            }
+        } else {
+            ql_core::sanitize_instance_name(self.instance_name.clone())
+        };
+        let already_exists = effective_name.is_empty()
+            || existing_instances.is_some_and(|n| n.iter().any(|x| x == &effective_name));
 
-        let mmc_import = EXPERIMENTAL_MMC_IMPORT.read().unwrap();
+        let mmc_import = EXPERIMENTAL_MMC_IMPORT.read().is_ok_and(|n| *n);
 
-        let menu = column![
-            row![
-                widget::text(format!(
-                    "{} {}",
-                    tr(&self.ui_lang, "Create", "إنشاء"),
-                    match self.kind {
-                        InstanceKind::Client => tr(&self.ui_lang, "Instance", "نسخة"),
-                        InstanceKind::Server => tr(&self.ui_lang, "Server", "سيرفر"),
-                    }
-                ))
-                .size(24)
-                .width(Length::Fill)
-                .shaping(widget::text::Shaping::Advanced),
-            ]
-            .push_maybe(mmc_import.then_some(tooltip(
-                widget::button(import_description(&self.ui_lang))
-                    .padding([4, 8])
-                    .on_press(CreateInstanceMessage::Import.into()),
+        let selected_badge = widget::container(
+            widget::text(format!(
+                "{}: {}",
+                tr(&self.ui_lang, "Version", "الإصدار"),
+                self.selected_version.name
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+        )
+        .padding([5, 11])
+        .style(LauncherTheme::style_badge);
+
+        let form_card = widget::container(
+            column![
+                row![
+                    widget::text(format!(
+                        "{} {}",
+                        tr(&self.ui_lang, "Create", "إنشاء"),
+                        match self.kind {
+                            InstanceKind::Client => tr(&self.ui_lang, "Instance", "نسخة"),
+                            InstanceKind::Server => tr(&self.ui_lang, "Server", "سيرفر"),
+                        }
+                    ))
+                    .size(24)
+                    .width(Length::Fill)
+                    .shaping(widget::text::Shaping::Advanced),
+                    selected_badge,
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .push_maybe(mmc_import.then_some(tooltip(
+                    widget::button(import_description(&self.ui_lang))
+                        .padding([6, 12])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(CreateInstanceMessage::Import.into()),
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Import Instance... (VERY EXPERIMENTAL right now)",
+                        "استيراد نسخة... (تجريبي جدًا الآن)",
+                    ))
+                    .size(13)
+                    .shaping(widget::text::Shaping::Advanced),
+                    Position::Top
+                ))),
                 widget::text(tr(
                     &self.ui_lang,
-                    "Import Instance... (VERY EXPERIMENTAL right now)",
-                    "استيراد نسخة... (تجريبي جدًا الآن)",
+                    "Pick a version from the sidebar, give it a name, then hit Create.",
+                    "اختر إصدارًا من الشريط الجانبي، أعطه اسمًا، ثم اضغط إنشاء.",
                 ))
-                .size(14)
+                .size(13)
+                .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
-                Position::Top
-            ))),
-            widget::text(tr(
-                &self.ui_lang,
-                "Pick a version from the sidebar, give it a name, then hit Create.",
-                "اختر إصدارًا من الشريط الجانبي، أعطه اسمًا، ثم اضغط إنشاء.",
-            ))
-            .size(12)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
-            row![
-                widget::text(match self.kind {
-                    InstanceKind::Client => {
-                        tr(&self.ui_lang, "Instance name:", "اسم النسخة:")
+                row![
+                    widget::text(match self.kind {
+                        InstanceKind::Client => {
+                            tr(&self.ui_lang, "Instance name:", "اسم النسخة:")
+                        }
+                        InstanceKind::Server => {
+                            tr(&self.ui_lang, "Server name:", "اسم السيرفر:")
+                        }
+                    })
+                    .size(16)
+                    .shaping(widget::text::Shaping::Advanced),
+                    match self.kind {
+                        InstanceKind::Server => widget::text_input(
+                            &format!("{} server", self.selected_version.name),
+                            &self.instance_name
+                        ),
+                        InstanceKind::Client =>
+                            widget::text_input(&self.selected_version.name, &self.instance_name),
                     }
-                    InstanceKind::Server => {
-                        tr(&self.ui_lang, "Server name:", "اسم السيرفر:")
-                    }
-                })
-                .size(18)
-                .shaping(widget::text::Shaping::Advanced),
-                match self.kind {
-                    InstanceKind::Server => widget::text_input(&format!("{} server", self.selected_version.name), &self.instance_name),
-                    InstanceKind::Client => widget::text_input(&self.selected_version.name, &self.instance_name),
-                }
-                .on_input(|n| CreateInstanceMessage::NameInput(n).into())
-
-            ].spacing(10).align_y(Alignment::Center),
-        ]
-        .push_maybe(matches!(self.kind, InstanceKind::Client).then(|| tooltip(
-            row![
-                widget::Space::with_width(5),
-                widget::checkbox(
-                    tr(&self.ui_lang, "Download assets?", "تنزيل الأصول؟"),
-                    self.download_assets,
+                    .padding([8, 12])
+                    .on_input(|n| CreateInstanceMessage::NameInput(n).into())
+                ]
+                .spacing(12)
+                .align_y(Alignment::Center),
+            ]
+            .push_maybe(matches!(self.kind, InstanceKind::Client).then(|| {
+                tooltip(
+                    row![
+                        widget::Space::with_width(2),
+                        widget::checkbox(
+                            tr(&self.ui_lang, "Download assets?", "تنزيل الأصول؟"),
+                            self.download_assets,
+                        )
+                        .text_size(14)
+                        .size(15)
+                        .text_shaping(widget::text::Shaping::Advanced)
+                        .on_toggle(|t| {
+                            Message::CreateInstance(CreateInstanceMessage::ChangeAssetToggle(t))
+                        })
+                    ],
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "If disabled, creating instance will be MUCH faster\nbut no sound or music will play",
+                        "إن عُطّل، سيكون إنشاء النسخة أسرع بكثير\nلكن لن يعمل الصوت أو الموسيقى",
+                    ))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+                    Position::FollowCursor,
                 )
-                .text_size(14)
-                .size(14)
-                .on_toggle(|t| Message::CreateInstance(CreateInstanceMessage::ChangeAssetToggle(t)))
-            ],
-            widget::text(tr(
-                &self.ui_lang,
-                "If disabled, creating instance will be MUCH faster\nbut no sound or music will play",
-                "إن عُطّل، سيكون إنشاء النسخة أسرع بكثير\nلكن لن يعمل الصوت أو الموسيقى",
-            ))
-            .size(12)
-            .shaping(widget::text::Shaping::Advanced),
-            Position::FollowCursor
-        )))
-        .push(
-            widget::text(tr(
-                &self.ui_lang,
-                "To sideload your own custom JARs, create an instance with a similar version, then go to \"Edit->Custom Jar File\"",
-                "لإضافة JAR مخصصة، أنشئ نسخة بإصدار مشابه ثم اذهب إلى «تعديل ← ملف JAR مخصص»",
-            ))
+            }))
+            .push(
+                widget::text(tr(
+                    &self.ui_lang,
+                    "To sideload your own custom JARs, create an instance with a similar version, then go to \"Edit->Custom Jar File\"",
+                    "لإضافة JAR مخصصة، أنشئ نسخة بإصدار مشابه ثم اذهب إلى «تعديل ← ملف JAR مخصص»",
+                ))
                 .size(12)
                 .style(|t: &LauncherTheme| t.style_text(Color::Mid))
                 .shaping(widget::text::Shaping::Advanced),
-        )
-        .push_maybe({
-            let real_platform = if cfg!(target_arch = "x86") { "x86_64" } else { "aarch64" };
-            cfg!(target_pointer_width = "32").then_some(column![
-                // WARN: 32-bit
-                widget::text(tr(
-                    &self.ui_lang,
-                    "Minecraft 1.20.5 and above dropped support for 32-bit systems.",
-                    "ماين كرافت 1.20.5 وما فوق أوقفت دعم أنظمة 32-بت.",
-                ))
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::text(format!(
-                    "{} ({real_platform})",
-                    tr(
+            )
+            .push_maybe({
+                let real_platform = if cfg!(target_arch = "x86") {
+                    "x86_64"
+                } else {
+                    "aarch64"
+                };
+                cfg!(target_pointer_width = "32").then_some(column![
+                    // WARN: 32-bit
+                    widget::text(tr(
                         &self.ui_lang,
-                        "If your computer isn't outdated, you might have wanted to download DragonLauncher 64 bit",
-                        "إن لم يكن جهازك قديمًا، ربما أردت تنزيل DragonLauncher بنسخة 64-بت",
-                    )
-                ))
-                .shaping(widget::text::Shaping::Advanced),
+                        "Minecraft 1.20.5 and above dropped support for 32-bit systems.",
+                        "ماين كرافت 1.20.5 وما فوق أوقفت دعم أنظمة 32-بت.",
+                    ))
+                    .size(20)
+                    .shaping(widget::text::Shaping::Advanced),
+                    widget::text(format!(
+                        "{} ({real_platform})",
+                        tr(
+                            &self.ui_lang,
+                            "If your computer isn't outdated, you might have wanted to download DragonLauncher 64 bit",
+                            "إن لم يكن جهازك قديمًا، ربما أردت تنزيل DragonLauncher بنسخة 64-بت",
+                        )
+                    ))
+                    .shaping(widget::text::Shaping::Advanced),
+                ])
+            })
+            .push(widget::vertical_space())
+            .push(row![
+                widget::horizontal_space(),
+                get_create_button(already_exists, &self.ui_lang),
             ])
-        })
-        .push(widget::vertical_space())
-        .push(row![
-            widget::horizontal_space(),
-            get_create_button(already_exists, &self.ui_lang),
-        ])
-        .spacing(12).padding(16);
+            .spacing(14),
+        )
+        .padding(20)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(LauncherTheme::style_card_accent);
 
-        widget::container(column![
-            menu,
-            widget::horizontal_rule(1)
-                .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1)),
-            Self::get_version_filters(&self.ui_lang, &self.selected_categories)
-        ])
-        .padding(5)
-        .style(|t: &LauncherTheme| t.style_container_bg(0.0, None))
-        .into()
+        let filters_card = widget::container(Self::get_version_filters(
+            &self.ui_lang,
+            &self.selected_categories,
+        ))
+        .padding(14)
+        .width(Length::Fill)
+        .style(LauncherTheme::style_card);
+
+        widget::container(column![form_card, filters_card].spacing(12))
+            .padding(14)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|t: &LauncherTheme| t.style_container_bg(0.0, None))
+            .into()
     }
 
     fn get_version_filters(
@@ -373,13 +423,14 @@ impl MenuCreateInstanceChoosing {
             label.push(' ');
             widget::checkbox(label, is_checked)
                 .text_size(12)
-                .size(12)
-                .spacing(4)
+                .size(13)
+                .spacing(5)
+                .text_shaping(widget::text::Shaping::Advanced)
                 .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
                 .on_toggle(move |_| CreateInstanceMessage::CategoryToggle(*kind).into())
                 .into()
         }))
-        .spacing(6)
+        .spacing(8)
         .wrap();
 
         let some_versions_are_hidden = (selected_categories.len() != ListEntryKind::ALL.len())
@@ -393,14 +444,15 @@ impl MenuCreateInstanceChoosing {
                         "(!)"
                     }
                 ))
-                .size(10)
+                .size(11)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
             );
 
         column![
             row![
-                widget::text(tr(lang, "Version Types: ", "أنواع الإصدارات: "))
+                widget::text(tr(lang, "Version Types", "أنواع الإصدارات"))
+                    .size(14)
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
             ]
@@ -415,8 +467,7 @@ impl MenuCreateInstanceChoosing {
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
         ]
-        .spacing(5)
-        .padding(10)
+        .spacing(6)
     }
 }
 
@@ -424,18 +475,21 @@ fn get_create_button(
     already_exists: bool,
     lang: &str,
 ) -> widget::Tooltip<'static, Message, LauncherTheme> {
-    let create_button = button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 16)
-        .padding([8, 16])
+    let create_button = button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 15)
+        .padding([10, 22])
+        .style(LauncherTheme::style_button_primary)
         .on_press_maybe((!already_exists).then_some(CreateInstanceMessage::Start.into()));
 
     if already_exists {
         tooltip(
             create_button,
-            tr(
+            widget::text(tr(
                 lang,
                 "An instance with that name already exists!",
                 "توجد نسخة بهذا الاسم مسبقًا!",
-            ),
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
             Position::FollowCursor,
         )
     } else {

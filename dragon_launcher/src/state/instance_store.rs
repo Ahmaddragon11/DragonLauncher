@@ -133,7 +133,7 @@ impl InstanceStore {
             match try_write_stdin(stdin, command.as_bytes()) {
                 Ok(n) if n == command.len() => {
                     // Make the input command visible in the log
-                    log.log.push(format!("> {}", log.command));
+                    log.log.push(format!("> {}\n", log.command));
                     log.command.clear();
                 }
                 Ok(n) => {
@@ -191,7 +191,7 @@ impl InstanceStore {
         });
 
         let mut ui_batch = String::new();
-        let mut push_line = |message: LogLine, log: &mut InstanceLog, ui_batch: &mut String| {
+        let push_line = |message: LogLine, log: &mut InstanceLog, ui_batch: &mut String| {
             let message = message.to_string();
             if update_ui {
                 ui_batch.push_str(&message);
@@ -223,7 +223,7 @@ impl InstanceStore {
                 // the trimmed buffer (same join `load_logs` uses)
                 // instead of letting it grow forever. Amortized:
                 // runs at most once per ~4096 new lines.
-                *content = iced::widget::text_editor::Content::with_text(&log.log.join("\n"));
+                *content = iced::widget::text_editor::Content::with_text(&log.log.join(""));
             } else if !ui_batch.is_empty() {
                 content.perform(Action::Move(Motion::DocumentEnd));
                 content.perform(Action::Edit(Edit::Paste(std::sync::Arc::new(ui_batch))));

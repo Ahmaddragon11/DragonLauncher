@@ -15,7 +15,8 @@ pub struct ProjectInfo {
     pub body: String,
     pub project_type: String,
     pub slug: String,
-    // pub categories: Vec<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
     // pub client_side: String,
     // pub server_side: String,
     // pub status: String,

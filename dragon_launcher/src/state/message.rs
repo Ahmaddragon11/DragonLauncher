@@ -26,7 +26,7 @@ use ql_mod_manager::{
     loaders::{fabric, paper::PaperVersion},
     store::{
         Category, CurseforgeNotAllowed, LocalMod, ModId, ModIndex, QueryType, RecommendedMod,
-        SearchMod, SearchResult, StoreBackendType,
+        SearchMod, SearchResult, SearchSort, StoreBackendType,
     },
 };
 
@@ -213,6 +213,7 @@ pub enum InstallModsMessage {
     ForceOpenSource(bool),
     ChangeBackend(StoreBackendType),
     ChangeQueryType(QueryType),
+    ChangeSort(SearchSort),
 }
 
 #[derive(Debug, Clone)]
@@ -485,6 +486,7 @@ pub enum ModDescriptionMessage {
     Open(ModId),
     LoadedDetails(Res<SearchMod>),
     LoadedDescription(Res<String>),
+    TickDesc(frostmark::UpdateMsg),
 }
 
 #[derive(Debug, Clone)]
@@ -557,10 +559,12 @@ pub enum Message {
     CoreOpenPath(PathBuf),
     FilesNavigate(PathBuf),
     WorldBackup(PathBuf),
+    WorldBackupDone(Res<String>),
     DeleteScreenshot(PathBuf),
     CoreCopyText(String),
     CoreTick,
     CoreListLoaded(Res<(Vec<String>, InstanceKind)>),
+    #[allow(dead_code)]
     CoreOpenChangeLog,
     CoreOpenIntro,
     CoreEvent(iced::Event, iced::event::Status),

@@ -236,6 +236,8 @@ impl Launcher {
         launch.resize_sidebar(SIDEBAR_WIDTH);
         let launch = State::Launch(Box::new(launch));
 
+        let launcher_config_snapshot = serde_json::to_string(&config).ok();
+
         // The version field was added in 0.3
         let version = config.version.as_deref().unwrap_or("0.3.0");
 
@@ -267,8 +269,6 @@ impl Launcher {
                         .unwrap_or(ql_core::InstanceKind::Client),
                 )
             });
-
-        let launcher_config_snapshot = serde_json::to_string(&config).ok();
 
         Ok(Self {
             selected_instance,

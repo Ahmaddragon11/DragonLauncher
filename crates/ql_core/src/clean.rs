@@ -115,12 +115,12 @@ pub async fn clear_cache_dir() -> Result<u64, IoError> {
 }
 
 pub async fn size_of_path(p: &Path) -> Result<u64, IoError> {
-    let metadata = p.metadata().path(p)?;
-    if metadata.is_file() {
-        return Ok(metadata.len());
-    }
+    let metadata = p.symlink_metadata().path(p)?;
     if metadata.is_symlink() {
         return Ok(0);
+    }
+    if metadata.is_file() {
+        return Ok(metadata.len());
     }
 
     size_of_dir(p).await
@@ -133,7 +133,9 @@ pub async fn size_of_dir(p: &Path) -> Result<u64, IoError> {
     while let Some(entry) = entries.next_entry().await.path(p)? {
         let p = entry.path();
         let file_type = entry.file_type().await.path(&p)?;
-        if file_type.is_dir() {
+        if file_type.is_symlink() {
+            continue;
+        } else if file_type.is_dir() {
             size += Box::pin(size_of_dir(&p)).await?;
         } else if file_type.is_file() {
             size += entry.metadata().await.path(p)?.len();
@@ -163,9 +165,15 @@ pub async fn assets_dir() -> Result<u64, JsonFileError> {
     let mut cleaned_size = 0;
 
     let objects_dir = assets_dir.join("objects");
+    if !objects_dir.is_dir() {
+        return Ok(0);
+    }
     let mut objects = fs::read_dir(&objects_dir).await.path(&objects_dir)?;
     while let Some(next) = objects.next_entry().await.path(&objects_dir)? {
         let o_dir_path = next.path();
+        if !o_dir_path.is_dir() {
+            continue;
+        }
         let mut o_dir = fs::read_dir(&o_dir_path).await.path(&o_dir_path)?;
 
         let mut dir_is_empty = true;

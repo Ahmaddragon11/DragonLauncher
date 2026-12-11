@@ -17,10 +17,13 @@ use super::launch::{GameLauncher, error::GameLaunchError};
 
 impl GameLauncher {
     pub async fn migrate_old_instances(&mut self) -> Result<(), GameLaunchError> {
+        let version = self.migrate_get_version().await?;
+        if version >= LAUNCHER_VERSION {
+            return Ok(());
+        }
+
         self.cleanup_junk_files().await?;
         self.migrate_libraries().await?;
-
-        let version = self.migrate_get_version().await?;
 
         self.migrate_natives(&version).await?;
         self.migrate_classpath_to_relative(&version).await?;
@@ -190,7 +193,6 @@ impl GameLauncher {
             {
                 let library_path =
                     ql_core::libraries::get_libraries_dir().join(artifact.get_path());
-                let library_file = tokio::fs::read(&library_path).await.path(library_path)?;
 
                 let d = GameDownloader::with_existing_instance(
                     VersionDetails::load_from_path(&self.instance_dir).await?,
@@ -198,7 +200,7 @@ impl GameLauncher {
                     None,
                 );
 
-                d.extract_natives_from_jar(library, library_file, artifact)
+                d.extract_natives_from_jar(library, &library_path, artifact)
                     .await?;
 
                 if let Some(url) = library.get_native_url() {

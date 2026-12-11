@@ -41,12 +41,17 @@ impl AccountState {
             }
         }
 
-        let selected = config.account_selected.clone().unwrap_or(
-            dropdown
-                .first()
-                .cloned()
-                .unwrap_or_else(|| Self::OFFLINE_ACCOUNT_NAME.to_owned()),
-        );
+        let selected = config
+            .account_selected
+            .clone()
+            .filter(|sel| dropdown.contains(sel))
+            .unwrap_or_else(|| {
+                config.account_selected = None;
+                dropdown
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| Self::OFFLINE_ACCOUNT_NAME.to_owned())
+            });
         AccountState {
             accounts,
             dropdown,
@@ -89,17 +94,16 @@ impl AccountState {
         }
         let username = data.get_username_modified();
 
-        if self.dropdown.contains(&username) {
-            // Account already logged in
-            return;
+        if !self.dropdown.contains(&username) {
+            self.dropdown.insert(0, username.clone());
         }
-        self.dropdown.insert(0, username.clone());
 
         let config_accounts = config.accounts.get_or_insert_default();
         config_accounts.insert(username.clone(), ConfigAccount::from_account(&data));
+        config.account_selected = Some(username.clone());
 
         self.selected.clone_from(&username);
-        self.accounts.insert(username.clone(), data);
+        self.accounts.insert(username, data);
     }
 
     pub fn logout_confirm(&mut self, config: &mut LauncherConfig) -> Result<(), String> {
@@ -108,8 +112,14 @@ impl AccountState {
             .accounts
             .get(&username)
             .map_or(AccountType::Microsoft, |n| n.account_type);
+        let keyring_id = config
+            .accounts
+            .as_ref()
+            .and_then(|map| map.get(&username))
+            .map(|acc| acc.get_keyring_identifier(&username).to_owned())
+            .unwrap_or_else(|| account_type.strip_name(&username).to_owned());
 
-        ql_auth::logout(account_type.strip_name(&username), account_type)?;
+        ql_auth::logout(&keyring_id, account_type)?;
         if let Some(accounts) = &mut config.accounts {
             accounts.remove(&username);
         }
@@ -128,6 +138,13 @@ impl AccountState {
             .first()
             .cloned()
             .unwrap_or_else(|| Self::OFFLINE_ACCOUNT_NAME.to_owned());
+        config.account_selected = if selected == Self::OFFLINE_ACCOUNT_NAME
+            || selected == Self::NEW_ACCOUNT_NAME
+        {
+            None
+        } else {
+            Some(selected.clone())
+        };
         self.selected = selected;
 
         Ok(())

@@ -28,15 +28,15 @@ use ql_core::{
 
 /// Returns the JVM arguments for `profile`, scaled by `ram_in_mb`.
 ///
-/// `Default` returns no arguments. Flags that are only recognised by
-/// older JDKs as experimental (some G1 tuning knobs on Java 8/16) are
-/// preceded by `-XX:+UnlockExperimentalVMOptions` there; on Java 17+
-/// they are product flags and need no unlock.
+/// `Default` returns no arguments. `-XX:+UnlockExperimentalVMOptions` is
+/// always emitted before experimental G1 tuning options (`G1NewSizePercent`,
+/// `G1MaxNewSizePercent`) because those remain experimental on Java 17, 21,
+/// and 25 as well as Java 8.
 #[must_use]
 pub fn jvm_args_for_profile(
     profile: PerformanceProfile,
     ram_in_mb: usize,
-    java_version: JavaVersion,
+    _java_version: JavaVersion,
 ) -> Vec<String> {
     if profile.is_default() {
         return Vec::new();
@@ -51,9 +51,23 @@ pub fn jvm_args_for_profile(
 
     let mut args: Vec<String> = Vec::new();
 
-    if java_version < JavaVersion::Java17 {
-        // G1HeapRegionSize / G1NewSizePercent etc. are experimental on
-        // Java 8 (and still treated so on 16). Must precede them.
+    if ram_in_mb >= 1024 {
+        let initial_mb = match profile {
+            PerformanceProfile::LowEnd => (ram_in_mb / 4).clamp(512, ram_in_mb),
+            PerformanceProfile::Balanced | PerformanceProfile::Performance => {
+                (ram_in_mb / 2).clamp(1024, ram_in_mb)
+            }
+            PerformanceProfile::UltraPerformance | PerformanceProfile::ExtremePerformance => {
+                ram_in_mb
+            }
+            PerformanceProfile::Default => ram_in_mb,
+        };
+        args.push(format!("-Xms{initial_mb}M"));
+    }
+
+    // G1NewSizePercent / G1MaxNewSizePercent remain experimental on Java 17/21/25
+    // as well as Java 8/16, so unlock must precede them on every profile that sets them.
+    if !matches!(profile, PerformanceProfile::LowEnd) {
         args.push("-XX:+UnlockExperimentalVMOptions".to_owned());
     }
 
@@ -62,6 +76,8 @@ pub fn jvm_args_for_profile(
     // Minecraft/mod loaders occasionally call System.gc(); explicit GC
     // pauses hurt more than they help with G1.
     args.push("-XX:+DisableExplicitGC".to_owned());
+    // Avoid periodic hsperfdata mmap disk-sync stutter spikes.
+    args.push("-XX:+PerfDisableSharedMem".to_owned());
     args.push(format!("-XX:MaxGCPauseMillis={pause_target_ms}"));
 
     match profile {
@@ -73,6 +89,7 @@ pub fn jvm_args_for_profile(
         }
         PerformanceProfile::Balanced => {
             args.push("-XX:+TieredCompilation".to_owned());
+            args.push("-XX:+UseStringDeduplication".to_owned());
             // Modest young-generation sizing; heap region size is left to
             // the JVM's own ergonomics for small/medium heaps.
             args.push("-XX:G1NewSizePercent=20".to_owned());
@@ -84,14 +101,28 @@ pub fn jvm_args_for_profile(
         | PerformanceProfile::UltraPerformance
         | PerformanceProfile::ExtremePerformance => {
             args.push("-XX:+TieredCompilation".to_owned());
-            // Aikar-style sizing: a large young generation reduces how
-            // often full tenuring collections are needed on big heaps.
+            args.push("-XX:+UseStringDeduplication".to_owned());
+            // Aikar-style G1GC tuning: a larger young generation and tuned mixed
+            // GC thresholds reduce full tenuring pauses and frame-time spikes.
             args.push("-XX:G1NewSizePercent=30".to_owned());
             args.push("-XX:G1MaxNewSizePercent=40".to_owned());
             args.push("-XX:InitiatingHeapOccupancyPercent=15".to_owned());
             args.push("-XX:G1ReservePercent=20".to_owned());
             args.push("-XX:G1HeapWastePercent=5".to_owned());
             args.push("-XX:G1MixedGCCountTarget=4".to_owned());
+            args.push("-XX:G1MixedGCLiveThresholdPercent=90".to_owned());
+            args.push("-XX:G1RSetUpdatingPauseTimePercent=5".to_owned());
+            args.push("-XX:SurvivorRatio=32".to_owned());
+            args.push("-XX:MaxTenuringThreshold=1".to_owned());
+            // Pre-fault heap pages on Ultra/Extreme (4 GB+) to eliminate
+            // mid-game OS page-fault stutters during chunk loading.
+            if matches!(
+                profile,
+                PerformanceProfile::UltraPerformance | PerformanceProfile::ExtremePerformance
+            ) && ram_in_mb >= 4096
+            {
+                args.push("-XX:+AlwaysPreTouch".to_owned());
+            }
             // Fixed large regions only pay off once the heap is big
             // enough to have plenty of regions (512+ at 8M per 4 GB).
             if matches!(
@@ -137,15 +168,63 @@ fn code_cache_mb(profile: PerformanceProfile, ram_in_mb: usize) -> usize {
     wanted.min((ram_in_mb / 4).max(64))
 }
 
+const GC_SELECTOR_KEY: &str = "__gc_selector__";
+
+fn is_gc_selector_name(name: &str) -> bool {
+    matches!(
+        name,
+        "UseG1GC"
+            | "UseZGC"
+            | "UseShenandoahGC"
+            | "UseParallelGC"
+            | "UseParallelOldGC"
+            | "UseSerialGC"
+            | "UseConcMarkSweepGC"
+    )
+}
+
+fn is_g1_specific_arg(arg: &str) -> bool {
+    let trimmed = arg.trim();
+    if let Some(rest) = trimmed
+        .strip_prefix("-XX:+")
+        .or_else(|| trimmed.strip_prefix("-XX:-"))
+        .or_else(|| trimmed.strip_prefix("-XX:"))
+    {
+        let key = rest.split('=').next().unwrap_or(rest);
+        return key.starts_with("G1")
+            || matches!(
+                key,
+                "UseG1GC"
+                    | "InitiatingHeapOccupancyPercent"
+                    | "MaxGCPauseMillis"
+                    | "ParallelRefProcEnabled"
+                    | "UseStringDeduplication"
+                    | "SurvivorRatio"
+                    | "MaxTenuringThreshold"
+            );
+    }
+    false
+}
+
 /// Key used to detect conflicting JVM arguments: `-XX:+Foo` and
-/// `-XX:-Foo` share the key `-XX:Foo`, and `-XX:Foo=1` / `-DFoo=1` style
-/// arguments share the part before `=`. Everything else keys on itself.
+/// `-XX:-Foo` share the key `-XX:Foo`, all GC selectors share
+/// [`GC_SELECTOR_KEY`], `-Xms*` shares `"-Xms"`, and `-XX:Foo=1` / `-DFoo=1`
+/// style arguments share the part before `=`. Everything else keys on itself.
 fn jvm_arg_key(arg: &str) -> String {
     let arg = arg.trim();
+    if arg.starts_with("-Xms") {
+        return "-Xms".to_owned();
+    }
+    if arg.starts_with("-Xmx") {
+        return "-Xmx".to_owned();
+    }
     if let Some(rest) = arg
         .strip_prefix("-XX:+")
         .or_else(|| arg.strip_prefix("-XX:-"))
     {
+        if is_gc_selector_name(rest) {
+            return GC_SELECTOR_KEY.to_owned();
+        }
         return format!("-XX:{rest}");
     }
     match arg.split_once('=') {
@@ -157,7 +236,9 @@ fn jvm_arg_key(arg: &str) -> String {
 /// Merges `preset` JVM arguments into `existing` (user/global supplied
 /// arguments). Existing arguments always win: a preset argument whose key
 /// (see [`jvm_arg_key`]) is already present is skipped, so presets never
-/// duplicate or override what the user configured.
+/// duplicate or override what the user configured. If the user already
+/// selected a custom GC (e.g. `-XX:+UseZGC`), all G1-specific preset flags
+/// are skipped to prevent JVM startup conflicts.
 #[must_use]
 pub fn merge_jvm_args(existing: &[String], preset: &[String]) -> Vec<String> {
     let mut result: Vec<String> = existing
@@ -166,10 +247,14 @@ pub fn merge_jvm_args(existing: &[String], preset: &[String]) -> Vec<String> {
         .filter(|n| !n.is_empty())
         .collect();
     let mut seen: HashSet<String> = result.iter().map(|n| jvm_arg_key(n)).collect();
+    let user_selected_gc = seen.contains(GC_SELECTOR_KEY);
 
     for arg in preset {
         let arg = arg.trim();
         if arg.is_empty() {
+            continue;
+        }
+        if user_selected_gc && is_g1_specific_arg(arg) {
             continue;
         }
         if seen.insert(jvm_arg_key(arg)) {
@@ -422,4 +507,50 @@ fn apply_options_txt_patches_to_file(
     }
     std::fs::write(&path, patched)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn java21_profiles_unlock_experimental_options_before_g1_flags() {
+        for profile in [
+            PerformanceProfile::Balanced,
+            PerformanceProfile::Performance,
+            PerformanceProfile::UltraPerformance,
+            PerformanceProfile::ExtremePerformance,
+        ] {
+            let args = jvm_args_for_profile(profile, 4096, JavaVersion::Java21);
+            let unlock_idx = args
+                .iter()
+                .position(|a| a == "-XX:+UnlockExperimentalVMOptions")
+                .expect("must unlock experimental VM options for G1NewSizePercent");
+            let g1_new_idx = args
+                .iter()
+                .position(|a| a.starts_with("-XX:G1NewSizePercent="))
+                .expect("must include G1NewSizePercent");
+            assert!(unlock_idx < g1_new_idx);
+            assert!(args.iter().any(|a| a == "-XX:+PerfDisableSharedMem"));
+        }
+    }
+
+    #[test]
+    fn merge_skips_g1_flags_when_user_selects_zgc_and_respects_user_xms() {
+        let user = vec![
+            "-XX:+UseZGC".to_owned(),
+            "-Xms1G".to_owned(),
+        ];
+        let preset = jvm_args_for_profile(
+            PerformanceProfile::UltraPerformance,
+            8192,
+            JavaVersion::Java21,
+        );
+        let merged = merge_jvm_args(&user, &preset);
+        assert!(merged.contains(&"-XX:+UseZGC".to_owned()));
+        assert!(!merged.contains(&"-XX:+UseG1GC".to_owned()));
+        assert!(!merged.iter().any(|a| a.starts_with("-XX:G1")));
+        assert_eq!(merged.iter().filter(|a| a.starts_with("-Xms")).count(), 1);
+        assert!(merged.contains(&"-Xms1G".to_owned()));
+    }
 }

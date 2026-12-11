@@ -101,59 +101,42 @@ impl Launcher {
                 if let State::Launch(launch_menu) = &mut self.state
                     && let Some(menu) = &mut launch_menu.edit_instance
                 {
-                    if let Ok(mb) = input.parse::<usize>()
+                    if let Ok(mb) = input.trim().parse::<usize>()
                         && mb > 0
                     {
+                        let mb = mb.clamp(256, 1024 * 1024);
                         menu.config.ram_in_mb = mb;
-                        menu.state_ram.slider_value = f32::log2(mb as f32);
+                        menu.state_ram.slider_value = f32::log2(mb as f32).clamp(8.0, 20.0);
                         menu.state_ram.slider_text = format_memory_mb(mb);
                     }
                     menu.state_ram.memory_input = input;
                 }
             }
             EditInstanceMessage::SetInstanceIcon(id) => {
-                crate::menu_renderer::set_instance_icon(self.instance().get_instance_path(), id);
+                if let Some(instance) = &self.selected_instance {
+                    crate::menu_renderer::set_instance_icon(instance.get_instance_path(), id);
+                }
             }
             EditInstanceMessage::PerformancePreset(preset) => {
                 if let State::Launch(launch_menu) = &mut self.state
                     && let Some(menu) = &mut launch_menu.edit_instance
                 {
-                    let (ram_in_mb, gc_args): (usize, Vec<String>) = match preset.as_str() {
-                        "low" => (
-                            2048,
-                            vec!["-XX:+UseG1GC".into(), "-XX:MaxGCPauseMillis=50".into()],
-                        ),
+                    let ram_in_mb: usize = match preset.as_str() {
+                        "low" => 2048,
                         "high" => {
                             let total_bytes = menu
                                 .state_ram
                                 .system
                                 .as_ref()
                                 .map_or(8 * 1024 * 1024 * 1024, sysinfo::System::total_memory);
-                            (
-                                ((total_bytes / 1024 / 1024) / 2) as usize,
-                                vec![
-                                    "-XX:+UseG1GC".into(),
-                                    "-XX:+ParallelRefProcEnabled".into(),
-                                    "-XX:MaxGCPauseMillis=100".into(),
-                                ],
-                            )
+                            (((total_bytes / 1024 / 1024) / 2) as usize).clamp(1024, 65536)
                         }
-                        _ => (
-                            4096,
-                            vec![
-                                "-XX:+UseG1GC".into(),
-                                "-XX:+ParallelRefProcEnabled".into(),
-                                "-XX:MaxGCPauseMillis=100".into(),
-                            ],
-                        ),
+                        _ => 4096,
                     };
                     menu.config.ram_in_mb = ram_in_mb;
-                    menu.state_ram.slider_value = f32::log2(ram_in_mb as f32);
+                    menu.state_ram.slider_value = f32::log2(ram_in_mb as f32).clamp(8.0, 20.0);
                     menu.state_ram.slider_text = format_memory_mb(ram_in_mb);
                     menu.state_ram.memory_input = ram_in_mb.to_string();
-                    // Instance args only apply when global args are disabled.
-                    menu.config.global_java_args_enable = Some(false);
-                    menu.config.java_args = Some(gc_args);
                 }
             }
             EditInstanceMessage::PerformanceProfileChanged(profile) => {
@@ -177,14 +160,16 @@ impl Launcher {
                 });
             }
             EditInstanceMessage::PickSkin => {
+                let Some(instance) = &self.selected_instance else {
+                    return Ok(Task::none());
+                };
                 if let Some(file) = rfd::FileDialog::new()
                     .set_title("Select a skin (PNG)")
                     .add_filter("PNG image", &["png"])
                     .pick_file()
                 {
-                    let skin_path = crate::menu_renderer::instance_skin_path(
-                        &self.instance().get_instance_path(),
-                    );
+                    let skin_path =
+                        crate::menu_renderer::instance_skin_path(&instance.get_instance_path());
                     if let Some(parent) = skin_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
                     }
@@ -194,9 +179,11 @@ impl Launcher {
                 }
             }
             EditInstanceMessage::RemoveSkin => {
-                let _ = std::fs::remove_file(crate::menu_renderer::instance_skin_path(
-                    &self.instance().get_instance_path(),
-                ));
+                if let Some(instance) = &self.selected_instance {
+                    let _ = std::fs::remove_file(crate::menu_renderer::instance_skin_path(
+                        &instance.get_instance_path(),
+                    ));
+                }
             }
             EditInstanceMessage::LoggingToggle(t) => iflet_config!(c: &mut self.state, config, {
                 config.enable_logger = Some(t);
@@ -236,14 +223,11 @@ impl Launcher {
                 });
             }
             EditInstanceMessage::RenameToggle => {
-                if let State::Launch(launch_menu) = &mut self.state
+                if let Some(selected) = self.selected_instance.as_ref()
+                    && let State::Launch(launch_menu) = &mut self.state
                     && let Some(menu) = &mut launch_menu.edit_instance
                 {
-                    self.selected_instance
-                        .as_ref()
-                        .unwrap()
-                        .get_name()
-                        .clone_into(&mut menu.state_rename.name);
+                    selected.get_name().clone_into(&mut menu.state_rename.name);
                     menu.state_rename.is_editing = !menu.state_rename.is_editing;
                 }
             }
@@ -468,8 +452,14 @@ impl Launcher {
                 CustomJarConfig::new(file_name.clone());
 
             Task::perform(
-                tokio::fs::copy(path, LAUNCHER_DIR.join("custom_jars").join(file_name)),
-                |_| Message::Nothing,
+                async move {
+                    let dir = LAUNCHER_DIR.join("custom_jars");
+                    let _ = tokio::fs::create_dir_all(&dir).await;
+                    if let Err(err) = tokio::fs::copy(path, dir.join(file_name)).await {
+                        err!("Couldn't copy custom JAR: {err}");
+                    }
+                },
+                |()| Message::Nothing,
             )
         } else {
             Task::none()
@@ -477,6 +467,12 @@ impl Launcher {
     }
 
     fn rename_instance(&mut self) -> Result<Task<Message>, String> {
+        let Some(current_instance) = self.selected_instance.clone() else {
+            return Ok(Task::none());
+        };
+        if self.instances.is_running(&current_instance) {
+            return Err("Cannot rename an instance while it is running.".to_owned());
+        }
         let State::Launch(launch_menu) = &mut self.state else {
             return Ok(Task::none());
         };
@@ -493,17 +489,15 @@ impl Launcher {
         if *menu.state_rename.old_name == sanitized_name
             || *menu.state_rename.old_name == menu.state_rename.name
         {
-            // Don't waste time talking to OS
-            // and "renaming" instance if nothing has changed.
+            menu.state_rename.is_editing = false;
             return Ok(Task::none());
         }
 
-        let instances_dir =
-            LAUNCHER_DIR.join(if self.selected_instance.as_ref().unwrap().is_server() {
-                "servers"
-            } else {
-                "instances"
-            });
+        let instances_dir = LAUNCHER_DIR.join(if current_instance.is_server() {
+            "servers"
+        } else {
+            "instances"
+        });
 
         let old_path = instances_dir.join(&*menu.state_rename.old_name);
         let new_path = instances_dir.join(&sanitized_name);
@@ -512,14 +506,21 @@ impl Launcher {
             err!("New instance path is outside instance dir!");
             return Ok(Task::none());
         }
+        if new_path.exists() {
+            return Err(format!(
+                "An instance named \"{sanitized_name}\" already exists."
+            ));
+        }
 
-        let old_name = menu.state_rename.old_name.clone();
-        menu.state_rename.old_name = Arc::from(sanitized_name.as_str());
         std::fs::rename(&old_path, &new_path)
             .path(&old_path)
             .strerr()?;
 
-        let mut instance = self.selected_instance.clone().unwrap();
+        let old_name = menu.state_rename.old_name.clone();
+        menu.state_rename.old_name = Arc::from(sanitized_name.as_str());
+        menu.state_rename.is_editing = false;
+
+        let mut instance = current_instance;
         instance.name = Arc::from(sanitized_name.as_str());
 
         if let Some(s) = &mut self.config.sidebar {
@@ -529,7 +530,8 @@ impl Launcher {
             );
         }
 
-        Ok(Task::perform(get_entries(self.instance().kind), move |n| {
+        let kind = instance.kind;
+        Ok(Task::perform(get_entries(kind), move |n| {
             Message::Multiple(vec![
                 Message::CoreListLoaded(n),
                 MainMenuMessage::InstanceSelected(instance.clone()).into(),
@@ -550,10 +552,10 @@ impl EditInstanceMessage {
             EditInstanceMessage::CustomJarLoaded(_) |
             EditInstanceMessage::ConfigSaved(_) |
             EditInstanceMessage::SetInstanceIcon(_) |
-            EditInstanceMessage::PerformancePreset(_) |
             EditInstanceMessage::PickSkin |
             EditInstanceMessage::RemoveSkin => false,
 
+            EditInstanceMessage::PerformancePreset(_) |
             EditInstanceMessage::MemoryChanged(_) |
             EditInstanceMessage::MemoryInputChanged(_) |
             EditInstanceMessage::LoggingToggle(_) |

@@ -91,12 +91,15 @@ impl Launcher {
                         not_allowed,
                         delete_mods: true,
                     });
+                    return Task::none();
                 }
                 return self.go_to_edit_mods_menu(None);
             }
             ManageModsMessage::DeleteSelected => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 if let State::EditMods(menu) = &mut self.state {
-                    let instance = self.selected_instance.clone().unwrap();
                     let task_delete_downloaded = Self::task_get_delete_mods(instance.clone(), menu);
 
                     let local_mods: Vec<LocalMod> = menu
@@ -255,22 +258,35 @@ impl Launcher {
                             menu.selection.state = SelectedState::None;
                         }
                         SelectedState::Some | SelectedState::None => {
+                            let content_filter = menu.content_filter;
+                            let search_lower = menu.search.as_deref().map(str::to_lowercase);
+                            let matches_filter = |name: &str, kind: QueryType| -> bool {
+                                if content_filter.is_some_and(|f| f != kind) {
+                                    return false;
+                                }
+                                if let Some(q) = &search_lower {
+                                    name.to_lowercase().contains(q)
+                                } else {
+                                    true
+                                }
+                            };
                             menu.selection.selected_mods = menu
                                 .file_data
                                 .mod_index
                                 .mods
                                 .iter()
                                 .filter_map(|(id, mod_info)| {
-                                    mod_info
-                                        .manually_installed
-                                        .then_some(SelectedMod::Downloaded {
-                                            name: mod_info.name.clone(),
-                                            id: id.clone(),
-                                        })
+                                    (mod_info.manually_installed
+                                        && matches_filter(&mod_info.name, mod_info.project_type))
+                                    .then_some(SelectedMod::Downloaded {
+                                        name: mod_info.name.clone(),
+                                        id: id.clone(),
+                                    })
                                 })
                                 .chain(
                                     menu.locally_installed_mods
                                         .iter()
+                                        .filter(|n| matches_filter(&n.0, n.1))
                                         .map(|n| SelectedMod::Local(n.clone())),
                                 )
                                 .collect();
@@ -546,32 +562,33 @@ impl Launcher {
         paths: Vec<PathBuf>,
         project_type: QueryType,
     ) -> Task<Message> {
+        let Some(instance) = self.selected_instance.clone() else {
+            return Task::none();
+        };
         let (sender, receiver) = std::sync::mpsc::channel();
         if project_type == QueryType::ModPacks {
             self.state = State::ImportModpack(ProgressBar::with_recv(receiver));
         }
 
-        let files_task = Task::perform(
-            ql_mod_manager::add_files(
-                self.selected_instance.clone().unwrap(),
-                paths.clone(),
-                Some(sender),
-                project_type,
-            ),
-            move |n| ManageModsMessage::AddFileDone(n.strerr()).into(),
-        );
-        if delete_file {
-            files_task.chain(Task::perform(
-                async move {
+        Task::perform(
+            async move {
+                let res = ql_mod_manager::add_files(
+                    instance,
+                    paths.clone(),
+                    Some(sender),
+                    project_type,
+                )
+                .await
+                .strerr();
+                if res.is_ok() && delete_file {
                     for path in paths {
                         _ = tokio::fs::remove_file(&path).await;
                     }
-                },
-                |()| Message::Nothing,
-            ))
-        } else {
-            files_task
-        }
+                }
+                res
+            },
+            |n| ManageModsMessage::AddFileDone(n).into(),
+        )
     }
 
     fn task_get_delete_mods(selected_instance: Instance, menu: &MenuEditMods) -> Task<Message> {
@@ -598,19 +615,25 @@ impl Launcher {
 
     pub fn update_manage_jar_mods(&mut self, msg: ManageJarModsMessage) -> Task<Message> {
         match msg {
-            ManageJarModsMessage::Open => match block_on(JarMods::read(self.instance())) {
-                Ok(jarmods) => {
-                    self.state = State::EditJarMods(MenuEditJarMods {
-                        ui_lang: self.config.c_language().to_owned(),
-                        jarmods,
-                        selected_state: SelectedState::None,
-                        selected_mods: HashSet::new(),
-                        drag_and_drop_hovered: false,
-                    });
-                    self.autosave.remove(&AutoSaveKind::Jarmods);
+            ManageJarModsMessage::Open => {
+                let Some(instance) = self.selected_instance.as_ref() else {
+                    return Task::none();
+                };
+                match block_on(JarMods::read(instance)) {
+                    Ok(jarmods) => {
+                        self.state = State::EditJarMods(MenuEditJarMods {
+                            ui_lang: self.config.c_language().to_owned(),
+                            jarmods,
+                            selected_state: SelectedState::None,
+                            selected_mods: HashSet::new(),
+                            drag_and_drop_hovered: false,
+                        });
+                        // Newly read from disk; no autosave needed until mutated.
+                        self.autosave.insert(AutoSaveKind::Jarmods);
+                    }
+                    Err(err) => self.set_error(err),
                 }
-                Err(err) => self.set_error(err),
-            },
+            }
             ManageJarModsMessage::AddFile => {
                 self.manage_jarmods_add_file_from_picker();
             }
@@ -629,10 +652,11 @@ impl Launcher {
             ManageJarModsMessage::AutosaveFinished((res, jarmods)) => {
                 if let Err(err) = res {
                     self.set_error(format!("While autosaving jarmods index: {err}"));
-                } else if let State::EditJarMods(menu) = &mut self.state {
-                    // Some cleanup of jarmods state may happen during autosave
+                } else if let State::EditJarMods(menu) = &mut self.state
+                    && self.autosave.contains(&AutoSaveKind::Jarmods)
+                {
+                    // Apply any cleanup done during autosave only if no newer edits are pending.
                     menu.jarmods = jarmods;
-                    self.autosave.remove(&AutoSaveKind::Jarmods);
                 }
             }
 
@@ -644,6 +668,7 @@ impl Launcher {
     }
 
     fn manage_jarmods_move_up_or_down(&mut self, msg: &ManageJarModsMessage) {
+        let mut changed = false;
         if let State::EditJarMods(menu) = &mut self.state {
             let mut selected: Vec<usize> = menu
                 .selected_mods
@@ -667,10 +692,12 @@ impl Launcher {
                         ManageJarModsMessage::MoveUp if i > 0 => {
                             let removed = menu.jarmods.mods.remove(i);
                             menu.jarmods.mods.insert(i - 1, removed);
+                            changed = true;
                         }
                         ManageJarModsMessage::MoveDown if i + 1 < menu.jarmods.mods.len() => {
                             let removed = menu.jarmods.mods.remove(i);
                             menu.jarmods.mods.insert(i + 1, removed);
+                            changed = true;
                         }
                         _ => {}
                     }
@@ -681,6 +708,9 @@ impl Launcher {
                     );
                 }
             }
+        }
+        if changed {
+            self.autosave.remove(&AutoSaveKind::Jarmods);
         }
     }
 
@@ -705,6 +735,7 @@ impl Launcher {
     }
 
     fn manage_jarmods_toggle_selected(&mut self) {
+        let mut changed = false;
         if let State::EditJarMods(menu) = &mut self.state {
             for selected in &menu.selected_mods {
                 if let Some(jarmod) = menu
@@ -714,20 +745,22 @@ impl Launcher {
                     .find(|n| n.filename == *selected)
                 {
                     jarmod.enabled = !jarmod.enabled;
+                    changed = true;
                 }
             }
+        }
+        if changed {
+            self.autosave.remove(&AutoSaveKind::Jarmods);
         }
     }
 
     fn manage_jarmods_delete_selected(&mut self) {
+        let Some(instance) = self.selected_instance.as_ref() else {
+            return;
+        };
+        let jarmods_path = instance.get_instance_path().join("jarmods");
+        let mut changed = false;
         if let State::EditJarMods(menu) = &mut self.state {
-            let jarmods_path = self
-                .selected_instance
-                .as_ref()
-                .unwrap()
-                .get_instance_path()
-                .join("jarmods");
-
             for selected in &menu.selected_mods {
                 if let Some(n) = menu
                     .jarmods
@@ -737,6 +770,7 @@ impl Launcher {
                     .find_map(|(i, n)| (n.filename == *selected).then_some(i))
                 {
                     menu.jarmods.mods.remove(n);
+                    changed = true;
                 }
 
                 let path = jarmods_path.join(selected);
@@ -746,6 +780,10 @@ impl Launcher {
             }
 
             menu.selected_mods.clear();
+            menu.selected_state = SelectedState::None;
+        }
+        if changed {
+            self.autosave.remove(&AutoSaveKind::Jarmods);
         }
     }
 
@@ -818,19 +856,30 @@ impl Launcher {
     }
 
     fn manage_jarmods_add_file_from_picker(&mut self) {
+        let Some(instance) = self.selected_instance.clone() else {
+            return;
+        };
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("jar/zip", &["jar", "zip"])
             .set_title("Pick a Jar Mod Patch (.jar/.zip)")
             .pick_file()
             && let Some(filename) = path.file_name()
         {
-            let dest = self
-                .instance()
-                .get_instance_path()
-                .join("jarmods")
-                .join(filename);
+            let dir = instance.get_instance_path().join("jarmods");
+            if let Err(err) = std::fs::create_dir_all(&dir) {
+                self.set_error(format!("While creating jarmods directory: {err}"));
+                return;
+            }
+            let dest = dir.join(filename);
             if let Err(err) = std::fs::copy(&path, dest) {
                 self.set_error(format!("While picking jar mod to be added: {err}"));
+            } else {
+                if let Ok(jarmods) = block_on(JarMods::read(&instance))
+                    && let State::EditJarMods(menu) = &mut self.state
+                {
+                    menu.jarmods = jarmods;
+                }
+                self.autosave.remove(&AutoSaveKind::Jarmods);
             }
         }
     }

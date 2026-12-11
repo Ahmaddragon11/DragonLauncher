@@ -242,20 +242,21 @@ impl Launcher {
 
         let installer_path = installer_path.to_owned();
         Task::perform(
-            // OptiFine does not support servers
-            // so it's safe to assume we've selected an instance.
-            loaders::optifine::install(
-                instance,
-                installer_path.clone(),
-                Some(p_sender),
-                Some(j_sender),
-                optifine_unique_version,
-            ),
-            |n| InstallOptifineMessage::End(n.strerr()).into(),
-        )
-        .chain(Task::perform(
             async move {
-                if delete_installer
+                // OptiFine does not support servers
+                // so it's safe to assume we've selected an instance.
+                let res = loaders::optifine::install(
+                    instance,
+                    installer_path.clone(),
+                    Some(p_sender),
+                    Some(j_sender),
+                    optifine_unique_version,
+                )
+                .await
+                .strerr();
+
+                if res.is_ok()
+                    && delete_installer
                     && installer_path.extension().is_some_and(|n| {
                         let n = n.to_ascii_lowercase();
                         n == "jar" || n == "zip"
@@ -263,9 +264,10 @@ impl Launcher {
                 {
                     _ = tokio::fs::remove_file(installer_path).await;
                 }
+                res
             },
-            |()| Message::Nothing,
-        ))
+            |n| InstallOptifineMessage::End(n).into(),
+        )
     }
 
     fn should_split_args(&self) -> bool {
@@ -405,13 +407,15 @@ impl Launcher {
                 }
             },
             NotesMessage::OpenEdit => {
-                if let State::Launch(menu) = &mut self.state
-                    && let Some(notes) = &mut menu.notes
-                    && let InstanceNotes::Viewing { content, .. } = &notes
-                {
-                    *notes = InstanceNotes::Editing {
-                        text_editor: text_editor::Content::with_text(content),
+                if let State::Launch(menu) = &mut self.state {
+                    let existing = match &menu.notes {
+                        Some(InstanceNotes::Viewing { content, .. }) => content.as_str(),
+                        Some(InstanceNotes::Editing { .. }) => return Task::none(),
+                        None => "",
                     };
+                    menu.notes = Some(InstanceNotes::Editing {
+                        text_editor: text_editor::Content::with_text(existing),
+                    });
                 }
             }
             NotesMessage::Edit(action) => {
@@ -422,6 +426,9 @@ impl Launcher {
                 }
             }
             NotesMessage::SaveEdit => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 if let State::Launch(launch_menu) = &mut self.state
                     && let Some(InstanceNotes::Editing { text_editor, .. }) = &mut launch_menu.notes
                 {
@@ -432,10 +439,18 @@ impl Launcher {
                         content: content.clone(),
                     });
 
+                    let saved_msg = if self.config.c_language() == "ar" {
+                        "تم حفظ الملاحظات"
+                    } else {
+                        "Notes saved"
+                    };
                     return Task::perform(
-                        ql_instances::notes::write(self.instance().clone(), content),
-                        |r| match r {
-                            Ok(()) => Message::Nothing,
+                        ql_instances::notes::write(instance, content),
+                        move |r| match r {
+                            Ok(()) => crate::state::MainMenuMessage::SetInfoMessage(Some(
+                                InfoMessage::success(saved_msg),
+                            ))
+                            .into(),
                             Err(err) => Message::Error(format!(
                                 "Couldn't save instance notes: {err}\n\
                                  Your changes have not been saved."
@@ -469,9 +484,19 @@ impl Launcher {
                 }
             }
             GameLogMessage::Copy => {
-                let instance = self.instance();
-                if let Some(log) = self.instances.logs_get(instance) {
-                    return iced::clipboard::write(log.log.join(""));
+                if let Some(instance) = self.selected_instance.as_ref()
+                    && let Some(log) = self.instances.logs_get(instance)
+                {
+                    let text = log.log.join("");
+                    let copied_msg = if self.config.c_language() == "ar" {
+                        "تم نسخ السجل إلى الحافظة"
+                    } else {
+                        "Log copied to clipboard"
+                    };
+                    if let State::Launch(launch_menu) = &mut self.state {
+                        launch_menu.message = Some(InfoMessage::success(copied_msg));
+                    }
+                    return iced::clipboard::write(text);
                 }
             }
             GameLogMessage::Upload => {
@@ -502,16 +527,21 @@ impl Launcher {
                     |res| GameLogMessage::Uploaded(res.strerr()).into(),
                 );
             }
-            GameLogMessage::Uploaded(res) => match res {
-                Ok(url) => {
-                    self.state = State::LogUploadResult { url };
+            GameLogMessage::Uploaded(res) => {
+                if let State::Launch(launch_menu) = &mut self.state {
+                    launch_menu.is_uploading_mclogs = false;
                 }
-                Err(error) => {
-                    self.state = State::Error {
-                        error: format!("Failed to upload log: {error}"),
-                    };
+                match res {
+                    Ok(url) => {
+                        self.state = State::LogUploadResult { url };
+                    }
+                    Err(error) => {
+                        self.state = State::Error {
+                            error: format!("Failed to upload log: {error}"),
+                        };
+                    }
                 }
-            },
+            }
         }
         Task::none()
     }
@@ -556,6 +586,13 @@ impl Launcher {
             ModDescriptionMessage::LoadedDescription(desc) => {
                 if let State::ModDescription(menu) = &mut self.state {
                     menu.description = desc.map(|n| Some(MarkState::with_html_and_markdown(&n)));
+                }
+            }
+            ModDescriptionMessage::TickDesc(update_msg) => {
+                if let State::ModDescription(menu) = &mut self.state
+                    && let Ok(Some(desc)) = &mut menu.description
+                {
+                    desc.update(update_msg);
                 }
             }
         }

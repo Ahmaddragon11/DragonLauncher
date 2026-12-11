@@ -5,7 +5,7 @@ use iced::{
     widget::{self, column, row},
 };
 
-use super::{Element, back_button, back_to_launch_screen, sidebar, sidebar_button};
+use super::{Element, back_button_lang, back_to_launch_screen, sidebar};
 use crate::{
     config::LauncherConfig,
     icons,
@@ -37,84 +37,74 @@ impl MenuLauncherSettings {
         config: &'a LauncherConfig,
         discord_connection_state: &Mutex<PresenceConnectionState>,
     ) -> Element<'a> {
-        row![
-            sidebar(
-                "MenuLauncherSettings:sidebar",
-                Some(
-                    column![
-                        back_button().on_press(back_to_launch_screen(None)),
-                        Self::get_heading(config.c_language())
-                    ]
-                    .spacing(12)
-                    .into()
-                ),
-                LauncherSettingsTab::ALL.iter().map(|tab| {
-                    let is_selected = *tab == self.selected_tab;
-                    let text = widget::text(tab.label(config.c_language()))
-                        .size(15)
-                        .style(move |t: &LauncherTheme| {
-                            t.style_text(if is_selected {
-                                Color::Mid
-                            } else {
-                                Color::SecondLight
-                            })
-                        })
-                        .shaping(widget::text::Shaping::Advanced);
-                    sidebar_button(
-                        tab,
-                        &self.selected_tab,
-                        text,
-                        LauncherSettingsMessage::Open(*tab).into(),
-                    )
-                    .into()
-                })
-            )
-            .style(|_: &LauncherTheme| widget::container::Style {
-                text_color: None,
-                background: None,
-                border: iced::Border::default(),
-                shadow: iced::Shadow::default()
+        let lang = config.c_language();
+        let nav = sidebar(
+            "MenuLauncherSettings:sidebar",
+            Some(
+                column![
+                    back_button_lang(lang).on_press(back_to_launch_screen(None)),
+                    Self::get_heading(lang)
+                ]
+                .spacing(12)
+                .into(),
+            ),
+            LauncherSettingsTab::ALL.iter().map(|tab| {
+                let is_selected = *tab == self.selected_tab;
+                let text = widget::text(tab.label(lang))
+                    .size(14)
+                    .shaping(widget::text::Shaping::Advanced);
+                widget::container(
+                    widget::button(text)
+                        .padding([9, 12])
+                        .width(Length::Fill)
+                        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_selected))
+                        .on_press_maybe(
+                            (!is_selected).then_some(LauncherSettingsMessage::Open(*tab).into()),
+                        ),
+                )
+                .padding([2, 8])
+                .width(Length::Fill)
+                .into()
             }),
-            widget::scrollable(
-                self.selected_tab
-                    .view(config, self, discord_connection_state)
-            )
-            .width(Length::Fill)
-            .spacing(0)
-            .style(LauncherTheme::style_scrollable_flat_dark)
-        ]
-        .into()
+        )
+        .width(210)
+        .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark));
+
+        let body = widget::scrollable(
+            self.selected_tab
+                .view(config, self, discord_connection_state),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .spacing(0)
+        .style(LauncherTheme::style_scrollable_flat_dark);
+
+        if lang == "ar" {
+            row![body, nav].into()
+        } else {
+            row![nav, body].into()
+        }
     }
 
     fn get_heading(lang: &str) -> widget::Row<'static, Message, LauncherTheme> {
-        // `vertical_rule` has no `.height(..)` in iced 0.13, so the accent
-        // bar is wrapped in a fixed-height container (same pattern as the
-        // instance rows in the launch sidebar).
-        let accent_bar: Element<'static> = widget::container(
-            widget::vertical_rule(3).style(|t: &LauncherTheme| t.style_rule(Color::Mid, 3)),
+        let gear_tile: Element<'static> = widget::container(
+            icons::gear_s(18).style(|t: &LauncherTheme| widget::text::Style {
+                color: Some(t.accent_primary()),
+            }),
         )
-        .height(24)
+        .padding(6)
+        .style(LauncherTheme::style_card_inner)
         .into();
-        let gear_tile: Element<'static> = widget::container(icons::gear_s(20))
-            .padding(4)
-            .style(|t: &LauncherTheme| t.style_container_bg(6.0, Some(Color::Dark)))
-            .into();
 
         row![
-            accent_bar,
             gear_tile,
             widget::text(super::tr(lang, "Settings", "الإعدادات"))
                 .size(20)
-                .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced)
         ]
         .align_y(Alignment::Center)
-        .padding(iced::Padding {
-            top: 4.0,
-            right: 8.0,
-            bottom: 4.0,
-            left: 6.0,
-        })
+        .padding([4, 2])
         .spacing(10)
     }
 }
@@ -126,7 +116,7 @@ pub fn get_theme_selector(lang: &str) -> widget::Row<'static, Message, LauncherT
                 .size(13)
                 .shaping(widget::text::Shaping::Advanced),
         )
-        .padding([4, 8])
+        .padding([6, 12])
         .style(|theme: &LauncherTheme, s| {
             LauncherTheme {
                 color: *color,
@@ -139,7 +129,7 @@ pub fn get_theme_selector(lang: &str) -> widget::Row<'static, Message, LauncherT
         .into()
     }))
     .align_y(Alignment::Center)
-    .spacing(6)
+    .spacing(8)
 }
 
 impl LauncherSettingsTab {

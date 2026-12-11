@@ -221,8 +221,8 @@ impl Launcher {
 
 const DEBUG_LOG_BUTTON_HEIGHT: f32 = 16.0;
 
-const WINDOW_HEIGHT: f32 = 400.0;
-const WINDOW_WIDTH: f32 = 600.0;
+const WINDOW_HEIGHT: f32 = 680.0;
+const WINDOW_WIDTH: f32 = 1120.0;
 
 fn main() {
     #[cfg(target_os = "windows")]
@@ -281,8 +281,8 @@ fn main() {
             exit_on_close_request: false,
             size: iced::Size { width, height },
             min_size: Some(iced::Size {
-                width: 420.0,
-                height: 310.0,
+                width: 760.0,
+                height: 500.0,
             }),
             decorations,
             transparent: true,
@@ -415,7 +415,7 @@ fn do_migration() {
             eprintln!("Migration successful but couldn't create symlink to the legacy dir: {e}");
         } else {
             println!(
-                "Migration successful!\nYour launcher files are now in ~./local/share/DragonLauncher"
+                "Migration successful!\nYour launcher files are now in ~/.local/share/DragonLauncher"
             );
         }
     }

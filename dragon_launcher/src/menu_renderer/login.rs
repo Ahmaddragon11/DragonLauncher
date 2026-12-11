@@ -29,7 +29,9 @@ impl MenuLoginAlternate {
                 .into()
         } else {
             column![
-                button_with_icon(icons::checkmark(), tr(lang, "Login", "تسجيل الدخول"), 16)
+                button_with_icon(icons::checkmark(), tr(lang, "Login", "تسجيل الدخول"), 15)
+                    .padding([9, 20])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_primary)
                     .on_press(AccountMessage::AltLogin.into())
             ]
             .align_x(Alignment::Center)
@@ -39,20 +41,22 @@ impl MenuLoginAlternate {
                         widget::text(tr(lang, "Login with OAuth", "تسجيل الدخول عبر OAuth"))
                             .shaping(widget::text::Shaping::Advanced),
                     )
+                    .padding([8, 16])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                     .on_press(Message::Account(
                         AccountMessage::LittleSkinOauthButtonClicked,
                     )),
                 ),
             )
-            .spacing(5)
+            .spacing(8)
             .into()
         };
 
         let padding = iced::Padding {
-            top: 5.0,
-            bottom: 5.0,
-            right: 10.0,
-            left: 10.0,
+            top: 8.0,
+            bottom: 8.0,
+            right: 12.0,
+            left: 12.0,
         };
 
         let password_input = widget::text_input(
@@ -79,7 +83,7 @@ impl MenuLoginAlternate {
                 } else {
                     tr(lang, "ElyBy Login", "تسجيل دخول ElyBy")
                 })
-                .size(20)
+                .size(22)
                 .shaping(widget::text::Shaping::Advanced),
                 widget::vertical_space(),
                 widget::text(tr(
@@ -106,7 +110,8 @@ impl MenuLoginAlternate {
                         .size(12)
                         .shaping(widget::text::Shaping::Advanced),
                     widget::checkbox(tr(lang, "Show", "إظهار"), self.show_password)
-                        .size(12)
+                        .text_shaping(widget::text::Shaping::Advanced)
+                        .size(13)
                         .text_size(12)
                         .on_toggle(|t| AccountMessage::AltShowPassword(t).into()),
                 ]
@@ -118,7 +123,6 @@ impl MenuLoginAlternate {
                             widget::text(tr(lang, "OTP:", "رمز OTP:"))
                                 .size(12)
                                 .shaping(widget::text::Shaping::Advanced),
-                            // Was a copy-pasted "Enter Username/Email..." placeholder; corrected to OTP.
                             widget::text_input(tr(lang, "Enter OTP...", "أدخل رمز OTP..."), otp,)
                                 .padding(padding)
                                 .on_input(|n| AccountMessage::AltOtpInput(n).into()),
@@ -144,6 +148,8 @@ impl MenuLoginAlternate {
                             .size(14)
                             .shaping(widget::text::Shaping::Advanced),
                     )
+                    .padding([6, 14])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                     .on_press(Message::CoreOpenLink(
                         if self.is_littleskin {
                             "https://littleskin.cn/auth/register"
@@ -154,15 +160,15 @@ impl MenuLoginAlternate {
                     ))
                 ]
                 .align_y(Alignment::Center)
-                .spacing(5)
+                .spacing(8)
                 .wrap(),
                 widget::vertical_space(),
             ]
             .width(Length::Fill)
             .align_x(Alignment::Center)
-            .spacing(5)
+            .spacing(8)
         ]
-        .padding(10)
+        .padding(16)
         .into()
     }
 
@@ -176,7 +182,6 @@ impl MenuLoginAlternate {
             }
         };
 
-        // Code/URI values themselves are latin/digits and stay untranslated; only labels are localized.
         let code_text = if lang == "ar" {
             format!("الرمز: {}", oauth.user_code)
         } else {
@@ -201,6 +206,8 @@ impl MenuLoginAlternate {
                     .size(13)
                     .shaping(widget::text::Shaping::Advanced)
             )
+            .padding([5, 12])
+            .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
             .on_press(Message::CoreCopyText(oauth.user_code.clone())),
         ]
         .align_y(Alignment::Center)
@@ -214,18 +221,26 @@ impl MenuLoginAlternate {
                     .size(13)
                     .shaping(widget::text::Shaping::Advanced)
             )
+            .padding([5, 12])
+            .style(crate::stylesheet::styles::LauncherTheme::style_button_primary)
             .on_press(Message::CoreOpenLink(oauth.verification_uri.clone())),
         ]
         .align_y(Alignment::Center)
         .spacing(10);
         column![
+            row![back_button_lang(lang).on_press(if self.is_from_welcome_screen {
+                Message::WelcomeContinueToAuth
+            } else {
+                AccountMessage::Selected(AccountState::NEW_ACCOUNT_NAME.to_owned()).into()
+            })]
+            .width(Length::Fill),
             widget::vertical_space(),
             widget::text(tr(
                 lang,
                 "LittleSkin Device Login",
                 "تسجيل دخول جهاز LittleSkin"
             ))
-            .size(20)
+            .size(22)
             .shaping(widget::text::Shaping::Advanced),
             widget::text(tr(
                 lang,
@@ -234,11 +249,14 @@ impl MenuLoginAlternate {
             ))
             .size(14)
             .shaping(widget::text::Shaping::Advanced),
-            widget::Space::with_height(5),
-            widget::container(column![code_row, url_row]).padding(10),
-            widget::Space::with_height(5),
+            widget::Space::with_height(8),
+            widget::container(column![code_row, url_row].spacing(10))
+                .padding(18)
+                .style(crate::stylesheet::styles::LauncherTheme::style_card),
+            widget::Space::with_height(8),
             widget::text(expires_text)
                 .size(13)
+                .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
             widget::vertical_space(),
             widget::text(tr(lang, "Waiting for login...", "بانتظار تسجيل الدخول..."))
@@ -246,6 +264,7 @@ impl MenuLoginAlternate {
                 .shaping(widget::text::Shaping::Advanced),
             widget::vertical_space(),
         ]
+        .padding(16)
         .width(Length::Fill)
         .push_maybe(
             // Error text is dynamic (server/API message); shaping only.

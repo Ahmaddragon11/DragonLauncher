@@ -61,12 +61,12 @@ pub use progress::{DownloadProgress, GenericProgress, Progress};
 pub use request::download;
 pub use structs::{JavaVersion, Loader};
 
-pub const LAUNCHER_VERSION_NAME: &str = "0.5.2";
+pub const LAUNCHER_VERSION_NAME: &str = "0.5.3";
 
 pub const LAUNCHER_VERSION: semver::Version = semver::Version {
     major: 0,
     minor: 5,
-    patch: 2,
+    patch: 3,
     pre: semver::Prerelease::EMPTY,
     build: semver::BuildMetadata::EMPTY,
 };
@@ -102,7 +102,7 @@ pub mod flags {
     static LOG_VERBOSE: OnceLock<bool> = OnceLock::new();
 }
 
-pub const WEBSITE: &str = "https://github.com/AHMADDRAGON/DragonLauncher";
+pub const WEBSITE: &str = "https://github.com/Ahmaddragon11/DragonLauncher";
 
 /// To prevent spawning of terminal (windows only).
 ///
@@ -598,7 +598,7 @@ impl OptifineUniqueVersion {
                 false,
             ),
             OptifineUniqueVersion::V1_2_5 => (
-                "https://optifine.net/adloadx?f=OptiFine_1.5.2_HD_U_D2.zip",
+                "https://optifine.net/adloadx?f=OptiFine_1.2.5_HD_U_C7.zip",
                 false,
             ),
             OptifineUniqueVersion::B1_7_3 => (
@@ -721,5 +721,18 @@ pub fn sanitize_instance_name(mut name: String) -> String {
     ];
     disallowed.extend('\u{1}'..='\u{1F}');
     name.retain(|c| !disallowed.contains(&c));
-    name.trim().to_owned()
+    let trimmed = name.trim().trim_end_matches(['.', ' ']);
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return String::new();
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    let stem = upper.split('.').next().unwrap_or(&upper);
+    const RESERVED: &[&str] = &[
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    if RESERVED.contains(&stem) {
+        return String::new();
+    }
+    trimmed.to_owned()
 }

@@ -77,11 +77,11 @@ impl<'a> SidebarWalker<'a> {
             self.walk_inner(nodes, false);
         }
 
-        if matches!(self.op, InstSelectOperation::Up) {
+        if matches!(self.op, InstSelectOperation::Up) && self.total_len > 0 {
             // Reverse search_idx and prev_search_idx,
             // since it iterates in reverse order (bottom up)
-            self.next_selected_idx = self.total_len - self.next_selected_idx - 1;
-            self.current_selected_idx = self.total_len - self.current_selected_idx - 1;
+            self.next_selected_idx = self.total_len.saturating_sub(self.next_selected_idx + 1);
+            self.current_selected_idx = self.total_len.saturating_sub(self.current_selected_idx + 1);
         }
 
         if matches!(self.state, WalkState::FindingNextSelected) {
@@ -142,9 +142,13 @@ impl<'a> SidebarWalker<'a> {
                         self.state = WalkState::FindingNextSelected;
                     }
                 } else {
-                    // If no instance selected, pick the first one
-                    self.current_selected_idx = self.total_len;
-                    self.state = WalkState::FindingNextSelected;
+                    // If no instance selected, select the first encountered one
+                    *self.selected_instance = Some(Instance {
+                        name: node.name.clone(),
+                        kind,
+                    });
+                    self.next_selected_idx = self.total_len;
+                    self.state = WalkState::Found { force_expanded };
                 }
             }
             WalkState::FindingNextSelected => {
@@ -229,12 +233,12 @@ impl Launcher {
         walker.walk(&mut sidebar.list);
 
         if let WalkState::Found { force_expanded } = walker.state {
-            if force_expanded {
+            if force_expanded || walker.total_len <= 1 {
                 self.on_selecting_instance()
             } else {
-                let scroll_pos =
-                    (walker.next_selected_idx as f32 - 0.7) / (walker.total_len as f32 - 1.0);
-                let scroll_pos = scroll_pos.max(0.0) * sidebar_height;
+                let denom = (walker.total_len as f32 - 1.0).max(1.0);
+                let scroll_pos = (walker.next_selected_idx as f32 - 0.7) / denom;
+                let scroll_pos = scroll_pos.clamp(0.0, 1.0) * sidebar_height;
 
                 let scroll_task = scrollable::scroll_to(
                     scrollable::Id::new("MenuLaunch:sidebar"),

@@ -222,10 +222,13 @@ impl Launcher {
         if account == AccountState::NEW_ACCOUNT_NAME {
             self.state = State::AccountLogin;
         } else {
-            if account != AccountState::OFFLINE_ACCOUNT_NAME {
+            if account == AccountState::OFFLINE_ACCOUNT_NAME {
+                self.config.account_selected = None;
+            } else {
                 self.config.account_selected = Some(account.clone());
             }
             self.accounts.selected = account;
+            self.autosave.remove(&AutoSaveKind::LauncherConfig);
         }
     }
 

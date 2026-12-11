@@ -17,7 +17,7 @@ use crate::{
 };
 use crate::{
     state::InfoMessage,
-    stylesheet::styles::{BORDER_RADIUS, BORDER_WIDTH, LauncherThemeLightness},
+    stylesheet::styles::LauncherThemeLightness,
 };
 
 mod create;
@@ -42,7 +42,7 @@ pub fn tr<'a>(lang: &str, en: &'a str, ar: &'a str) -> &'a str {
     if lang == "ar" { ar } else { en }
 }
 
-pub const GITHUB: &str = "https://github.com/AHMADDRAGON/DragonLauncher";
+pub const GITHUB: &str = "https://github.com/Ahmaddragon11/DragonLauncher";
 
 pub const FONT_MONO: iced::Font = iced::Font::with_name("JetBrains Mono");
 pub const FONT_DEFAULT: iced::Font = iced::Font::with_name("Inter");
@@ -109,39 +109,39 @@ fn ctx_button(e: &str) -> widget::Button<'_, Message, LauncherTheme> {
     .padding(2)
 }
 
-fn view_info_message(
-    message: &InfoMessage,
-    close: Message,
-) -> widget::Container<'_, Message, LauncherTheme> {
-    view_info_message_lang(message, close, "en")
-}
-
 fn view_info_message_lang<'a>(
     message: &'a InfoMessage,
     close: Message,
     lang: &'a str,
 ) -> widget::Container<'a, Message, LauncherTheme> {
-    let (icon, color) = match &message.kind {
-        InfoMessageKind::Success | InfoMessageKind::AtPath(_) => {
-            (icons::checkmark(), Color::SecondLight)
-        }
-        InfoMessageKind::Error => (icons::qm(), Color::Mid),
+    let is_error = matches!(message.kind, InfoMessageKind::Error);
+    let icon = if is_error {
+        icons::qm()
+    } else {
+        icons::checkmark()
     };
 
     widget::container(
         row![
-            icon.style(move |t: &LauncherTheme| t.style_text(color))
-                .size(12),
+            icon.style(move |t: &LauncherTheme| widget::text::Style {
+                color: Some(if is_error {
+                    t.accent_danger()
+                } else {
+                    t.accent_primary()
+                }),
+            })
+            .size(13),
             widget::text(&message.text)
-                .size(12)
-                .style(tsubtitle)
+                .size(13)
+                .style(|t: &LauncherTheme| t.style_text(Color::Light))
                 .shaping(widget::text::Shaping::Advanced),
             widget::horizontal_space(),
         ]
         .push_maybe(if let InfoMessageKind::AtPath(path) = &message.kind {
             Some(
-                button_with_icon(icons::folder_s(10), tr(lang, "Open", "فتح"), 12)
-                    .padding([2, 8])
+                button_with_icon(icons::folder_s(11), tr(lang, "Open", "فتح"), 12)
+                    .padding([4, 10])
+                    .style(LauncherTheme::style_button_glass)
                     .on_press_with(|| Message::CoreOpenPath(path.clone())),
             )
         } else {
@@ -150,40 +150,49 @@ fn view_info_message_lang<'a>(
         .push(
             widget::button(
                 icons::close()
-                    .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                    .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
                     .size(12),
             )
-            .padding(0)
-            .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatExtraDark))
+            .padding([3, 6])
+            .style(LauncherTheme::style_button_glass)
             .on_press(close),
         )
         .spacing(12)
         .align_y(Alignment::Center),
     )
     .width(Length::Fill)
-    .padding([7, 10])
-    .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark))
+    .padding([8, 14])
+    .style(move |t: &LauncherTheme| {
+        let accent = if is_error {
+            t.accent_danger()
+        } else {
+            t.accent_primary()
+        };
+        widget::container::Style {
+            text_color: Some(t.get(Color::Light)),
+            background: Some(iced::Background::Color(accent.scale_alpha(0.12))),
+            border: iced::Border {
+                color: accent.scale_alpha(0.45),
+                width: 1.0,
+                radius: 0.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    })
 }
 
 pub fn checkered_list<'a, Item: Into<Element<'a>>>(
     children: impl IntoIterator<Item = Item>,
 ) -> Column<'a> {
-    widget::column(children.into_iter().enumerate().map(|(i, e)| {
+    widget::column(children.into_iter().map(|e| {
         widget::container(e)
             .width(Length::Fill)
-            .padding(16)
-            .style(move |t: &LauncherTheme| {
-                t.style_container_sharp_box(
-                    0.0,
-                    if i % 2 == 0 {
-                        Color::Dark
-                    } else {
-                        Color::ExtraDark
-                    },
-                )
-            })
+            .padding(18)
+            .style(LauncherTheme::style_card)
             .into()
     }))
+    .spacing(12)
+    .padding(14)
 }
 
 pub fn select_box<'a>(
@@ -191,25 +200,17 @@ pub fn select_box<'a>(
     is_checked: bool,
     message: Message,
 ) -> widget::Button<'a, Message, LauncherTheme> {
-    widget::button(underline(e, Color::Dark))
+    widget::button(e)
+        .padding([6, 12])
         .on_press(message)
-        .style(move |t: &LauncherTheme, s| {
-            t.style_button(
-                s,
-                if is_checked {
-                    StyleButton::Flat
-                } else {
-                    StyleButton::FlatExtraDark
-                },
-            )
-        })
+        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_checked))
 }
 
 pub fn link<'a>(
     e: impl Into<Element<'a>>,
     url: String,
 ) -> widget::Button<'a, Message, LauncherTheme> {
-    widget::button(underline(e, Color::Light))
+    widget::button(underline(e, Color::Mid))
         .on_press(Message::CoreOpenLink(url))
         .padding(0)
         .style(|n: &LauncherTheme, status| n.style_button(status, StyleButton::FlatDark))
@@ -229,14 +230,6 @@ pub fn underline<'a>(
     )
 }
 
-pub fn underline_maybe<'a>(e: impl Into<Element<'a>>, color: Color, un: bool) -> Element<'a> {
-    if un {
-        underline(e, color).into()
-    } else {
-        e.into()
-    }
-}
-
 pub fn center_x<'a>(e: impl Into<Element<'a>>) -> widget::Row<'a, Message, LauncherTheme> {
     row![
         widget::horizontal_space(),
@@ -251,23 +244,46 @@ pub fn tooltip<'a>(
     position: Position,
 ) -> widget::Tooltip<'a, Message, LauncherTheme> {
     widget::tooltip(e, tooltip, position)
-        .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
+        .padding(8)
+        .style(|n: &LauncherTheme| widget::container::Style {
+            text_color: Some(n.get(Color::White)),
+            background: Some(n.get_bg(Color::ExtraDark)),
+            border: iced::Border {
+                color: n.accent_primary().scale_alpha(0.45),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.45),
+                offset: iced::Vector::new(0.0, 4.0),
+                blur_radius: 10.0,
+            },
+        })
 }
 
-pub fn back_button<'a>() -> widget::Button<'a, Message, LauncherTheme> {
-    back_button_lang("en")
+pub fn tooltip_text<'a>(
+    e: impl Into<Element<'a>>,
+    label: &'a str,
+    position: Position,
+) -> widget::Tooltip<'a, Message, LauncherTheme> {
+    tooltip(
+        e,
+        widget::text(label)
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+        position,
+    )
 }
 
 pub fn back_button_lang<'a>(lang: &str) -> widget::Button<'a, Message, LauncherTheme> {
     button_with_icon(icons::back_s(13), tr(lang, "Back", "رجوع"), 14)
+        .style(LauncherTheme::style_button_glass)
 }
 
 pub fn ctxbox<'a>(inner: impl Into<Element<'a>>) -> widget::Container<'a, Message, LauncherTheme> {
     widget::container(widget::mouse_area(inner).on_press(Message::Nothing))
         .padding(10)
-        .style(|t: &LauncherTheme| {
-            t.style_container_round_box(BORDER_WIDTH, Color::Dark, BORDER_RADIUS)
-        })
+        .style(LauncherTheme::style_card_accent)
 }
 
 pub fn offsetbox<'a>(

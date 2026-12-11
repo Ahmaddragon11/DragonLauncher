@@ -8,11 +8,11 @@ use crate::{
     state::{
         CustomJarState, EditInstanceMessage, ListMessage, MenuEditInstance, Message, NONE_JAR_NAME,
     },
-    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+    stylesheet::{color::Color, styles::LauncherTheme},
 };
 use iced::{
     Alignment, Length,
-    widget::{self, column, row},
+    widget::{self, column, horizontal_space, row},
 };
 use ql_core::{Instance, InstanceKind};
 use ql_core::{
@@ -41,23 +41,7 @@ impl MenuEditInstance {
         jar_choices: Option<&'a CustomJarState>,
     ) -> Element<'a> {
         widget::scrollable(checkered_list([
-            column![
-                widget::text(match selected_instance.kind {
-                    InstanceKind::Client => tr(&self.ui_lang, "Edit Instance", "تعديل النسخة"),
-                    InstanceKind::Server => tr(&self.ui_lang, "Edit Server", "تعديل السيرفر"),
-                })
-                .size(20)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::text(tr(
-                    &self.ui_lang,
-                    "Settings below apply to this instance only and are saved automatically.",
-                    "الإعدادات التالية تنطبق على هذه النسخة فقط وتُحفظ تلقائيًا.",
-                ))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
-            ],
-            self.item_rename(selected_instance),
+            self.item_header_and_rename(selected_instance),
             self.item_instance_icon(selected_instance),
             self.item_skin(selected_instance),
             self.item_mem_alloc(),
@@ -71,8 +55,8 @@ impl MenuEditInstance {
                         |n| EditInstanceMessage::WindowWidthChanged(n).into(),
                         |n| EditInstanceMessage::WindowHeightChanged(n).into(),
                     ),
+                    widget::horizontal_rule(1),
                     column![
-                        widget::Space::with_height(5),
                         widget::checkbox(
                             tr(
                                 &self.ui_lang,
@@ -81,6 +65,7 @@ impl MenuEditInstance {
                             ),
                             self.config.enable_logger.unwrap_or(true)
                         )
+                        .text_shaping(widget::text::Shaping::Advanced)
                         .on_toggle(|t| EditInstanceMessage::LoggingToggle(t).into()),
                         widget::text(tr(
                             &self.ui_lang,
@@ -92,24 +77,31 @@ impl MenuEditInstance {
                         .shaping(widget::text::Shaping::Advanced),
                     ]
                     .width(Length::Fill)
-                    .spacing(5),
+                    .spacing(6),
                 ]
-                .spacing(20),
-                // TODO: Add option to edit server.properties in user-friendly way
-                InstanceKind::Server => column![widget::button(
-                    widget::text(tr(
-                        &self.ui_lang,
-                        "Edit server.properties",
-                        "تعديل server.properties",
+                .spacing(16),
+                InstanceKind::Server => column![
+                    widget::text(tr(&self.ui_lang, "Server Configuration", "إعدادات السيرفر"))
+                        .size(16)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
+                        .shaping(widget::text::Shaping::Advanced),
+                    button_with_icon(
+                        icons::edit_s(13),
+                        tr(
+                            &self.ui_lang,
+                            "Edit server.properties",
+                            "تعديل server.properties",
+                        ),
+                        14,
+                    )
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(Message::CoreOpenPath(
+                        selected_instance
+                            .get_dot_minecraft_path()
+                            .join("server.properties"),
                     ))
-                    .size(14)
-                    .shaping(widget::text::Shaping::Advanced)
-                )
-                .on_press(Message::CoreOpenPath(
-                    selected_instance
-                        .get_dot_minecraft_path()
-                        .join("server.properties"),
-                ))],
+                ]
+                .spacing(10),
             },
             self.item_args(),
             self.item_java_override(),
@@ -117,46 +109,81 @@ impl MenuEditInstance {
             item_footer(&self.ui_lang, selected_instance.kind),
         ]))
         .style(LauncherTheme::style_scrollable_flat_extra_dark)
-        .spacing(1)
+        .height(Length::Fill)
+        .width(Length::Fill)
         .into()
     }
 
-    fn item_rename(&self, selected_instance: &Instance) -> Column<'_> {
-        column![
+    fn item_header_and_rename(&self, selected_instance: &Instance) -> Column<'_> {
+        let loader_label = format!(
+            "{} {}",
+            self.config.mod_type,
+            if selected_instance.is_server() {
+                tr(&self.ui_lang, "Server", "سيرفر")
+            } else {
+                tr(&self.ui_lang, "Client", "عميل")
+            }
+        );
+
+        let name_pill = widget::button(
             row![
                 widget::text(selected_instance.get_name().to_owned())
-                    .size(20)
+                    .size(14)
                     .font(FONT_MONO)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                icons::edit_s(12).style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                }),
             ]
-            .push_maybe(
-                (!self.state_rename.is_editing).then_some(
-                    widget::button(
-                        icons::edit_s(12).style(|t: &LauncherTheme| t.style_text(Color::Mid))
-                    )
-                    .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
-                    .on_press(EditInstanceMessage::RenameToggle.into())
-                )
-            )
-            .spacing(5),
-            widget::text(format!(
-                "{} {}",
-                self.config.mod_type,
-                if selected_instance.is_server() {
-                    tr(&self.ui_lang, "Server", "سيرفر")
-                } else {
-                    tr(&self.ui_lang, "Client", "عميل")
-                }
-            ))
-            .shaping(widget::text::Shaping::Advanced)
-            .style(|t: &LauncherTheme| t.style_text(Color::Mid))
-            .size(14),
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .padding([6, 12])
+        .style(LauncherTheme::style_button_glass)
+        .on_press(EditInstanceMessage::RenameToggle.into());
+
+        let loader_pill = widget::container(
+            widget::text(loader_label)
+                .size(13)
+                .shaping(widget::text::Shaping::Advanced),
+        )
+        .padding([6, 12])
+        .style(LauncherTheme::style_badge);
+
+        column![
+            row![
+                column![
+                    widget::text(match selected_instance.kind {
+                        InstanceKind::Client => tr(&self.ui_lang, "Edit Instance", "تعديل النسخة"),
+                        InstanceKind::Server => tr(&self.ui_lang, "Edit Server", "تعديل السيرفر"),
+                    })
+                    .size(22)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                    widget::text(tr(
+                        &self.ui_lang,
+                        "Settings below apply to this instance only and are saved automatically.",
+                        "الإعدادات التالية تنطبق على هذه النسخة فقط وتُحفظ تلقائيًا.",
+                    ))
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(4),
+                horizontal_space(),
+                row![name_pill, loader_pill]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
         ]
         .width(Length::Fill)
-        .spacing(5)
-        .push_maybe(
-            self.state_rename.is_editing.then_some(
-                column![
-                    widget::Space::with_height(1),
+        .spacing(12)
+        .push_maybe(self.state_rename.is_editing.then_some(
+            widget::container(
+                row![
                     widget::text_input(
                         if selected_instance.is_server() {
                             tr(&self.ui_lang, "Rename Server", "إعادة تسمية السيرفر")
@@ -165,185 +192,220 @@ impl MenuEditInstance {
                         },
                         &self.state_rename.name,
                     )
-                    .on_input(|n| EditInstanceMessage::RenameEdit(n).into()),
-                    row![
-                        widget::button(
-                            widget::text(tr(&self.ui_lang, "Rename", "إعادة تسمية")).size(12)
-                        )
-                        .on_press(EditInstanceMessage::RenameApply.into()),
-                        widget::button(widget::text(tr(&self.ui_lang, "Cancel", "إلغاء")).size(12))
-                            .on_press(EditInstanceMessage::RenameToggle.into())
-                    ]
-                    .spacing(5)
+                    .padding([8, 12])
+                    .on_input(|n| EditInstanceMessage::RenameEdit(n).into())
+                    .on_submit(EditInstanceMessage::RenameApply.into())
+                    .width(Length::Fill),
+                    widget::button(
+                        widget::text(tr(&self.ui_lang, "Rename", "إعادة تسمية"))
+                            .size(13)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding([8, 16])
+                    .style(LauncherTheme::style_button_primary)
+                    .on_press(EditInstanceMessage::RenameApply.into()),
+                    widget::button(
+                        widget::text(tr(&self.ui_lang, "Cancel", "إلغاء"))
+                            .size(13)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding([8, 14])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(EditInstanceMessage::RenameToggle.into()),
                 ]
-                .spacing(5),
-            ),
-        )
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .padding(10)
+            .width(Length::Fill)
+            .style(LauncherTheme::style_card_inner),
+        ))
     }
 
     fn item_instance_icon(&self, selected_instance: &Instance) -> Column<'_> {
         let current = instance_icon_id(selected_instance);
         let no_icon_selected = current.is_none();
 
-        column![
-            widget::text(tr(&self.ui_lang, "Instance icon", "أيقونة النسخة"))
+        let header = row![
+            column![
+                widget::text(tr(&self.ui_lang, "Instance Icon", "أيقونة النسخة"))
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::text(tr(
+                    &self.ui_lang,
+                    "Pick a ready-made Minecraft block or edition icon. Shown in the sidebar and Play screen.",
+                    "اختر أيقونة بلوك أو إصدار جاهزة. تظهر في الشريط الجانبي وشاشة اللعب.",
+                ))
+                .size(12)
+                .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
-            widget::text(tr(
-                &self.ui_lang,
-                "Pick a ready-made Minecraft block icon for this instance.",
-                "اختر أيقونة بلوك جاهزة لهذه النسخة.",
-            ))
-            .size(12)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
-            widget::row(
-                std::iter::once(
-                    widget::button(widget::text(tr(&self.ui_lang, "None", "بدون")).size(12))
-                        .padding([4, 8])
-                        .style(move |t: &LauncherTheme, s| {
-                            t.style_button(
-                                s,
-                                if no_icon_selected {
-                                    StyleButton::Round
-                                } else {
-                                    StyleButton::RoundDark
-                                },
-                            )
-                        })
-                        .on_press(EditInstanceMessage::SetInstanceIcon(None).into())
-                        .into(),
-                )
-                .chain(INSTANCE_ICON_CHOICES.iter().map(|(id, label)| {
-                    let is_selected = current.as_deref() == Some(*id);
-                    widget::button(
-                        column![
-                            widget::image(instance_icon_handle(id).unwrap()).width(48),
-                            widget::text(tr(
-                                &self.ui_lang,
-                                label,
-                                match *id {
-                                    "edition_java" => "نسخة جافا",
-                                    "edition_vanilla" => "إصدار رسمي",
-                                    "edition_modded" => "مودات (Fabric/Forge)",
-                                    "edition_modpack" => "حزمة مودات",
-                                    "edition_server" => "سيرفر",
-                                    "edition_survival" => "عالم بقاء",
-                                    "edition_performance" => "أداء عالٍ",
-                                    "grass" => "بلوك عشب",
-                                    "dirt" => "تراب",
-                                    "stone" => "حجر",
-                                    "cobblestone" => "حجر مرصوف",
-                                    "diamond_ore" => "خام ألماس",
-                                    "glowstone" => "حجر مضيء",
-                                    "crafting" => "طاولة صياغة",
-                                    "bookshelf" => "رف كتب",
-                                    "creeper" => "كريبر",
-                                    "pumpkin" => "يقطين",
-                                    "chest" => "صندوق",
-                                    _ => *label,
-                                },
-                            ))
-                            .size(9)
-                            .shaping(widget::text::Shaping::Advanced),
-                        ]
-                        .spacing(3)
-                        .align_x(Alignment::Center),
-                    )
-                    .padding(4)
-                    .style(move |t: &LauncherTheme, s| {
-                        t.style_button(
-                            s,
-                            if is_selected {
-                                StyleButton::Round
-                            } else {
-                                StyleButton::RoundDark
-                            },
-                        )
-                    })
-                    .on_press(EditInstanceMessage::SetInstanceIcon(Some((*id).to_owned())).into())
-                    .into()
-                })),
+            ]
+            .spacing(3),
+            horizontal_space(),
+            widget::button(
+                widget::text(tr(&self.ui_lang, "Default", "افتراضي"))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
             )
-            .spacing(5)
-            .wrap(),
-            widget::text(tr(
-                &self.ui_lang,
-                "The icon appears in the sidebar and on the Play screen.",
-                "تظهر الأيقونة في الشريط الجانبي وشاشة اللعب.",
-            ))
-            .size(11)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
+            .padding([6, 12])
+            .style(move |t: &LauncherTheme, s| t.style_button_pill(s, no_icon_selected))
+            .on_press(EditInstanceMessage::SetInstanceIcon(None).into()),
         ]
-        .spacing(5)
-        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .spacing(10);
+
+        let tiles = widget::row(INSTANCE_ICON_CHOICES.iter().map(|(id, label)| {
+            let is_selected = current.as_deref() == Some(*id);
+            let display = tr(
+                &self.ui_lang,
+                match *id {
+                    "edition_vanilla" => "Vanilla",
+                    "edition_modded" => "Modded",
+                    "edition_survival" => "Survival",
+                    _ => *label,
+                },
+                match *id {
+                    "edition_java" => "جافا",
+                    "edition_vanilla" => "فانيليا",
+                    "edition_modded" => "مودات",
+                    "edition_modpack" => "حزمة",
+                    "edition_server" => "سيرفر",
+                    "edition_survival" => "بقاء",
+                    "edition_performance" => "أداء",
+                    "grass" => "عشب",
+                    "dirt" => "تراب",
+                    "stone" => "حجر",
+                    "cobblestone" => "مرصوف",
+                    "diamond_ore" => "ألماس",
+                    "glowstone" => "مضيء",
+                    "crafting" => "صياغة",
+                    "bookshelf" => "كتب",
+                    "creeper" => "كريبر",
+                    "pumpkin" => "يقطين",
+                    "chest" => "صندوق",
+                    _ => *label,
+                },
+            );
+            widget::button(
+                column![
+                    widget::image(instance_icon_handle(id).unwrap()).width(40),
+                    widget::text(display)
+                        .size(10)
+                        .wrapping(widget::text::Wrapping::None)
+                        .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(5)
+                .align_x(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .width(82)
+            .padding([8, 4])
+            .style(move |t: &LauncherTheme, s| t.style_button_tile(s, is_selected))
+            .on_press(EditInstanceMessage::SetInstanceIcon(Some((*id).to_owned())).into())
+            .into()
+        }))
+        .spacing(8)
+        .wrap();
+
+        column![header, tiles].spacing(12).width(Length::Fill)
     }
 
     fn item_skin(&self, selected_instance: &Instance) -> Column<'_> {
         let skin_path = instance_skin_path(&selected_instance.get_instance_path());
         let has_skin = skin_path.exists();
 
-        let skin_preview: Element<'_> = if has_skin {
-            widget::image(widget::image::Handle::from_path(skin_path))
-                .height(72)
+        let preview: Element<'_> = if has_skin {
+            widget::container(widget::image(widget::image::Handle::from_path(skin_path)).height(52))
+                .width(64)
+                .height(64)
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(LauncherTheme::style_card_inner)
                 .into()
         } else {
-            widget::text(tr(
-                &self.ui_lang,
-                "No custom skin saved for this instance.",
-                "لا يوجد سكن مخصص محفوظ لهذه النسخة.",
-            ))
-            .size(12)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced)
+            widget::container(
+                icons::file_s(24).style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                }),
+            )
+            .width(56)
+            .height(56)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner)
             .into()
         };
 
-        column![
-            widget::text(tr(&self.ui_lang, "Player skin", "سكن اللاعب"))
-                .shaping(widget::text::Shaping::Advanced),
-            skin_preview,
-            widget::text(tr(
-                &self.ui_lang,
-                "Saved per instance. To wear it in-game, use a skin-supporting setup/mod (e.g. CustomSkinLoader) in Mods.",
-                "يُحفظ لكل نسخة. لارتدائه داخل اللعبة استخدم إعدادًا/مودًا داعمًا للسكنات (مثل CustomSkinLoader) من المودات.",
-            ))
-            .size(11)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
-            row![
-                button_with_icon(
-                    icons::edit_s(12),
-                    tr(&self.ui_lang, "Choose Skin...", "اختيار سكن..."),
-                    13,
-                )
-                    .on_press(EditInstanceMessage::PickSkin.into()),
-            ]
-            .spacing(5),
+        let actions = row![
+            button_with_icon(
+                icons::edit_s(13),
+                tr(&self.ui_lang, "Choose Skin...", "اختيار سكن..."),
+                13,
+            )
+            .padding([9, 16])
+            .style(LauncherTheme::style_button_primary)
+            .on_press(EditInstanceMessage::PickSkin.into()),
         ]
-        .spacing(5)
+        .push_maybe(has_skin.then_some(
+            button_with_icon(
+                icons::bin_s(13),
+                tr(&self.ui_lang, "Remove Skin", "حذف السكن"),
+                13,
+            )
+            .padding([9, 14])
+            .style(LauncherTheme::style_button_danger)
+            .on_press(EditInstanceMessage::RemoveSkin.into()),
+        ))
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        column![
+            row![
+                preview,
+                column![
+                    widget::text(tr(&self.ui_lang, "Player Skin", "سكن اللاعب"))
+                        .size(16)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
+                        .shaping(widget::text::Shaping::Advanced),
+                    widget::text(if has_skin {
+                        tr(
+                            &self.ui_lang,
+                            "Custom skin saved for this instance. Use a skin mod (e.g. CustomSkinLoader) to wear it in-game.",
+                            "تم حفظ سكن مخصص لهذه النسخة. استخدم مود سكنات (مثل CustomSkinLoader) لارتدائه داخل اللعبة.",
+                        )
+                    } else {
+                        tr(
+                            &self.ui_lang,
+                            "No custom skin saved yet. Saved per instance for offline/modded setups.",
+                            "لا يوجد سكن مخصص محفوظ بعد. يُحفظ لكل نسخة للاستخدام المحلي أو مع المودات.",
+                        )
+                    })
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(4)
+                .width(Length::Fill),
+                actions,
+            ]
+            .spacing(14)
+            .align_y(Alignment::Center),
+        ]
         .width(Length::Fill)
-        .push_maybe(
-            has_skin.then_some(
-                button_with_icon(
-                    icons::bin_s(12),
-                    tr(&self.ui_lang, "Remove Skin", "حذف السكن"),
-                    13,
-                )
-                    .on_press(EditInstanceMessage::RemoveSkin.into()),
-            ),
-        )
     }
 
     fn item_args(&self) -> Column<'_> {
         let current_mode = self.config.global_java_args_enable.unwrap_or(true);
         let prefix_mode = self.config.pre_launch_prefix_mode.unwrap_or_default();
 
-        let sp = || widget::Space::with_height(5);
+        let sp = || widget::Space::with_height(6);
 
         column![
             row![
-                widget::text(tr(&self.ui_lang, "Java arguments:", "وسائط Java:"))
+                widget::text(tr(&self.ui_lang, "Java Arguments", "وسائط Java"))
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
                 widget::checkbox(
@@ -354,9 +416,10 @@ impl MenuEditInstance {
                     ),
                     current_mode,
                 )
+                .text_shaping(widget::text::Shaping::Advanced)
                 .on_toggle(|t| EditInstanceMessage::JavaArgsModeChanged(t).into())
                 .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-                .size(12)
+                .size(14)
                 .text_size(12)
             ]
             .align_y(Alignment::Center),
@@ -364,7 +427,9 @@ impl MenuEditInstance {
                 Message::EditInstance(EditInstanceMessage::JavaArgs(n))
             }),
             sp(),
-            widget::text(tr(&self.ui_lang, "Game arguments:", "وسائط اللعبة:"))
+            widget::text(tr(&self.ui_lang, "Game Arguments", "وسائط اللعبة"))
+                .size(15)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             get_args_list(&self.ui_lang, self.config.game_args.as_deref(), |n| {
                 Message::EditInstance(EditInstanceMessage::GameArgs(n))
@@ -376,7 +441,7 @@ impl MenuEditInstance {
             sp(),
             args_split_by_space(&self.ui_lang, self.arg_split_by_space),
         ]
-        .spacing(7)
+        .spacing(8)
         .width(Length::Fill)
     }
 
@@ -389,6 +454,7 @@ impl MenuEditInstance {
             ),
             !prefix_mode.is_disabled(),
         )
+        .text_shaping(widget::text::Shaping::Advanced)
         .on_toggle(|t| {
             EditInstanceMessage::PreLaunchPrefixModeChanged(if t {
                 PreLaunchPrefixMode::default()
@@ -398,16 +464,18 @@ impl MenuEditInstance {
             .into()
         })
         .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-        .size(12)
+        .size(14)
         .text_size(12);
 
         column![
             row![
                 widget::text(tr(
                     &self.ui_lang,
-                    "Pre-launch prefix:",
-                    "البادئة قبل التشغيل:"
+                    "Pre-launch Prefix",
+                    "البادئة قبل التشغيل"
                 ))
+                .size(15)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .width(Length::Fill)
                 .shaping(widget::text::Shaping::Advanced),
                 checkbox
@@ -435,13 +503,14 @@ impl MenuEditInstance {
                                     EditInstanceMessage::PreLaunchPrefixModeChanged(n),
                                 )
                             })
+                            .text_shaping(widget::text::Shaping::Advanced)
                             .style(|t: &LauncherTheme, s| t.style_radio(s, Color::SecondLight))
-                            .size(10)
-                            .text_size(10)
+                            .size(12)
+                            .text_size(11)
                             .into()
                         }),
                     )
-                    .spacing(1),
+                    .spacing(3),
                 ),
             )
             .spacing(10),
@@ -460,7 +529,9 @@ impl MenuEditInstance {
 
     fn item_env_vars(&self) -> Column<'_> {
         column![
-            widget::text(tr(&self.ui_lang, "Environment variables:", "متغيرات البيئة:"))
+            widget::text(tr(&self.ui_lang, "Environment Variables", "متغيرات البيئة"))
+                .size(15)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             get_args_list(
                 &self.ui_lang,
@@ -472,8 +543,8 @@ impl MenuEditInstance {
             ),
             widget::text(tr(
                 &self.ui_lang,
-                "Format: KEY=VALUE (e.g., JAVA_OPTS=-Xmx2G)\nThese will be set when launching the instance",
-                "الصيغة: KEY=VALUE (مثال: JAVA_OPTS=-Xmx2G)\nتُعيَّن عند تشغيل النسخة",
+                "Format: KEY=VALUE (e.g., JAVA_OPTS=-Xmx2G) — applied when launching this instance.",
+                "الصيغة: KEY=VALUE (مثال: JAVA_OPTS=-Xmx2G) — تُطبَّق عند تشغيل هذه النسخة.",
             ))
             .size(12)
             .style(tsubtitle)
@@ -486,7 +557,6 @@ impl MenuEditInstance {
     fn item_mem_alloc(&self) -> Column<'_> {
         const MEM_256_MB_IN_TWOS_EXPONENT: f32 = 8_f32;
         const DEFAULT_MAX_MEMORY: u64 = 16 * 1024 * 1024 * 1024;
-        // total RAM of system
         let total_memory_bytes = self
             .state_ram
             .system
@@ -494,118 +564,228 @@ impl MenuEditInstance {
             .map_or(DEFAULT_MAX_MEMORY, sysinfo::System::total_memory);
         let total_memory_mb = total_memory_bytes as f32 / 1024_f32.powf(2.0);
         let mem_max_in_twos_exponent: f32 = total_memory_mb.ln().max(256_f32.ln()) / 2_f32.ln();
-        let mem_warning_threshold = ((total_memory_mb) * 0.7) as usize; // 70%
+        let mem_warning_threshold = ((total_memory_mb) * 0.7) as usize;
+
+        let current_mb = self.config.ram_in_mb;
+        let half_mb = ((total_memory_mb * 0.5) as usize).clamp(1024, 65536);
+        let is_low = current_mb == 2048;
+        let is_balanced = current_mb == 4096;
+        let is_high = current_mb.abs_diff(half_mb) <= 256 && !is_low && !is_balanced;
+        let total_gb = total_memory_mb / 1024.0;
+        let current_gb = current_mb as f32 / 1024.0;
+        let pct = if total_memory_mb > 0.0 {
+            ((current_mb as f32 / total_memory_mb) * 100.0).round() as usize
+        } else {
+            0
+        };
+        let high_gb_label = if self.ui_lang == "ar" {
+            format!("عالٍ (50% · {:.0} GB)", half_mb as f32 / 1024.0)
+        } else {
+            format!("High (50% · {:.0} GB)", half_mb as f32 / 1024.0)
+        };
+        let ram_gauge_badge = widget::container(
+            widget::text(format!("{current_gb:.1} / {total_gb:.0} GB ({pct}%)"))
+                .size(11)
+                .font(FONT_MONO),
+        )
+        .padding([4, 10])
+        .style(move |t: &LauncherTheme| {
+            if pct > 70 {
+                widget::container::Style {
+                    background: Some(iced::Background::Color(t.accent_danger().scale_alpha(0.18))),
+                    text_color: Some(t.accent_danger()),
+                    border: iced::Border {
+                        color: t.accent_danger().scale_alpha(0.45),
+                        width: 1.0,
+                        radius: 999.0.into(),
+                    },
+                    ..Default::default()
+                }
+            } else if pct >= 50 {
+                t.style_badge_amber()
+            } else {
+                t.style_badge()
+            }
+        });
 
         column![
-            widget::text(tr(&self.ui_lang, "Allocated memory", "الذاكرة المخصصة"))
-                .shaping(widget::text::Shaping::Advanced),
+            row![
+                widget::text(tr(&self.ui_lang, "Allocated Memory", "الذاكرة المخصصة"))
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                horizontal_space(),
+                ram_gauge_badge,
+            ]
+            .align_y(Alignment::Center),
             widget::text(tr(
                 &self.ui_lang,
-                "Normal Minecraft: 2-3 GB\nOld versions: 512 MB - 1 GB\nHeavy modpacks / High settings: 4-8 GB+",
-                "ماين كرافت العادية: 2-3 GB\nالإصدارات القديمة: 512 MB - 1 GB\nحزم ثقيلة / إعدادات عالية: 4-8 GB+",
+                "• Normal Minecraft: 2–3 GB   • Old versions: 512 MB–1 GB   • Heavy modpacks: 4–8 GB+",
+                "• ماين كرافت العادية: 2-3 GB   • الإصدارات القديمة: 512 MB-1 GB   • حزم المودات الثقيلة: 4-8 GB+",
             ))
             .size(12)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
-            widget::Space::with_height(5),
             row![
-                widget::text(&self.state_ram.slider_text),
+                widget::text(&self.state_ram.slider_text)
+                    .size(20)
+                    .font(FONT_MONO)
+                    .style(|t: &LauncherTheme| widget::text::Style {
+                        color: Some(t.accent_primary()),
+                    })
+                    .width(105),
                 widget::slider(
                     MEM_256_MB_IN_TWOS_EXPONENT..=mem_max_in_twos_exponent,
                     self.state_ram.slider_value,
                     |n| EditInstanceMessage::MemoryChanged(n).into()
                 )
-                .step(0.1f32),
-            ]
-            .align_y(Alignment::Center)
-            .spacing(10),
-            row![
-                widget::text(tr(&self.ui_lang, "Performance presets:", "بريسيتات الأداء:"))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
-                widget::button(widget::text(tr(&self.ui_lang, "Low (2 GB)", "منخفض (2 GB)")).size(12))
-                    .padding([3, 8])
-                    .on_press(EditInstanceMessage::PerformancePreset("low".to_owned()).into()),
-                widget::button(widget::text(tr(&self.ui_lang, "Balanced (4 GB)", "متوازن (4 GB)")).size(12))
-                    .padding([3, 8])
-                    .on_press(
-                        EditInstanceMessage::PerformancePreset("balanced".to_owned()).into()
-                    ),
-                widget::button(widget::text(tr(&self.ui_lang, "High (50% RAM)", "عالٍ (50% رام)")).size(12))
-                    .padding([3, 8])
-                    .on_press(EditInstanceMessage::PerformancePreset("high".to_owned()).into()),
-            ]
-            .spacing(5)
-            .align_y(Alignment::Center)
-            .wrap(),
-            widget::text(tr(
-                &self.ui_lang,
-                "Presets set allocated RAM and recommended GC flags for this instance.",
-                "البريسيتات تعيّن رام مخصص وأعلام GC موصى بها لهذه النسخة.",
-            ))
-            .size(11)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
-            widget::Space::with_height(5),
-            row![
-                widget::text(tr(&self.ui_lang, "Or enter directly:", "أو أدخل مباشرة:"))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                .step(0.1f32)
+                .width(Length::Fill),
                 widget::text_input("2048", &self.state_ram.memory_input)
                     .on_input(|n| EditInstanceMessage::MemoryInputChanged(n).into())
-                    .width(64)
-                    .size(12),
-                widget::text("MB").size(12).style(tsubtitle),
+                    .font(FONT_MONO)
+                    .padding([6, 10])
+                    .width(78)
+                    .size(13),
+                widget::text("MB")
+                    .size(12)
+                    .font(FONT_MONO)
+                    .style(tsubtitle),
             ]
             .align_y(Alignment::Center)
-            .spacing(5)
+            .spacing(12),
+            row![
+                widget::text(tr(&self.ui_lang, "Presets:", "القوالب الجاهزة:"))
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                widget::button(
+                    widget::text(tr(&self.ui_lang, "Low (2 GB)", "منخفض (2 GB)"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .padding([6, 12])
+                .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_low))
+                .on_press(EditInstanceMessage::PerformancePreset("low".to_owned()).into()),
+                widget::button(
+                    widget::text(tr(&self.ui_lang, "Balanced (4 GB)", "متوازن (4 GB)"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .padding([6, 12])
+                .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_balanced))
+                .on_press(EditInstanceMessage::PerformancePreset("balanced".to_owned()).into()),
+                widget::button(
+                    widget::text(high_gb_label)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .padding([6, 12])
+                .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_high))
+                .on_press(EditInstanceMessage::PerformancePreset("high".to_owned()).into()),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .wrap(),
         ]
-        .push_maybe(
-            (self.config.ram_in_mb > mem_warning_threshold).then_some(
+        .push_maybe((self.config.ram_in_mb > mem_warning_threshold).then_some(
+            widget::container(
                 widget::text(tr(
                     &self.ui_lang,
-                    "Warning: Very high RAM allocated! (More than 70% of total)\nYour system may struggle.",
-                    "تحذير: رام مخصص عالٍ جدًا! (أكثر من 70% من الكل)\nقد يعاني نظامك.",
+                    "Warning: Very high RAM allocated (> 70% of system memory). Your system may struggle.",
+                    "تحذير: الرام المخصص عالٍ جدًا (أكثر من 70% من ذاكرة النظام). قد يتأثر أداء جهازك.",
                 ))
-                .size(14)
+                .size(12)
                 .shaping(widget::text::Shaping::Advanced),
-            ),
-        )
-        .spacing(5)
+            )
+            .padding([8, 12])
+            .width(Length::Fill)
+            .style(LauncherTheme::style_badge_amber),
+        ))
+        .spacing(10)
+        .width(Length::Fill)
     }
 
     fn item_performance(&self) -> Column<'_> {
         let profile = self.config.performance_profile;
 
+        let profile_pills = widget::row(PerformanceProfile::ALL.iter().map(|n| {
+            let is_selected = *n == profile;
+            let label = match n {
+                PerformanceProfile::Default => {
+                    tr(&self.ui_lang, "Default (no changes)", "افتراضي (بلا تغيير)")
+                }
+                PerformanceProfile::Balanced => tr(&self.ui_lang, "Balanced", "متوازن"),
+                PerformanceProfile::Performance => tr(&self.ui_lang, "Performance", "أداء عالٍ"),
+                PerformanceProfile::UltraPerformance => {
+                    tr(&self.ui_lang, "Ultra performance", "أداء فائق")
+                }
+                PerformanceProfile::ExtremePerformance => {
+                    tr(&self.ui_lang, "Extreme performance", "أداء أقصى")
+                }
+                PerformanceProfile::LowEnd => tr(&self.ui_lang, "Low-end", "أجهزة ضعيفة"),
+            };
+            widget::button(
+                widget::text(label)
+                    .size(13)
+                    .shaping(widget::text::Shaping::Advanced),
+            )
+            .padding([7, 14])
+            .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_selected))
+            .on_press(EditInstanceMessage::PerformanceProfileChanged(*n).into())
+            .into()
+        }))
+        .spacing(8)
+        .wrap();
+
+        let profile_details = if self.ui_lang == "ar" {
+            match profile {
+                PerformanceProfile::Default => {
+                    "إعدادات ماين كرافت الافتراضية دون تعديل أعلام JVM أو options.txt."
+                }
+                PerformanceProfile::Balanced => {
+                    "أعلام G1GC متوازنة مع تقليل التقطيع، ومسافة عرض 12 لتحسين الاستقرار والجودة معًا."
+                }
+                PerformanceProfile::Performance => {
+                    "أعلام Aikar G1GC متقدمة، تقليل الجسيمات وإلغاء الظلال والغيوم لمعدل إطارات أعلى."
+                }
+                PerformanceProfile::UltraPerformance => {
+                    "تهيئة كاملة للذاكرة (-Xms + AlwaysPreTouch) ومسافة عرض 8 ورسوميات سريعة لأداء فائق."
+                }
+                PerformanceProfile::ExtremePerformance => {
+                    "أقصى معدل إطارات: مسافة عرض 6، إيقاف VSync والمؤثرات غير الضرورية وتهيئة كاملة للذاكرة."
+                }
+                PerformanceProfile::LowEnd => {
+                    "خفيف للأجهزة الضعيفة: تقليل استهلاك المعالج والذاكرة مع مسافة عرض 6 ورسوميات سريعة."
+                }
+            }
+        } else {
+            profile.get_details()
+        };
+
         column![
             widget::text(tr(&self.ui_lang, "Performance", "الأداء"))
+                .size(16)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             widget::text(tr(
                 &self.ui_lang,
-                "Preset JVM/G1GC flags and options.txt tweaks for this instance.\n\
-                 Your own Java arguments always win on conflicts, and Default changes nothing.",
-                "أعلام JVM/G1GC جاهزة وتعديلات options.txt لهذه النسخة.\n\
-                 وسائط Java الخاصة بك تسبق دائمًا عند التعارض، والافتراضي لا يغيّر شيئًا.",
+                "Preset JVM/G1GC flags and options.txt tweaks for this instance. Your own Java arguments always win on conflicts.",
+                "أعلام JVM/G1GC جاهزة وتعديلات options.txt لهذه النسخة. وسائط Java الخاصة بك تسبق دائمًا عند التعارض.",
             ))
             .size(12)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
-            widget::column(PerformanceProfile::ALL.iter().map(|n| {
-                widget::radio(n.get_description(), *n, Some(profile), |n| {
-                    EditInstanceMessage::PerformanceProfileChanged(n).into()
-                })
-                .style(|t: &LauncherTheme, s| t.style_radio(s, Color::SecondLight))
-                .size(12)
-                .text_size(12)
-                .into()
-            }),)
-            .spacing(2),
-            widget::text(profile.get_details())
-                .size(12)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
+            profile_pills,
+            widget::container(
+                widget::text(profile_details)
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+            )
+            .padding([8, 12])
+            .width(Length::Fill)
+            .style(LauncherTheme::style_card_inner),
             widget::checkbox(
                 tr(
                     &self.ui_lang,
@@ -614,10 +794,11 @@ impl MenuEditInstance {
                 ),
                 self.config.performance_jvm_preset_enabled.unwrap_or(true),
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .on_toggle(|t| EditInstanceMessage::PerformanceJvmPresetToggle(t).into())
-            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-            .size(12)
-            .text_size(12),
+            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::Light)))
+            .size(14)
+            .text_size(13),
             widget::checkbox(
                 tr(
                     &self.ui_lang,
@@ -626,10 +807,11 @@ impl MenuEditInstance {
                 ),
                 self.config.performance_options_txt_enabled.unwrap_or(true),
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .on_toggle(|t| EditInstanceMessage::PerformanceOptionsTxtToggle(t).into())
-            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-            .size(12)
-            .text_size(12),
+            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::Light)))
+            .size(14)
+            .text_size(13),
             widget::checkbox(
                 tr(
                     &self.ui_lang,
@@ -640,40 +822,21 @@ impl MenuEditInstance {
                     .performance_deep_tweaks_enabled
                     .unwrap_or_else(|| profile.deep_tweaks_by_default()),
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .on_toggle(|t| EditInstanceMessage::PerformanceDeepTweaksToggle(t).into())
-            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-            .size(12)
-            .text_size(12),
+            .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::Light)))
+            .size(14)
+            .text_size(13),
             widget::text(tr(
                 &self.ui_lang,
-                "Deep tweaks: view bobbing off, FOV/screen effect scales at 0, minimal \
-                 particles, smooth lighting/entity shadows/clouds/ambient occlusion off, \
-                 VSync off. On by default only for Extreme performance; enable it on any \
-                 non-Default profile to opt in. Vanilla has no single 'disable all \
-                 animations' switch - hand/item animations still play without mods.",
-                "التعديلات العميقة: إيقاف اهتزاز العرض، مقاييس تأثيرات FOV/الشاشة عند 0، \
-                 جسيمات عند الحد الأدنى، إيقاف الإضاءة الناعمة/ظلال الكيانات/السحب/الظل \
-                 المحيطي وVSync. مفعّلة افتراضيًا فقط للأداء الأقصى؛ فعّلها على أي بروفايل \
-                 غير افتراضي للانضمام. لا يوجد في الفانيليا مفتاح واحد لإيقاف كل الرسوم \
-                 المتحركة - رسوم اليد/الأدوات تبقى بدون مودات.",
+                "Deep tweaks disable view bobbing, clouds, smooth lighting, entity shadows, ambient occlusion & VSync. Toggles only apply when the profile is not Default.",
+                "التعديلات العميقة توقف اهتزاز العرض، السحب، الإضاءة الناعمة، ظلال الكيانات، الظل المحيطي وVSync. وتعمل فقط عند اختيار ملف أداء غير الافتراضي.",
             ))
-            .size(12)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
-            widget::text(tr(
-                &self.ui_lang,
-                "Toggles only take effect when the profile is not Default.\n\
-                 options.txt tweaks are re-applied on every launch, overwriting in-game \
-                 changes to patched settings - disable the toggle or pick Default to opt out.",
-                "المفاتيح تؤثر فقط عندما لا يكون البروفايل افتراضيًا.\n\
-                 تُعاد تعديلات options.txt عند كل تشغيل وتستبدل تغييرات اللعبة للإعدادات \
-                 المعدّلة - عطّل الخيار أو اختر الافتراضي للاستثناء.",
-            ))
-            .size(12)
+            .size(11)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
         ]
-        .spacing(5)
+        .spacing(9)
         .width(Length::Fill)
     }
 
@@ -685,14 +848,17 @@ impl MenuEditInstance {
             f: impl Fn() -> Message,
         ) -> widget::Radio<'_, Message, LauncherTheme> {
             widget::radio(l, a, b, |n| if n { f() } else { Message::Nothing })
-                .text_size(14)
+                .text_shaping(widget::text::Shaping::Advanced)
+                .text_size(13)
                 .size(14)
         }
 
         let java_override = self.config.java_override.as_deref().unwrap_or_default();
         let java_override_ver = self.config.java_override_version;
         column![
-            widget::text(tr(&self.ui_lang, "Java", "جافا"))
+            widget::text(tr(&self.ui_lang, "Java Runtime", "بيئة جافا (Java)"))
+                .size(16)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             radio(
                 tr(
@@ -713,24 +879,22 @@ impl MenuEditInstance {
             .push_maybe(java_override_ver.map(|n| {
                 widget::row(JavaVersion::ALL.iter().map(|v| {
                     let v = *v as usize;
-                    widget::radio(format!("{v}"), v, Some(n), |v| {
-                        EditInstanceMessage::JavaOverrideVersion(v).into()
-                    })
-                    .text_size(13)
-                    .size(11)
-                    .spacing(4)
-                    .into()
+                    widget::button(widget::text(format!("Java {v}")).size(12))
+                        .padding([4, 10])
+                        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, v == n))
+                        .on_press(EditInstanceMessage::JavaOverrideVersion(v).into())
+                        .into()
                 }))
-                .spacing(5)
+                .spacing(6)
                 .wrap()
             }))
-            .spacing(16)
+            .spacing(12)
             .align_y(Alignment::Center),
             radio(
                 tr(&self.ui_lang, "Custom path", "مسار مخصص"),
                 true,
                 Some(!java_override.trim().is_empty()),
-                || EditInstanceMessage::JavaOverride("path/to/java".to_owned()).into() // ugly hack
+                || EditInstanceMessage::JavaOverride("path/to/java".to_owned()).into()
             ),
             row![
                 widget::Space::with_width(16),
@@ -742,27 +906,28 @@ impl MenuEditInstance {
                     ),
                     java_override,
                 )
-                .size(14)
+                .size(13)
+                .padding([7, 10])
                 .font(FONT_MONO)
                 .on_input(|t| EditInstanceMessage::JavaOverride(t).into())
             ]
-            .push_maybe(
-                (!java_override.trim().is_empty()).then_some(
-                    button_with_icon(icons::close_s(9), "", 13)
-                        .padding([8.0, 11.0])
-                        .on_press(EditInstanceMessage::JavaOverride(String::new()).into()),
-                )
-            )
+            .push_maybe((!java_override.trim().is_empty()).then_some(
+                button_with_icon(icons::close_s(10), "", 13)
+                    .padding([8, 11])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(EditInstanceMessage::JavaOverride(String::new()).into()),
+            ))
             .push(
                 button_with_icon(icons::folder_s(14), "", 13)
-                    .padding([5, 10])
+                    .padding([7, 11])
+                    .style(LauncherTheme::style_button_glass)
                     .on_press(Message::EditInstance(
                         EditInstanceMessage::BrowseJavaOverride
                     ))
             )
-            .spacing(5)
+            .spacing(6)
         ]
-        .spacing(5)
+        .spacing(8)
     }
 
     fn item_custom_jar<'a>(&'a self, jar_choices: Option<&'a CustomJarState>) -> Column<'a> {
@@ -777,19 +942,24 @@ impl MenuEditInstance {
                 ),
                 |t| EditInstanceMessage::CustomJarPathChanged(t).into(),
             )
+            .padding([6, 12])
             .into()
         } else {
-            widget::text(tr(&self.ui_lang, "Loading...", "جارٍ التحميل...")).into()
+            widget::text(tr(&self.ui_lang, "Loading...", "جارٍ التحميل..."))
+                .shaping(widget::text::Shaping::Advanced)
+                .into()
         };
 
         column![
             row![
-                widget::text(tr(&self.ui_lang, "Custom JAR file", "ملف JAR مخصص"))
+                widget::text(tr(&self.ui_lang, "Custom JAR File", "ملف JAR مخصص"))
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
                 picker
             ]
-                .align_y(Alignment::Center),
+            .align_y(Alignment::Center),
             widget::text(tr(
                 &self.ui_lang,
                 JARMOD_DIALOG,
@@ -798,16 +968,18 @@ impl MenuEditInstance {
             .size(12)
             .style(tsubtitle)
             .shaping(widget::text::Shaping::Advanced),
-            widget::Space::with_height(10),
+            widget::Space::with_height(6),
             widget::text(tr(&self.ui_lang, "Main Class:", "الفئة الرئيسية:"))
+                .size(14)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
             widget::radio(
                 tr(&self.ui_lang, "Default", "الافتراضي"),
                 None,
                 Some(self.main_class_mode),
-                |t| {
-                EditInstanceMessage::SetMainClass(t, None).into()
-            })
+                |t| EditInstanceMessage::SetMainClass(t, None).into()
+            )
+            .text_shaping(widget::text::Shaping::Advanced)
             .size(14)
             .text_size(13),
             widget::radio(
@@ -820,6 +992,7 @@ impl MenuEditInstance {
                 Some(self.main_class_mode),
                 |t| EditInstanceMessage::SetMainClass(t, None).into()
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .size(14)
             .text_size(13),
             row![
@@ -829,6 +1002,7 @@ impl MenuEditInstance {
                     Some(self.main_class_mode),
                     |t| EditInstanceMessage::SetMainClass(t, Some(String::new())).into()
                 )
+                .text_shaping(widget::text::Shaping::Advanced)
                 .size(14)
                 .text_size(13)
             ]
@@ -841,6 +1015,7 @@ impl MenuEditInstance {
                             .as_deref()
                             .unwrap_or_default()
                     )
+                    .padding([6, 10])
                     .on_input(|t| Message::EditInstance(EditInstanceMessage::SetMainClass(
                         Some(MainClassMode::Custom),
                         Some(t)
@@ -849,46 +1024,66 @@ impl MenuEditInstance {
                     .size(13)
                 )
             )
+            .align_y(Alignment::Center)
             .spacing(10),
         ]
-        .spacing(5)
+        .spacing(7)
     }
 }
 
 fn item_footer(lang: &str, kind: InstanceKind) -> widget::Column<'static, Message, LauncherTheme> {
     match kind {
         InstanceKind::Client => column![
+            widget::text(tr(lang, "Maintenance & Danger Zone", "الصيانة والإجراءات الحساسة"))
+                .size(16)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .shaping(widget::text::Shaping::Advanced),
             row![
-                button_with_icon(
-                    icons::version_download_s(14),
-                    tr(lang, "Reinstall Libraries", "إعادة تثبيت المكتبات"),
-                    13,
+                widget::container(
+                    row![
+                        button_with_icon(
+                            icons::version_download_s(14),
+                            tr(lang, "Reinstall Libraries", "إعادة تثبيت المكتبات"),
+                            13,
+                        )
+                        .padding([8, 14])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(Message::EditInstance(
+                            EditInstanceMessage::ReinstallLibraries
+                        )),
+                        button_with_icon(
+                            icons::version_download_s(14),
+                            tr(lang, "Update Assets", "تحديث الأصول"),
+                            13,
+                        )
+                        .padding([8, 14])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(EditInstanceMessage::UpdateAssets.into()),
+                    ]
+                    .spacing(10)
+                    .wrap()
                 )
-                .padding([4, 8])
-                .on_press(Message::EditInstance(
-                    EditInstanceMessage::ReinstallLibraries
-                )),
-                button_with_icon(
-                    icons::version_download_s(14),
-                    tr(lang, "Update Assets", "تحديث الأصول"),
-                    13,
-                )
-                .padding([4, 8])
-                .on_press(EditInstanceMessage::UpdateAssets.into()),
+                .width(Length::Fill),
+                button_with_icon(icons::bin_s(14), tr(lang, "Delete Instance", "حذف النسخة"), 14)
+                    .padding([8, 16])
+                    .style(LauncherTheme::style_button_danger)
+                    .on_press(Message::DeleteInstanceMenu),
             ]
-            .spacing(5)
-            .wrap(),
-            widget::horizontal_rule(2),
-            button_with_icon(icons::bin(), tr(lang, "Delete Instance", "حذف النسخة"), 16)
-                .on_press(Message::DeleteInstanceMenu)
+            .spacing(10)
+            .align_y(Alignment::Center),
         ]
-        .spacing(10),
-        InstanceKind::Server => {
-            column![
-                button_with_icon(icons::bin(), tr(lang, "Delete Server", "حذف السيرفر"), 16)
-                    .on_press(Message::DeleteInstanceMenu)
-            ]
-        }
+        .spacing(12),
+        InstanceKind::Server => column![
+            widget::text(tr(lang, "Danger Zone", "إجراءات حساسة"))
+                .size(16)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .shaping(widget::text::Shaping::Advanced),
+            button_with_icon(icons::bin_s(14), tr(lang, "Delete Server", "حذف السيرفر"), 14)
+                .padding([8, 16])
+                .style(LauncherTheme::style_button_danger)
+                .on_press(Message::DeleteInstanceMenu),
+        ]
+        .spacing(12),
     }
 }
 
@@ -898,40 +1093,72 @@ pub fn resolution_dialog<'a>(
     width: impl Fn(String) -> Message + 'a,
     height: impl Fn(String) -> Message + 'a,
 ) -> Column<'a> {
+    let cur_w = global_settings.and_then(|n| n.window_width);
+    let cur_h = global_settings.and_then(|n| n.window_height);
+
+    let presets: &[(&str, Option<u32>, Option<u32>)] = &[
+        (tr(lang, "Default", "افتراضي"), None, None),
+        ("1280×720", Some(1280), Some(720)),
+        ("1366×768", Some(1366), Some(768)),
+        ("1920×1080", Some(1920), Some(1080)),
+        ("2560×1440", Some(2560), Some(1440)),
+    ];
+
+    let preset_pills = widget::row(presets.iter().map(|(label, pw, ph)| {
+        let active = cur_w == *pw && cur_h == *ph;
+        let w_str = pw.map_or(String::new(), |v| v.to_string());
+        let h_str = ph.map_or(String::new(), |v| v.to_string());
+        let msg = Message::Multiple(vec![width(w_str), height(h_str)]);
+        widget::button(
+            widget::text(*label)
+                .size(11)
+                .shaping(widget::text::Shaping::Advanced),
+        )
+        .padding([5, 10])
+        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, active))
+        .on_press(msg)
+        .into()
+    }))
+    .spacing(6)
+    .wrap();
+
     column![
-        widget::text(tr(lang, "Custom Game Window Size (px):", "حجم نافذة اللعبة المخصص (بكسل):"))
+        widget::text(tr(lang, "Custom Game Window Size (px)", "حجم نافذة اللعبة المخصص (بكسل)"))
+            .size(16)
+            .style(|t: &LauncherTheme| t.style_text(Color::White))
             .shaping(widget::text::Shaping::Advanced),
         widget::text(tr(
             lang,
             RES_DIALOG,
-            "(اتركه فارغًا للافتراضي)\nدقّات شائعة: 854x480، 1366x768، 1920x1080، 2560x1440، 3840x2160",
+            "(اتركه فارغًا للافتراضي أو اختر دقّة جاهزة بالأسفل)",
         ))
         .size(12)
         .style(tsubtitle)
         .shaping(widget::text::Shaping::Advanced),
+        preset_pills,
         row![
             widget::text(tr(lang, "Width:", "العرض:"))
-                .size(14)
+                .size(13)
                 .shaping(widget::text::Shaping::Advanced),
             widget::text_input(
                 "854",
-                &global_settings
-                    .and_then(|n| n.window_width)
-                    .map_or(String::new(), |w| w.to_string())
+                &cur_w.map_or(String::new(), |w| w.to_string())
             )
-            .size(14)
+            .padding([6, 10])
+            .size(13)
+            .font(FONT_MONO)
             .on_input(width)
             .width(100),
             widget::text(tr(lang, "Height:", "الارتفاع:"))
-                .size(14)
+                .size(13)
                 .shaping(widget::text::Shaping::Advanced),
             widget::text_input(
                 "480",
-                &global_settings
-                    .and_then(|n| n.window_height)
-                    .map_or(String::new(), |h| h.to_string())
+                &cur_h.map_or(String::new(), |h| h.to_string())
             )
-            .size(14)
+            .padding([6, 10])
+            .size(13)
+            .font(FONT_MONO)
             .on_input(height)
             .width(100),
         ]
@@ -939,7 +1166,7 @@ pub fn resolution_dialog<'a>(
         .align_y(Alignment::Center)
         .wrap(),
     ]
-    .spacing(5)
+    .spacing(8)
 }
 
 pub fn get_args_list<'a>(
@@ -949,8 +1176,8 @@ pub fn get_args_list<'a>(
 ) -> Element<'a> {
     fn opt(icon: widget::Text<'_, LauncherTheme>) -> widget::Button<'_, Message, LauncherTheme> {
         widget::button(icon)
-            .padding([6, 8])
-            .style(move |t: &LauncherTheme, s| t.style_button(s, StyleButton::FlatDark))
+            .padding([6, 9])
+            .style(LauncherTheme::style_button_glass)
     }
 
     const ITEM_SIZE: u16 = 10;
@@ -959,28 +1186,31 @@ pub fn get_args_list<'a>(
 
     widget::Column::new()
         .push_maybe(
-            (!args.is_empty()).then_some(widget::column(args.iter().enumerate().map(
-                |(i, arg)| {
+            (!args.is_empty()).then_some(
+                widget::column(args.iter().enumerate().map(|(i, arg)| {
                     row![
                         opt(icons::bin_s(ITEM_SIZE)).on_press(msg(ListMessage::Delete(i))),
                         opt(icons::arrow_up_s(ITEM_SIZE)).on_press(msg(ListMessage::ShiftUp(i))),
                         opt(icons::arrow_down_s(ITEM_SIZE))
                             .on_press(msg(ListMessage::ShiftDown(i))),
                         widget::text_input(tr(lang, "Enter argument...", "أدخل وسيطًا..."), arg)
-                            .size(ITEM_SIZE + 4)
+                            .padding([6, 10])
+                            .size(ITEM_SIZE + 3)
                             .font(FONT_MONO)
                             .on_input({
                                 let msg = msg.clone();
                                 move |n| msg(ListMessage::Edit(n, i))
                             })
                     ]
+                    .spacing(6)
                     .align_y(Alignment::Center)
                     .into()
-                },
-            ))),
+                }))
+                .spacing(6),
+            ),
         )
         .push(row![get_args_list_add_button(lang, msg)].spacing(10))
-        .spacing(5)
+        .spacing(8)
         .width(Length::Fill)
         .into()
 }
@@ -993,8 +1223,9 @@ pub fn args_split_by_space<'a>(
         tr(lang, "Split arguments by spaces", "تقسيم الوسائط بالمسافات"),
         split,
     )
+    .text_shaping(widget::text::Shaping::Advanced)
     .style(|t: &LauncherTheme, s| t.style_checkbox(s, Some(Color::SecondLight)))
-    .size(12)
+    .size(14)
     .text_size(12)
     .on_toggle(|t| EditInstanceMessage::ToggleSplitArg(t).into())
 }
@@ -1005,15 +1236,15 @@ fn get_args_list_add_button<'a>(
 ) -> widget::Button<'a, Message, LauncherTheme> {
     widget::button(
         row![
-            icons::new_s(13),
+            icons::new_s(12),
             widget::text(tr(lang, "Add", "إضافة"))
                 .size(13)
                 .shaping(widget::text::Shaping::Advanced)
         ]
         .align_y(Alignment::Center)
-        .spacing(8)
-        .padding([1, 2]),
+        .spacing(8),
     )
-    .style(move |t: &LauncherTheme, s| t.style_button(s, StyleButton::Round))
+    .padding([6, 14])
+    .style(LauncherTheme::style_button_glass)
     .on_press(msg(ListMessage::Add))
 }

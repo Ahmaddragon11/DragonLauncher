@@ -306,6 +306,9 @@ fn add_downloaded_mod_to_entries(
     index: &ModIndex,
     id: &ModId,
 ) {
+    if entries.contains_key(id) {
+        return;
+    }
     let Some(config) = index.mods.get(id) else {
         err!("Could not find id {id:?} in index!");
         return;

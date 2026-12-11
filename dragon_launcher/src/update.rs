@@ -122,7 +122,22 @@ impl Launcher {
             Message::InstallFabric(message) => return self.update_install_fabric(message),
             Message::CoreOpenLink(dir) => _ = open::that_detached(&dir),
             Message::CoreOpenPath(dir) => {
-                if !dir.exists() && dir.to_string_lossy().contains("jarmods") {
+                if !dir.exists()
+                    && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                        matches!(
+                            n,
+                            "jarmods"
+                                | "screenshots"
+                                | "saves"
+                                | "mods"
+                                | "shaderpacks"
+                                | "resourcepacks"
+                                | "datapacks"
+                                | "backups"
+                                | "logs"
+                        )
+                    })
+                {
                     _ = std::fs::create_dir_all(&dir);
                 }
                 _ = open::that_detached(&dir);
@@ -134,6 +149,14 @@ impl Launcher {
             }
             Message::WorldBackup(world_path) => {
                 if let Some(instance) = self.selected_instance.clone() {
+                    let msg = if self.config.c_language() == "ar" {
+                        "جارٍ إنشاء نسخة احتياطية للعالم..."
+                    } else {
+                        "Backing up world..."
+                    };
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(InfoMessage::success(msg));
+                    }
                     return Task::perform(
                         async move {
                             let backups_dir = instance.get_dot_minecraft_path().join("backups");
@@ -145,19 +168,46 @@ impl Launcher {
                                 .map(|n| n.to_string_lossy().into_owned())
                                 .unwrap_or_else(|| "world".to_owned());
                             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-                            let dest = backups_dir.join(format!("{name}-{stamp}"));
+                            let backup_name = format!("{name}-{stamp}");
+                            let dest = backups_dir.join(&backup_name);
                             ql_core::file_utils::copy_dir_recursive(&world_path, &dest)
                                 .await
-                                .map_err(|e| e.to_string())
+                                .map_err(|e| e.to_string())?;
+                            Ok(backup_name)
                         },
-                        |n| Message::Done(n),
+                        Message::WorldBackupDone,
                     );
                 }
             }
+            Message::WorldBackupDone(res) => match res {
+                Ok(backup_name) => {
+                    let msg = if self.config.c_language() == "ar" {
+                        format!("تم حفظ النسخة الاحتياطية للعالم: {backup_name}")
+                    } else {
+                        format!("World backup saved: {backup_name}")
+                    };
+                    let info_msg = InfoMessage::success(msg);
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(info_msg);
+                    } else {
+                        self.pending_info_message = Some(info_msg);
+                    }
+                }
+                Err(err) => self.set_error(err),
+            },
             Message::DeleteScreenshot(path) => {
-                let _ = std::fs::remove_file(&path);
-                if let Some(parent) = path.parent() {
-                    crate::menu_renderer::invalidate_screenshots_cache(parent);
+                if std::fs::remove_file(&path).is_ok() {
+                    if let Some(parent) = path.parent() {
+                        crate::menu_renderer::invalidate_screenshots_cache(parent);
+                    }
+                    let msg = if self.config.c_language() == "ar" {
+                        "تم حذف اللقطة"
+                    } else {
+                        "Screenshot deleted"
+                    };
+                    if let State::Launch(menu) = &mut self.state {
+                        menu.message = Some(InfoMessage::success(msg));
+                    }
                 }
             }
             Message::CoreCopyError => {
@@ -209,7 +259,9 @@ impl Launcher {
                 return Task::batch(tasks);
             }
             Message::UninstallLoaderStart => {
-                let instance = self.instance().clone();
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 return Task::perform(
                     ql_mod_manager::loaders::uninstall_loader(instance),
                     Message::UninstallLoaderEnd,
@@ -255,14 +307,18 @@ impl Launcher {
             }
 
             Message::ServerCommandEdit(command) => {
-                let server = self.selected_instance.as_ref().unwrap();
-                debug_assert!(server.is_server());
-                self.instances.server_cmd_edit(server, command);
+                if let Some(server) = self.selected_instance.as_ref()
+                    && server.is_server()
+                {
+                    self.instances.server_cmd_edit(server, command);
+                }
             }
             Message::ServerCommandSubmit => {
-                let server = self.selected_instance.as_ref().unwrap();
-                debug_assert!(server.is_server());
-                self.instances.server_cmd_submit(server);
+                if let Some(server) = self.selected_instance.as_ref()
+                    && server.is_server()
+                {
+                    self.instances.server_cmd_submit(server);
+                }
             }
             Message::CoreListLoaded(Ok((list, kind))) => {
                 self.core_list_loaded(list, kind);
@@ -304,6 +360,9 @@ impl Launcher {
             }
 
             Message::ExportInstanceOpen => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 self.state = State::ExportInstance(MenuExportInstance {
                     ui_lang: self.config.c_language().to_owned(),
                     entries: None,
@@ -311,10 +370,7 @@ impl Launcher {
                 });
                 return Task::perform(
                     ql_core::file_utils::read_filenames_from_dir(
-                        self.selected_instance
-                            .clone()
-                            .unwrap()
-                            .get_dot_minecraft_path(),
+                        instance.get_dot_minecraft_path(),
                     ),
                     |n| Message::ExportInstanceLoaded(n.strerr()),
                 );
@@ -367,6 +423,9 @@ impl Launcher {
                 }
             }
             Message::ExportInstanceStart => {
+                let Some(instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 if let State::ExportInstance(MenuExportInstance {
                     entries: Some(entries),
                     progress,
@@ -382,11 +441,7 @@ impl Launcher {
                         .collect();
 
                     return Task::perform(
-                        ql_packager::export_instance(
-                            self.selected_instance.clone().unwrap(),
-                            exceptions,
-                            Some(send),
-                        ),
+                        ql_packager::export_instance(instance, exceptions, Some(send)),
                         |n| Message::ExportInstanceFinished(n.strerr()),
                     );
                 }
@@ -399,6 +454,8 @@ impl Launcher {
                         } else {
                             return self.go_to_main_menu(None);
                         }
+                    } else if let State::ExportInstance(menu) = &mut self.state {
+                        menu.progress = None;
                     }
                 }
                 Err(err) => self.set_error(err),

@@ -8,7 +8,9 @@ use iced::{Background, Border, Gradient, Radians, widget};
 use ql_core::err;
 use serde::{Deserialize, Serialize};
 
-use crate::stylesheet::color::{ADWAITA_DARK, ADWAITA_LIGHT};
+use crate::stylesheet::color::{
+    ADWAITA_DARK, ADWAITA_LIGHT, DRAGON_AURORA_DARK, DRAGON_AURORA_LIGHT,
+};
 
 use super::{
     color::{
@@ -19,7 +21,7 @@ use super::{
 };
 
 pub const BORDER_WIDTH: f32 = 1.0;
-pub const BORDER_RADIUS: f32 = 12.0;
+pub const BORDER_RADIUS: f32 = 10.0;
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum LauncherThemeColor {
@@ -38,13 +40,15 @@ pub enum LauncherThemeColor {
     #[serde(rename = "Blood Moon")]
     BloodMoon,
     Adwaita,
+    Purple,
     #[default]
     #[serde(other)]
-    Purple,
+    DragonAurora,
 }
 
 impl LauncherThemeColor {
     pub const ALL: &'static [Self] = &[
+        Self::DragonAurora,
         Self::Purple,
         Self::JadeDragon,
         Self::ObsidianCyan,
@@ -61,6 +65,7 @@ impl LauncherThemeColor {
     pub fn label(self, lang: &str) -> &'static str {
         if lang != "ar" {
             return match self {
+                LauncherThemeColor::DragonAurora => "Dragon Aurora",
                 LauncherThemeColor::Brown => "Brown",
                 LauncherThemeColor::Purple => "Dragon Ember",
                 LauncherThemeColor::SkyBlue => "Sky Blue",
@@ -75,6 +80,7 @@ impl LauncherThemeColor {
             };
         }
         match self {
+            LauncherThemeColor::DragonAurora => "شفق التنين",
             LauncherThemeColor::Brown => "بني",
             LauncherThemeColor::Purple => "جمرة التنين",
             LauncherThemeColor::SkyBlue => "أزرق سماوي",
@@ -93,6 +99,7 @@ impl LauncherThemeColor {
 impl Display for LauncherThemeColor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            LauncherThemeColor::DragonAurora => "Dragon Aurora",
             LauncherThemeColor::Brown => "Brown",
             LauncherThemeColor::Purple => "Dragon Ember",
             LauncherThemeColor::SkyBlue => "Sky Blue",
@@ -113,6 +120,7 @@ impl FromStr for LauncherThemeColor {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(match s {
+            "Dragon Aurora" | "DragonAurora" => LauncherThemeColor::DragonAurora,
             "Brown" => LauncherThemeColor::Brown,
             "Purple" | "Dragon Ember" => LauncherThemeColor::Purple,
             "Sky Blue" => LauncherThemeColor::SkyBlue,
@@ -135,8 +143,8 @@ impl FromStr for LauncherThemeColor {
 #[derive(Serialize, Deserialize, Copy, Clone, Default, Debug, PartialEq, Eq)]
 pub enum LauncherThemeLightness {
     Light,
-    Dark,
     #[default]
+    Dark,
     #[serde(other)]
     Auto,
 }
@@ -177,6 +185,17 @@ impl LauncherTheme {
     }
 
     fn get_base(&self, mut color: Color) -> (&super::color::Palette, Color) {
+        if let LauncherThemeColor::DragonAurora = self.color {
+            return (
+                if self.is_light() {
+                    &DRAGON_AURORA_LIGHT
+                } else {
+                    &DRAGON_AURORA_DARK
+                },
+                color,
+            );
+        }
+
         if self.is_light() {
             if let Color::ExtraDark = color {
                 color = Color::Dark;
@@ -216,6 +235,7 @@ impl LauncherTheme {
 
     fn get_palette(&self) -> &super::color::Palette {
         match self.color {
+            LauncherThemeColor::DragonAurora => unreachable!(),
             LauncherThemeColor::Brown => &BROWN,
             LauncherThemeColor::Purple => unreachable!(),
             LauncherThemeColor::SkyBlue => &SKY_BLUE,
@@ -477,20 +497,15 @@ impl LauncherTheme {
     }
 
     fn get_bg_color(&self) -> iced::Background {
-        let color = if let LauncherThemeColor::Adwaita = self.color {
+        let top = if let LauncherThemeColor::Adwaita = self.color {
             self.get(Color::Dark)
         } else {
-            mix(self.get(Color::Dark), self.get(Color::ExtraDark))
+            self.get(Color::ExtraDark)
         }
         .scale_alpha(self.alpha);
+        let bottom = mix(self.get(Color::ExtraDark), self.get(Color::Dark)).scale_alpha(self.alpha);
 
-        self.gradient_raw(
-            Radians(0.0),
-            [
-                (0.0, color),
-                (1.0, self.get(Color::Dark).scale_alpha(self.alpha)),
-            ],
-        )
+        self.gradient_raw(Radians(0.25), [(0.0, top), (1.0, bottom)])
     }
 
     pub fn style_scrollable_round(
@@ -541,7 +556,7 @@ impl LauncherTheme {
     }
 
     pub fn style_rule_default(&self) -> widget::rule::Style {
-        self.style_rule(Color::SecondDark, 2)
+        self.style_rule(Color::SecondDark, 1)
     }
 
     pub fn style_checkbox(
@@ -550,33 +565,43 @@ impl LauncherTheme {
         text_color: Option<Color>,
     ) -> widget::checkbox::Style {
         let text_color = text_color.map(|n| self.get(n));
+        let p = self.accent_primary();
+        let box_border = |col: iced::Color| Border {
+            color: col,
+            width: 1.25,
+            radius: 5.0.into(),
+        };
         match status {
             widget::checkbox::Status::Active { is_checked } => widget::checkbox::Style {
                 background: if is_checked {
-                    self.get_bg(Color::Light)
+                    Background::Color(p)
                 } else {
-                    self.get_bg(Color::Dark)
+                    Background::Color(self.get(Color::ExtraDark).scale_alpha(0.8))
                 },
                 icon_color: if is_checked {
-                    self.get(Color::Dark)
+                    iced::Color::from_rgb8(0x08, 0x0c, 0x16)
                 } else {
                     self.get(Color::Light)
                 },
-                border: self.get_border(Color::Mid),
+                border: box_border(if is_checked {
+                    p
+                } else {
+                    self.get(Color::SecondDark)
+                }),
                 text_color,
             },
             widget::checkbox::Status::Hovered { is_checked } => widget::checkbox::Style {
                 background: if is_checked {
-                    self.get_bg(Color::White)
+                    Background::Color(mix(p, iced::Color::WHITE))
                 } else {
-                    self.get_bg(Color::SecondDark)
+                    Background::Color(self.get(Color::SecondDark))
                 },
                 icon_color: if is_checked {
-                    self.get(Color::SecondDark)
+                    iced::Color::from_rgb8(0x08, 0x0c, 0x16)
                 } else {
                     self.get(Color::White)
                 },
-                border: self.get_border(Color::Mid),
+                border: box_border(p),
                 text_color,
             },
             widget::checkbox::Status::Disabled { is_checked } => widget::checkbox::Style {
@@ -590,9 +615,571 @@ impl LauncherTheme {
                 } else {
                     self.get(Color::SecondLight)
                 },
-                border: self.get_border(Color::SecondDark),
+                border: box_border(self.get(Color::SecondDark)),
                 text_color,
             },
+        }
+    }
+
+    /// Primary accent color for gradient CTAs, active rings, and highlights.
+    pub fn accent_primary(&self) -> iced::Color {
+        match self.color {
+            LauncherThemeColor::DragonAurora => {
+                if self.is_light() {
+                    iced::Color::from_rgb8(0x06, 0x94, 0xb2)
+                } else {
+                    iced::Color::from_rgb8(0x22, 0xd3, 0xee)
+                }
+            }
+            _ => self.get(Color::Mid),
+        }
+    }
+
+    /// Secondary accent color paired with `accent_primary` in dual-tone gradients.
+    pub fn accent_secondary(&self) -> iced::Color {
+        match self.color {
+            LauncherThemeColor::DragonAurora => {
+                if self.is_light() {
+                    iced::Color::from_rgb8(0x6d, 0x28, 0xd9)
+                } else {
+                    iced::Color::from_rgb8(0x8b, 0x5c, 0xf6)
+                }
+            }
+            LauncherThemeColor::ObsidianCyan => iced::Color::from_rgb8(0x63, 0x66, 0xf1),
+            LauncherThemeColor::Purple => iced::Color::from_rgb8(0xef, 0x44, 0x44),
+            LauncherThemeColor::JadeDragon => iced::Color::from_rgb8(0x10, 0xb9, 0x81),
+            LauncherThemeColor::VoidViolet => iced::Color::from_rgb8(0xec, 0x48, 0x99),
+            LauncherThemeColor::BloodMoon => iced::Color::from_rgb8(0xf9, 0x73, 0x16),
+            _ => mix(self.get(Color::Mid), self.get(Color::SecondLight)),
+        }
+    }
+
+    /// Warm gold/amber accent (CurseForge, download counts, offline indicator).
+    pub fn accent_amber(&self) -> iced::Color {
+        if self.is_light() {
+            iced::Color::from_rgb8(0xd9, 0x77, 0x06)
+        } else {
+            iced::Color::from_rgb8(0xf5, 0x9e, 0x0b)
+        }
+    }
+
+    /// Emerald green semantic status color (online, ready, running).
+    pub fn accent_green(&self) -> iced::Color {
+        if self.is_light() {
+            iced::Color::from_rgb8(0x15, 0x80, 0x3d)
+        } else {
+            iced::Color::from_rgb8(0x22, 0xc5, 0x5e)
+        }
+    }
+
+    /// Crimson semantic color for destructive or stop actions.
+    pub fn accent_danger(&self) -> iced::Color {
+        iced::Color::from_rgb8(0xef, 0x44, 0x44)
+    }
+
+    /// Elevated glassmorphic section card.
+    pub fn style_card(&self) -> Style {
+        let top = mix(self.get(Color::Dark), self.get(Color::SecondDark)).scale_alpha(0.72);
+        let bottom = self.get(Color::Dark).scale_alpha(0.88);
+        let border_col = mix(self.get(Color::SecondDark), self.accent_primary()).scale_alpha(0.32);
+        Style {
+            text_color: Some(self.get(Color::Light)),
+            background: Some(self.gradient_raw(Radians(0.0), [(0.0, top), (1.0, bottom)])),
+            border: Border {
+                color: border_col,
+                width: 1.0,
+                radius: 14.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: iced::Color::from_rgba(0.0, 0.0, 0.0, if self.is_light() { 0.08 } else { 0.35 }),
+                offset: iced::Vector::new(0.0, 4.0),
+                blur_radius: 14.0,
+            },
+        }
+    }
+
+    /// Featured hero / pinned glass card with glowing cyan-violet accent border.
+    pub fn style_card_accent(&self) -> Style {
+        let top = mix(self.get(Color::SecondDark), self.get(Color::Dark)).scale_alpha(0.86);
+        let bottom = mix(self.get(Color::Dark), self.get(Color::ExtraDark)).scale_alpha(0.94);
+        let border_col = mix(self.accent_primary(), self.accent_secondary()).scale_alpha(0.65);
+        Style {
+            text_color: Some(self.get(Color::Light)),
+            background: Some(self.gradient_raw(Radians(0.35), [(0.0, top), (1.0, bottom)])),
+            border: Border {
+                color: border_col,
+                width: 1.25,
+                radius: 16.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: self.accent_primary().scale_alpha(if self.is_light() { 0.12 } else { 0.16 }),
+                offset: iced::Vector::new(0.0, 6.0),
+                blur_radius: 20.0,
+            },
+        }
+    }
+
+    /// Nested glass tile / chip surface inside a card.
+    pub fn style_card_inner(&self) -> Style {
+        Style {
+            text_color: Some(self.get(Color::Light)),
+            background: Some(Background::Color(self.get(Color::ExtraDark).scale_alpha(0.75))),
+            border: Border {
+                color: self.get(Color::SecondDark).scale_alpha(0.75),
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+
+    /// Translucent cyan-accent pill badge (e.g. `Fabric Client`, mod tags).
+    pub fn style_badge(&self) -> Style {
+        let primary = self.accent_primary();
+        Style {
+            text_color: Some(if self.is_light() {
+                primary
+            } else {
+                mix(primary, iced::Color::WHITE)
+            }),
+            background: Some(Background::Color(primary.scale_alpha(0.14))),
+            border: Border {
+                color: primary.scale_alpha(0.45),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+
+    /// Translucent violet-accent pill badge (e.g. category tags, loader tags).
+    pub fn style_badge_violet(&self) -> Style {
+        let sec = self.accent_secondary();
+        Style {
+            text_color: Some(if self.is_light() {
+                sec
+            } else {
+                mix(sec, iced::Color::WHITE)
+            }),
+            background: Some(Background::Color(sec.scale_alpha(0.16))),
+            border: Border {
+                color: sec.scale_alpha(0.45),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+
+    /// Warm amber badge (offline indicator, CurseForge, warnings).
+    pub fn style_badge_amber(&self) -> Style {
+        let amber = self.accent_amber();
+        Style {
+            text_color: Some(amber),
+            background: Some(Background::Color(amber.scale_alpha(0.14))),
+            border: Border {
+                color: amber.scale_alpha(0.45),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+
+    /// Emerald green badge (running / ready status).
+    pub fn style_badge_green(&self) -> Style {
+        let green = self.accent_green();
+        Style {
+            text_color: Some(green),
+            background: Some(Background::Color(green.scale_alpha(0.14))),
+            border: Border {
+                color: green.scale_alpha(0.45),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+
+    /// Crimson gradient CTA button (`Kill`, `Stop`, `Delete`, `Uninstall`).
+    pub fn style_button_danger(&self, status: widget::button::Status) -> widget::button::Style {
+        let c1 = iced::Color::from_rgb8(0xdc, 0x26, 0x26);
+        let c2 = iced::Color::from_rgb8(0x99, 0x1b, 0x1b);
+        let hover1 = iced::Color::from_rgb8(0xef, 0x44, 0x44);
+        let hover2 = iced::Color::from_rgb8(0xb9, 0x1c, 0x1c);
+        match status {
+            widget::button::Status::Active => widget::button::Style {
+                background: Some(self.gradient_raw(Radians(f32::consts::FRAC_PI_2), [(0.0, c1), (1.0, c2)])),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: iced::Color::from_rgba(0xf8 as f32 / 255.0, 0x71 as f32 / 255.0, 0x71 as f32 / 255.0, 0.55),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: c1.scale_alpha(0.28),
+                    offset: iced::Vector::new(0.0, 3.0),
+                    blur_radius: 10.0,
+                },
+            },
+            widget::button::Status::Hovered => widget::button::Style {
+                background: Some(self.gradient_raw(Radians(f32::consts::FRAC_PI_2), [(0.0, hover1), (1.0, hover2)])),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: iced::Color::from_rgb8(0xfc, 0xa5, 0xa5),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: hover1.scale_alpha(0.42),
+                    offset: iced::Vector::new(0.0, 4.0),
+                    blur_radius: 14.0,
+                },
+            },
+            widget::button::Status::Pressed => widget::button::Style {
+                background: Some(Background::Color(c2)),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: hover1,
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            widget::button::Status::Disabled => widget::button::Style {
+                background: Some(Background::Color(c2.scale_alpha(0.35))),
+                text_color: iced::Color::from_rgba(1.0, 1.0, 1.0, 0.5),
+                border: Border {
+                    color: c2.scale_alpha(0.4),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+        }
+    }
+
+    /// Signature glowing cyan→violet gradient button (`+ New Instance`, `Play`, `Install`, `Choose Skin`).
+    pub fn style_button_primary(&self, status: widget::button::Status) -> widget::button::Style {
+        let p = self.accent_primary();
+        let s = self.accent_secondary();
+        // Richer saturated start stop so white text always pops cleanly
+        let p_deep = if self.is_light() {
+            p
+        } else {
+            iced::Color::from_rgb(p.r * 0.72, p.g * 0.80, p.b * 0.92)
+        };
+        let p_bright = mix(p, iced::Color::WHITE);
+        let s_bright = mix(s, iced::Color::WHITE);
+
+        match status {
+            widget::button::Status::Active => widget::button::Style {
+                background: Some(self.gradient_raw(
+                    Radians(f32::consts::FRAC_PI_2),
+                    [(0.0, p_deep), (1.0, s)],
+                )),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: p.scale_alpha(0.75),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.28),
+                    offset: iced::Vector::new(0.0, 3.0),
+                    blur_radius: 12.0,
+                },
+            },
+            widget::button::Status::Hovered => widget::button::Style {
+                background: Some(self.gradient_raw(
+                    Radians(f32::consts::FRAC_PI_2),
+                    [(0.0, p), (1.0, mix(s, s_bright))],
+                )),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: p_bright,
+                    width: 1.25,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.45),
+                    offset: iced::Vector::new(0.0, 4.0),
+                    blur_radius: 16.0,
+                },
+            },
+            widget::button::Status::Pressed => widget::button::Style {
+                background: Some(self.gradient_raw(
+                    Radians(f32::consts::FRAC_PI_2),
+                    [(0.0, mix(p_deep, self.get(Color::Dark))), (1.0, mix(s, self.get(Color::Dark)))],
+                )),
+                text_color: iced::Color::WHITE,
+                border: Border {
+                    color: p,
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            widget::button::Status::Disabled => widget::button::Style {
+                background: Some(Background::Color(self.get(Color::SecondDark).scale_alpha(0.55))),
+                text_color: self.get(Color::SecondLight),
+                border: Border {
+                    color: self.get(Color::SecondDark),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+        }
+    }
+
+    /// Translucent obsidian glass secondary button (`Mods`, `Files`, `Edit Notes`, toolbar icons, `< Back`).
+    pub fn style_button_glass(&self, status: widget::button::Status) -> widget::button::Style {
+        let p = self.accent_primary();
+        let base = mix(self.get(Color::Dark), self.get(Color::SecondDark));
+        match status {
+            widget::button::Status::Active => widget::button::Style {
+                background: Some(Background::Color(base.scale_alpha(0.75))),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: mix(self.get(Color::SecondDark), p).scale_alpha(0.35),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            widget::button::Status::Hovered => widget::button::Style {
+                background: Some(Background::Color(mix(base, p).scale_alpha(0.28))),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: p.scale_alpha(0.75),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.18),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+            },
+            widget::button::Status::Pressed => widget::button::Style {
+                background: Some(Background::Color(p.scale_alpha(0.22))),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: p,
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            widget::button::Status::Disabled => widget::button::Style {
+                background: Some(Background::Color(self.get(Color::Dark).scale_alpha(0.4))),
+                text_color: self.get(Color::SecondLight).scale_alpha(0.6),
+                border: Border {
+                    color: self.get(Color::SecondDark).scale_alpha(0.4),
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+        }
+    }
+
+    /// Selectable pill/chip button (active sidebar item, performance presets, resolution filters, Modrinth toggle).
+    pub fn style_button_pill(
+        &self,
+        status: widget::button::Status,
+        selected: bool,
+    ) -> widget::button::Style {
+        let p = self.accent_primary();
+        let s = self.accent_secondary();
+        if selected {
+            let bg = self.gradient_raw(
+                Radians(f32::consts::FRAC_PI_2),
+                [(0.0, p.scale_alpha(0.22)), (1.0, s.scale_alpha(0.22))],
+            );
+            widget::button::Style {
+                background: Some(bg),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: p.scale_alpha(0.85),
+                    width: 1.25,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.20),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+            }
+        } else {
+            self.style_button_glass(status)
+        }
+    }
+
+    /// Warm amber selectable pill button (CurseForge active toggle / amber chips).
+    pub fn style_button_amber_pill(
+        &self,
+        status: widget::button::Status,
+        selected: bool,
+    ) -> widget::button::Style {
+        let a = self.accent_amber();
+        if selected {
+            widget::button::Style {
+                background: Some(Background::Color(a.scale_alpha(0.20))),
+                text_color: if self.is_light() {
+                    a
+                } else {
+                    mix(a, iced::Color::WHITE)
+                },
+                border: Border {
+                    color: a.scale_alpha(0.85),
+                    width: 1.25,
+                    radius: 10.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: a.scale_alpha(0.20),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+            }
+        } else {
+            self.style_button_glass(status)
+        }
+    }
+
+    /// Top navigation tab button (`Play`, `Edit`, `Logs`, `Files`, `Screenshot`, `Worlds`).
+    pub fn style_button_tab(
+        &self,
+        status: widget::button::Status,
+        active: bool,
+        warn: bool,
+    ) -> widget::button::Style {
+        let p = if warn {
+            self.accent_danger()
+        } else {
+            self.accent_primary()
+        };
+        let s = if warn {
+            self.accent_amber()
+        } else {
+            self.accent_secondary()
+        };
+        if active {
+            widget::button::Style {
+                background: Some(self.gradient_raw(
+                    Radians(f32::consts::FRAC_PI_2),
+                    [(0.0, p.scale_alpha(0.20)), (1.0, s.scale_alpha(0.18))],
+                )),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: p.scale_alpha(0.70),
+                    width: 1.0,
+                    radius: 9.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.18),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+            }
+        } else {
+            match status {
+                widget::button::Status::Hovered => widget::button::Style {
+                    background: Some(Background::Color(self.get(Color::SecondDark).scale_alpha(0.55))),
+                    text_color: self.get(Color::White),
+                    border: Border {
+                        color: p.scale_alpha(0.35),
+                        width: 1.0,
+                        radius: 9.0.into(),
+                    },
+                    shadow: iced::Shadow::default(),
+                },
+                widget::button::Status::Pressed => widget::button::Style {
+                    background: Some(Background::Color(p.scale_alpha(0.18))),
+                    text_color: self.get(Color::White),
+                    border: Border {
+                        color: p.scale_alpha(0.55),
+                        width: 1.0,
+                        radius: 9.0.into(),
+                    },
+                    shadow: iced::Shadow::default(),
+                },
+                _ => widget::button::Style {
+                    background: Some(if warn {
+                        Background::Color(self.accent_danger().scale_alpha(0.12))
+                    } else {
+                        Background::Color(iced::Color::TRANSPARENT)
+                    }),
+                    text_color: if warn {
+                        self.accent_danger()
+                    } else {
+                        self.get(Color::SecondLight)
+                    },
+                    border: Border {
+                        color: if warn {
+                            self.accent_danger().scale_alpha(0.45)
+                        } else {
+                            iced::Color::TRANSPARENT
+                        },
+                        width: if warn { 1.0 } else { 0.0 },
+                        radius: 9.0.into(),
+                    },
+                    shadow: iced::Shadow::default(),
+                },
+            }
+        }
+    }
+
+    /// Uniform dark glass tile for instance icon picker in Edit Instance.
+    pub fn style_button_tile(
+        &self,
+        status: widget::button::Status,
+        selected: bool,
+    ) -> widget::button::Style {
+        let p = self.accent_primary();
+        let a = self.accent_amber();
+        if selected {
+            widget::button::Style {
+                background: Some(self.gradient_raw(
+                    Radians(0.4),
+                    [(0.0, p.scale_alpha(0.22)), (1.0, self.get(Color::SecondDark).scale_alpha(0.85))],
+                )),
+                text_color: self.get(Color::White),
+                border: Border {
+                    color: mix(p, a),
+                    width: 1.75,
+                    radius: 12.0.into(),
+                },
+                shadow: iced::Shadow {
+                    color: p.scale_alpha(0.28),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 10.0,
+                },
+            }
+        } else {
+            match status {
+                widget::button::Status::Hovered => widget::button::Style {
+                    background: Some(Background::Color(self.get(Color::SecondDark).scale_alpha(0.75))),
+                    text_color: self.get(Color::White),
+                    border: Border {
+                        color: p.scale_alpha(0.55),
+                        width: 1.0,
+                        radius: 12.0.into(),
+                    },
+                    shadow: iced::Shadow::default(),
+                },
+                _ => widget::button::Style {
+                    background: Some(Background::Color(self.get(Color::ExtraDark).scale_alpha(0.68))),
+                    text_color: self.get(Color::Light),
+                    border: Border {
+                        color: self.get(Color::SecondDark).scale_alpha(0.65),
+                        width: 1.0,
+                        radius: 12.0.into(),
+                    },
+                    shadow: iced::Shadow::default(),
+                },
+            }
         }
     }
 
@@ -601,6 +1188,7 @@ impl LauncherTheme {
         status: widget::button::Status,
         style: StyleButton,
     ) -> widget::button::Style {
+        let p = self.accent_primary();
         match status {
             widget::button::Status::Active => {
                 let color = match style {
@@ -623,19 +1211,19 @@ impl LauncherTheme {
                     } else if let StyleButton::Round = style {
                         self.gradient_vertical_raw([
                             (0.0, mix(self.get(Color::Dark), self.get(Color::SecondDark))),
-                            (0.7, self.get(Color::SecondDark)),
+                            (0.8, self.get(Color::SecondDark)),
                             (1.0, self.get(Color::SecondDark)),
                         ])
                     } else if let StyleButton::RoundDark = style {
                         self.gradient_vertical_raw([
                             (0.0, mix(self.get(Color::ExtraDark), self.get(Color::Dark))),
-                            (0.7, self.get(Color::Dark)),
+                            (0.8, self.get(Color::Dark)),
                             (1.0, self.get(Color::Dark)),
                         ])
                     } else if let StyleButton::Flat = style {
                         self.gradient_horizontal_raw([
-                            (0.0, self.get(Color::Mid)),
-                            (0.01, self.get(Color::SecondDark)),
+                            (0.0, p),
+                            (0.02, self.get(Color::SecondDark)),
                             (1.0, self.get(Color::Dark)),
                         ])
                     } else {
@@ -646,7 +1234,7 @@ impl LauncherTheme {
                         Border {
                             radius: BORDER_RADIUS.into(),
                             width: BORDER_WIDTH,
-                            color: self.get(Color::SecondDark),
+                            color: mix(self.get(Color::SecondDark), p).scale_alpha(0.45),
                         }
                     } else if let StyleButton::SemiDarkBorder(n) = style {
                         Border {
@@ -682,14 +1270,12 @@ impl LauncherTheme {
                         self.gradient_vertical([(0.0, Color::Dark), (1.0, Color::SecondDark)])
                     } else if let StyleButton::Round = style {
                         self.gradient_vertical_raw([
-                            (0.0, mix(self.get(Color::Dark), self.get(Color::Mid))),
-                            (0.7, self.get(Color::Mid)),
-                            (1.0, self.get(Color::Mid)),
+                            (0.0, mix(self.get(Color::SecondDark), p)),
+                            (1.0, mix(self.get(Color::Dark), p)),
                         ])
                     } else if let StyleButton::RoundDark = style {
                         self.gradient_vertical_raw([
                             (0.0, mix(self.get(Color::Dark), self.get(Color::SecondDark))),
-                            (0.7, self.get(Color::SecondDark)),
                             (1.0, self.get(Color::SecondDark)),
                         ])
                     } else if let StyleButton::FlatExtraDark = style {
@@ -699,36 +1285,31 @@ impl LauncherTheme {
                             (1.0, self.get(Color::Dark)),
                         ])
                     } else if let StyleButton::Flat = style {
-                        self.gradient_horizontal([
-                            (0.0, Color::Mid),
-                            (0.01, Color::SecondDark),
-                            (1.0, Color::Dark),
+                        self.gradient_horizontal_raw([
+                            (0.0, p),
+                            (0.02, mix(self.get(Color::SecondDark), p).scale_alpha(0.65)),
+                            (1.0, self.get(Color::SecondDark)),
                         ])
                     } else {
                         self.get_bg(color)
                     }),
-                    text_color: self.get(match style {
-                        StyleButton::Round | StyleButton::Flat => {
-                            if self.is_light() {
-                                Color::Light
-                            } else {
-                                Color::Dark
-                            }
+                    text_color: self.get(Color::White),
+                    border: if let StyleButton::Round = style {
+                        Border {
+                            radius: BORDER_RADIUS.into(),
+                            width: BORDER_WIDTH,
+                            color: p.scale_alpha(0.85),
                         }
-                        _ => Color::White,
-                    }),
-                    border: self.get_border_style(&style, color),
+                    } else {
+                        self.get_border_style(&style, color)
+                    },
                     ..Default::default()
                 }
             }
             widget::button::Status::Pressed => widget::button::Style {
-                background: Some(self.get_bg(Color::Mid)),
-                text_color: self.get(if self.is_light() {
-                    Color::Light
-                } else {
-                    Color::Dark
-                }),
-                border: self.get_border_style(&style, Color::White),
+                background: Some(Background::Color(mix(self.get(Color::SecondDark), p))),
+                text_color: self.get(Color::White),
+                border: self.get_border_style(&style, Color::Mid),
                 ..Default::default()
             },
             widget::button::Status::Disabled => {
@@ -758,10 +1339,10 @@ impl LauncherTheme {
                             (1.0, Color::SecondDark),
                         ])
                     } else if let StyleButton::FlatExtraDark = style {
-                        self.gradient_horizontal([
-                            (0.0, Color::Mid),
-                            (0.02, Color::SecondDark),
-                            (1.0, Color::Dark),
+                        self.gradient_horizontal_raw([
+                            (0.0, p),
+                            (0.03, self.get(Color::SecondDark)),
+                            (1.0, self.get(Color::Dark)),
                         ])
                     } else {
                         self.get_bg(color)
@@ -796,14 +1377,6 @@ impl LauncherTheme {
         colors: impl IntoIterator<Item = (f32, iced::Color)>,
     ) -> Background {
         self.gradient_raw(Radians(0.0), colors)
-    }
-
-    fn gradient_horizontal(&self, colors: impl IntoIterator<Item = (f32, Color)>) -> Background {
-        self.gradient_horizontal_raw(
-            colors
-                .into_iter()
-                .map(|(offset, color)| (offset, self.get(color))),
-        )
     }
 
     fn gradient_horizontal_raw(

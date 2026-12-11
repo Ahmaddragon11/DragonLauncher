@@ -59,7 +59,14 @@ pub struct Mod {
     pub class_id: i32,
     screenshots: Vec<CfScreenshot>,
     links: CfLinks,
+    #[serde(default)]
+    categories: Vec<CfModCategory>,
     // latestFiles: Vec<CurseforgeFile>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+struct CfModCategory {
+    name: String,
 }
 
 impl Mod {
@@ -221,12 +228,26 @@ pub struct Logo {
 #[derive(Deserialize)]
 pub struct CFSearchResult {
     pub data: Vec<Mod>,
+    #[serde(default)]
+    pub pagination: Option<CfPagination>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CfPagination {
+    #[serde(default)]
+    pub result_count: usize,
+    #[serde(default)]
+    pub total_count: usize,
 }
 
 impl CFSearchResult {
     pub async fn get_from_ids(ids: &[Arc<str>]) -> Result<Self, ModError> {
         if ids.is_empty() {
-            return Ok(Self { data: Vec::new() });
+            return Ok(Self {
+                data: Vec::new(),
+                pagination: None,
+            });
         }
 
         // Convert to JSON Array
@@ -261,14 +282,12 @@ pub struct CurseforgeBackend;
 
 impl Backend for CurseforgeBackend {
     async fn search(query: super::Query, offset: usize) -> Result<SearchResult, ModError> {
-        const TOTAL_DOWNLOADS: &str = "6";
-
         RATE_LIMITER.lock().await;
         let instant = Instant::now();
 
         let mut params = HashMap::from([
             ("gameId", get_mc_id().await?.to_string()),
-            ("sortField", TOTAL_DOWNLOADS.to_owned()),
+            ("sortField", query.sort.to_curseforge_sort_field().to_owned()),
             ("sortOrder", "desc".to_owned()),
             ("index", offset.to_string()),
         ]);
@@ -307,6 +326,16 @@ impl Backend for CurseforgeBackend {
         let response = send_request("mods/search", &params).await?;
         let response: CFSearchResult = serde_json::from_str(&response).json(response)?;
 
+        let total_hits = response
+            .pagination
+            .as_ref()
+            .filter(|p| p.total_count > 0)
+            .map(|p| p.total_count);
+        let reached_end = response.data.is_empty()
+            || response.pagination.as_ref().is_some_and(|p| {
+                p.result_count == 0 || offset.saturating_add(p.result_count) >= p.total_count
+            });
+
         Ok(SearchResult {
             mods: response
                 .data
@@ -320,6 +349,7 @@ impl Backend for CurseforgeBackend {
                     project_type: query_type_str.to_owned(),
                     icon_url: n.logo.map(|n| n.url),
                     backend: StoreBackendType::Curseforge,
+                    categories: n.categories.into_iter().map(|c| c.name).collect(),
                     gallery: n.screenshots.into_iter().map(GalleryItem::from).collect(),
                     urls: n.links.build_urls(),
                 })
@@ -327,8 +357,8 @@ impl Backend for CurseforgeBackend {
             start_time: instant,
             backend: StoreBackendType::Curseforge,
             offset,
-            // TODO: Check whether curseforge results have hit bottom
-            reached_end: false,
+            reached_end,
+            total_hits,
         })
     }
 
@@ -494,6 +524,7 @@ impl Backend for CurseforgeBackend {
                 .to_owned(),
             icon_url: query.data.logo.map(|n| n.url),
             backend: StoreBackendType::Curseforge,
+            categories: query.data.categories.into_iter().map(|c| c.name).collect(),
             gallery: query
                 .data
                 .screenshots
@@ -521,6 +552,7 @@ impl Backend for CurseforgeBackend {
                     .to_owned(),
                 icon_url: query.logo.map(|n| n.url),
                 backend: StoreBackendType::Curseforge,
+                categories: query.categories.into_iter().map(|c| c.name).collect(),
                 gallery: query
                     .screenshots
                     .into_iter()

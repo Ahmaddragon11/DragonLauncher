@@ -57,11 +57,15 @@ impl Launcher {
                 if self.accounts.has_selected_offline()
                     && (self.config.username.is_empty() || self.config.username.contains(' '))
                 {
-                    // The Play button shows this as a tooltip, but keyboard
-                    // launches (Ctrl+Enter) bypass it; say it inline instead
-                    // of silently doing nothing.
+                    let is_ar = self.config.c_language() == "ar";
                     let text = if self.config.username.is_empty() {
-                        "Enter a username first to play offline."
+                        if is_ar {
+                            "أدخل اسم مستخدم أولًا للعب بدون إنترنت."
+                        } else {
+                            "Enter a username first to play offline."
+                        }
+                    } else if is_ar {
+                        "لا يمكن أن يحتوي اسم المستخدم على مسافات."
                     } else {
                         "Your offline username can't contain spaces."
                     };
@@ -101,6 +105,10 @@ impl Launcher {
     }
 
     pub fn launch_game(&mut self, account_data: Option<AccountData>) -> Task<Message> {
+        let Some(instance) = self.selected_instance.as_ref() else {
+            self.is_launching_game = false;
+            return Task::none();
+        };
         let username = if let Some(account_data) = &account_data {
             // Logged in account
             account_data.nice_username.clone()
@@ -118,7 +126,7 @@ impl Launcher {
         let global_settings = self.config.global_settings.clone();
         let extra_java_args = self.config.extra_java_args.clone().unwrap_or_default();
 
-        let instance_name = self.instance().name.clone();
+        let instance_name = instance.name.clone();
         Task::perform(
             ql_instances::launch(
                 instance_name,
@@ -318,14 +326,15 @@ impl Launcher {
         match message {
             SidebarMessage::Resize(ratio) => {
                 if let State::Launch(menu) = &mut self.state {
-                    let window_width = self.window_state.size.0;
+                    let window_width = self.window_state.size.0.max(1.0);
                     // `ratio` is the left pane's fraction; in RTL the sidebar
                     // is the right pane, so invert to get its width fraction.
                     let sidebar_ratio = if menu.sidebar_rtl { 1.0 - ratio } else { ratio };
                     let sidebar_px = sidebar_ratio * window_width;
+                    let max_px = (window_width - SIDEBAR_LIMIT_RIGHT).max(SIDEBAR_LIMIT_LEFT);
                     menu.resize_sidebar(
-                        sidebar_px.clamp(SIDEBAR_LIMIT_LEFT, window_width - SIDEBAR_LIMIT_RIGHT)
-                            / window_width,
+                        (sidebar_px.clamp(SIDEBAR_LIMIT_LEFT, max_px) / window_width)
+                            .clamp(0.1, 0.8),
                     );
                 }
             }

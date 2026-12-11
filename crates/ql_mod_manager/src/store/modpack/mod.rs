@@ -85,7 +85,7 @@ pub async fn install_modpack(
                 sender.cloned(),
             ))
             .await
-            .map(|n| if n.is_empty() { None } else { Some(n) })
+            .map(Some)
             .map_err(PackError::Mod);
         }
         return Err(PackError::NoBackendFound);

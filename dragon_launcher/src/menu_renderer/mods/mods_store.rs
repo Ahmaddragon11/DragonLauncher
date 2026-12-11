@@ -2,140 +2,252 @@ use std::sync::Arc;
 
 use iced::{
     Alignment, Length,
-    widget::{self, column, row},
+    widget::{self, column, horizontal_space, row},
 };
 use ql_core::Loader;
-use ql_mod_manager::store::{Category, ModId, QueryType, SearchMod, StoreBackendType};
+use ql_mod_manager::store::{Category, ModId, QueryType, SearchMod, SearchSort, StoreBackendType};
 
 use crate::{
     icons,
     menu_renderer::{
-        Column, Element, barthin, button_with_icon,
-        mods::description::view_project_description_lang, onboarding::IMG_LOGO, tooltip, tr,
-        tsubtitle,
+        Column, Element, FONT_MONO, barthin, button_with_icon,
+        mods::description::view_project_description_lang, onboarding::IMG_LOGO, tr, tsubtitle,
     },
     state::{
         ImageState, InstallModsMessage, ManageModsMessage, MenuModsDownload, Message,
         ModCategoryState, ModOperation,
     },
-    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+    stylesheet::{color::Color, styles::LauncherTheme},
 };
 
-const MOD_HEIGHT: u16 = 55;
+fn query_type_label(qt: QueryType, lang: &str) -> &'static str {
+    match qt {
+        QueryType::Mods => tr(lang, "Mods", "المودات"),
+        QueryType::ModPacks => tr(lang, "Modpacks", "حزم المودات"),
+        QueryType::ResourcePacks => tr(lang, "Resource Packs", "حزم الموارد"),
+        QueryType::Shaders => tr(lang, "Shaders", "الشيدرز"),
+        QueryType::DataPacks => tr(lang, "Data Packs", "حزم البيانات"),
+    }
+}
+
+fn is_resolution_slug(slug: &str) -> bool {
+    matches!(
+        slug,
+        "8x-" | "8x" | "16x" | "32x" | "48x" | "64x" | "128x" | "256x" | "512x+" | "512x"
+    )
+}
+
+fn truncate_str(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let prefix: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{prefix}…")
+    } else {
+        prefix
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LocalizedSort {
+    sort: SearchSort,
+    is_ar: bool,
+}
+
+impl std::fmt::Display for LocalizedSort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let lang = if self.is_ar { "ar" } else { "en" };
+        f.write_str(self.sort.label(lang))
+    }
+}
 
 impl MenuModsDownload {
     /// Renders the main store page, with the search bar,
-    /// back button and list of searched mods.
+    /// back button, filter sidebar, and 2-column responsive mod card grid.
     fn view_main<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Element<'a> {
-        column![
-            self.get_top_bar(),
+        let body = if self.ui_lang == "ar" {
+            row![
+                self.mods_display(images, tick_timer),
+                widget::vertical_rule(1).style(barthin),
+                self.get_side_panel(tick_timer),
+            ]
+        } else {
             row![
                 self.get_side_panel(tick_timer),
-                self.mods_display(images, tick_timer)
+                widget::vertical_rule(1).style(barthin),
+                self.mods_display(images, tick_timer),
             ]
+        };
+
+        column![
+            self.get_top_bar(),
+            widget::horizontal_rule(1).style(barthin),
+            body.height(Length::Fill)
         ]
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
     }
 
     fn get_top_bar(&self) -> widget::Container<'_, Message, LauncherTheme> {
+        let is_modrinth = self.backend == StoreBackendType::Modrinth;
+        let is_cf = self.backend == StoreBackendType::Curseforge;
+
+        let search_bar = widget::stack!(
+            widget::text_input(
+                tr(
+                    &self.ui_lang,
+                    "Search by name or keyword...",
+                    "ابحث بالاسم أو كلمة مفتاحية...",
+                ),
+                &self.query,
+            )
+            .size(14)
+            .padding([9, 14])
+            .on_input(|n| InstallModsMessage::SearchInput(n).into()),
+            column![
+                widget::Row::new()
+                    .push_maybe((!self.query.is_empty()).then(|| {
+                        widget::button(icons::close_s(10))
+                            .padding([4, 8])
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(InstallModsMessage::SearchInput(String::new()).into())
+                    }))
+                    .align_y(Alignment::Center)
+                    .height(Length::Fill)
+            ]
+            .padding(5)
+            .width(Length::Fill)
+            .align_x(Alignment::End)
+        );
+
+        let store_toggle = widget::container(
+            row![
+                widget::button(widget::text("Modrinth").size(13))
+                    .padding([6, 14])
+                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_modrinth))
+                    .on_press(InstallModsMessage::ChangeBackend(StoreBackendType::Modrinth).into()),
+                widget::button(widget::text("CurseForge").size(13))
+                    .padding([6, 14])
+                    .style(move |t: &LauncherTheme, s| t.style_button_amber_pill(s, is_cf))
+                    .on_press(
+                        InstallModsMessage::ChangeBackend(StoreBackendType::Curseforge).into(),
+                    ),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        )
+        .padding(3)
+        .style(LauncherTheme::style_card_inner);
+
         widget::container(
             row![
-                button_with_icon(icons::back_s(12), tr(&self.ui_lang, "Back", "رجوع"), 13)
-                    .padding([5, 8])
+                button_with_icon(icons::back_s(13), tr(&self.ui_lang, "Back", "رجوع"), 14)
+                    .padding([8, 14])
+                    .style(LauncherTheme::style_button_glass)
                     .on_press(ManageModsMessage::Open.into()),
-                widget::text_input(
-                    tr(
-                        &self.ui_lang,
-                        "Search by name or keyword...",
-                        "ابحث بالاسم أو كلمة مفتاحية...",
-                    ),
-                    &self.query,
-                )
-                .size(14)
-                .on_input(|n| InstallModsMessage::SearchInput(n).into()),
+                widget::container(search_bar).width(Length::Fill),
                 widget::text(tr(&self.ui_lang, "Store:", "المتجر:"))
-                    .size(14)
+                    .size(13)
                     .style(tsubtitle)
                     .shaping(widget::text::Shaping::Advanced),
-                column![
-                    widget::radio(
-                        "Modrinth",
-                        StoreBackendType::Modrinth,
-                        Some(self.backend),
-                        |v| InstallModsMessage::ChangeBackend(v).into()
-                    )
-                    .text_size(10)
-                    .size(10),
-                    widget::radio(
-                        "CurseForge",
-                        StoreBackendType::Curseforge,
-                        Some(self.backend),
-                        |v| InstallModsMessage::ChangeBackend(v).into()
-                    )
-                    .text_size(10)
-                    .size(10),
-                ],
+                store_toggle,
             ]
             .align_y(Alignment::Center)
-            .spacing(10),
+            .spacing(12),
         )
         .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
-        .padding([5, 10])
+        .padding([10, 16])
     }
 
     fn mods_display<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Column<'a> {
-        let mods_list = self.get_mods_list(images, tick_timer);
+        let lang = &self.ui_lang;
+        let qt_label = query_type_label(self.query_type, lang);
+        let is_ar = lang == "ar";
 
-        // Results header: tells the user what they are looking at and how
-        // to open a result vs. installing it directly from the list.
         let results_header = self
             .results
             .as_ref()
             .filter(|results| !results.mods.is_empty())
             .map(|results| {
-                widget::container(
-                    widget::text(if self.ui_lang == "ar" {
-                        format!(
-                            "عدد النتائج: {} — انقر على نتيجة للتفاصيل، أو استخدم زر التنزيل للتثبيت المباشر",
-                            results.mods.len(),
-                        )
-                    } else {
-                        format!(
-                            "{} {} found — click a result for details, or use the download button to install it directly",
-                            results.mods.len(),
-                            self.query_type,
-                        )
-                    })
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                let display_count = results.total_hits.unwrap_or(results.mods.len());
+                let title = if is_ar {
+                    format!("{display_count} نتيجة في {qt_label}")
+                } else {
+                    format!("{display_count} {qt_label} found")
+                };
+
+                let sort_options: Vec<LocalizedSort> = SearchSort::ALL
+                    .iter()
+                    .copied()
+                    .map(|sort| LocalizedSort { sort, is_ar })
+                    .collect();
+                let sort_picker = widget::pick_list(
+                    sort_options,
+                    Some(LocalizedSort {
+                        sort: self.sort,
+                        is_ar,
+                    }),
+                    |s| InstallModsMessage::ChangeSort(s.sort).into(),
                 )
-                .padding([8, 10])
+                .text_shaping(widget::text::Shaping::Advanced)
+                .padding([6, 12]);
+
+                widget::container(
+                    row![
+                        column![
+                            widget::text(title)
+                                .size(18)
+                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                .shaping(widget::text::Shaping::Advanced),
+                            widget::text(tr(
+                                lang,
+                                "Click a card for full details, or press Install directly.",
+                                "انقر على البطاقة لعرض التفاصيل، أو اضغط تثبيت مباشرة.",
+                            ))
+                            .size(12)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                        ]
+                        .spacing(3),
+                        horizontal_space(),
+                        widget::text(tr(lang, "Sort by:", "الترتيب:"))
+                            .size(12)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                        sort_picker,
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                )
+                .padding([12, 16])
                 .width(Length::Fill)
-                .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
             });
+
+        let responsive_list: Element<'a> = widget::responsive(move |size| {
+            let two_cols = size.width >= 680.0;
+            widget::scrollable(self.get_mods_list(images, tick_timer, two_cols).padding([4, 16]))
+                .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
+                .id(widget::scrollable::Id::new(
+                    "MenuModsDownload:main:mods_list",
+                ))
+                .height(Length::Fill)
+                .width(Length::Fill)
+                .spacing(0)
+                .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into())
+                .into()
+        })
+        .into();
 
         self.mods_view_warnings()
             .push_maybe(self.background_downloads_banner(tick_timer))
             .push_maybe(results_header)
-            .push(
-                widget::scrollable(mods_list.spacing(5))
-                    .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
-                    .id(widget::scrollable::Id::new(
-                        "MenuModsDownload:main:mods_list",
-                    ))
-                    .height(Length::Fill)
-                    .width(Length::Fill)
-                    .spacing(0)
-                    .on_scroll(|viewport| InstallModsMessage::Scrolled(viewport).into()),
-            )
+            .push(responsive_list)
+            .width(Length::Fill)
+            .height(Length::Fill)
     }
 
     /// Persistent, non-blocking indicator for downloads/deletions
-    /// running in the background. The user can keep browsing here or
-    /// leave via Back — the work continues, Modrinth downloads can be
-    /// cancelled from here, and completion is reported on the main
-    /// menu if they have navigated away.
+    /// running in the background.
     fn background_downloads_banner<'a>(&'a self, tick_timer: usize) -> Option<Element<'a>> {
         if self.mods_download_in_progress.is_empty() {
             return None;
@@ -146,41 +258,32 @@ impl MenuModsDownload {
             .push(
                 widget::text(tr(
                     &self.ui_lang,
-                    "Running in the background:",
-                    "يعمل في الخلفية:",
+                    "Running in the background — you can keep browsing or go back:",
+                    "يعمل في الخلفية — يمكنك متابعة التصفح أو الرجوع:",
                 ))
                 .size(12)
-                .style(tsubtitle)
+                .style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                })
                 .shaping(widget::text::Shaping::Advanced),
             )
-            .push(
-                widget::text(tr(
-                    &self.ui_lang,
-                    "You can keep browsing or go back — these keep running.",
-                    "يمكنك متابعة التصفح أو الرجوع — ستستمر هذه العمليات.",
-                ))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
-            )
-            .spacing(4);
+            .spacing(6);
 
         for (id, (title, operation)) in &self.mods_download_in_progress {
-            // The Cancel button reuses `Download(index)`: the handler
-            // treats a press on an in-progress Modrinth download as a
-            // cancellation request.
             let cancel_button = match (id, operation) {
                 (ModId::Modrinth(_), ModOperation::Downloading) => self
                     .results
                     .as_ref()
                     .and_then(|results| results.mods.iter().position(|m| &m.get_id() == id))
                     .map(|i| {
-                        widget::button(widget::text(tr(&self.ui_lang, "Cancel", "إلغاء")).size(11))
-                            .padding([3, 8])
-                            .style(|t: &LauncherTheme, s| {
-                                t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
-                            })
-                            .on_press(InstallModsMessage::Download(i).into())
+                        widget::button(
+                            widget::text(tr(&self.ui_lang, "Cancel", "إلغاء"))
+                                .size(11)
+                                .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .padding([3, 10])
+                        .style(LauncherTheme::style_button_danger)
+                        .on_press(InstallModsMessage::Download(i).into())
                     }),
                 _ => None,
             };
@@ -190,9 +293,11 @@ impl MenuModsDownload {
                     ModOperation::Downloading => icons::download_s(12),
                     ModOperation::Deleting => icons::bin_s(12),
                 },
-                widget::text(format!("{}{dots}", &**title)).size(12),
+                widget::text(format!("{}{dots}", &**title))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
             ]
-            .spacing(4)
+            .spacing(8)
             .align_y(Alignment::Center)
             .push_maybe(cancel_button);
 
@@ -200,61 +305,67 @@ impl MenuModsDownload {
         }
 
         Some(
-            widget::container(column)
-                .padding([8, 10])
-                .width(Length::Fill)
-                .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark))
-                .into(),
+            widget::container(
+                widget::container(column)
+                    .padding([10, 14])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_card_accent),
+            )
+            .padding([8, 16])
+            .width(Length::Fill)
+            .into(),
         )
     }
 
     fn mods_view_warnings(&self) -> widget::Column<'static, Message, LauncherTheme> {
-        // WARN: various mod-related stuff
+        let warn_box = |msg: &'static str| {
+            widget::container(
+                widget::container(
+                    widget::text(msg)
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([10, 14])
+                .width(Length::Fill)
+                .style(LauncherTheme::style_badge_amber),
+            )
+            .padding([6, 16])
+            .width(Length::Fill)
+        };
+
         widget::Column::new()
             .push_maybe(
                 (self.query_type == QueryType::Shaders
                     && self.config.mod_type != Loader::OptiFine
-                    // Iris Shaders Mod
-                    && !self.mod_index.mods.contains_key(&ModId::Modrinth(Arc::from("YL57xq9U"))) // Modrinth ID
-                    && !self.mod_index.mods.contains_key(&ModId::Curseforge(Arc::from("455508")))) // CurseForge ID
-                .then_some(
-                    widget::container(
-                        widget::text(tr(
-                            &self.ui_lang,
-                            "No shader mod installed yet. To use shaders, install one of:\n- Fabric + Sodium + Iris (recommended), or\n- OptiFine",
-                            "لا يوجد مود شيدرز مثبّت بعد. لاستخدام الشيدرز ثبّت أحد:\n- Fabric + Sodium + Iris (موصى به) أو\n- OptiFine",
-                        ))
-                        .size(12)
-                        .shaping(widget::text::Shaping::Advanced)
-                    ).padding(10).width(Length::Fill).style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark)),
-                )
+                    && !self
+                        .mod_index
+                        .mods
+                        .contains_key(&ModId::Modrinth(Arc::from("YL57xq9U")))
+                    && !self
+                        .mod_index
+                        .mods
+                        .contains_key(&ModId::Curseforge(Arc::from("455508"))))
+                .then_some(warn_box(tr(
+                    &self.ui_lang,
+                    "No shader mod installed yet. Install Fabric + Sodium + Iris (recommended) or OptiFine to use shaders.",
+                    "لا يوجد مود شيدرز مثبّت بعد. ثبّت Fabric + Sodium + Iris (موصى به) أو OptiFine لاستخدام الشيدرز.",
+                ))),
             )
             .push_maybe(
-                (self.query_type == QueryType::Mods
-                    && self.config.mod_type.is_vanilla())
-                .then_some(
-                    widget::container(
-                        widget::text(
-                            tr(
-                                &self.ui_lang,
-                                "No mod loader installed yet. Install Fabric (recommended), Forge, Quilt or NeoForge from the Mods page to use mods.",
-                                "لا يوجد محمّل مودات مثبّت بعد. ثبّت Fabric (موصى به) أو Forge أو Quilt أو NeoForge من صفحة المودات.",
-                            )
-                        ).size(12)
-                    ).padding(10).width(Length::Fill).style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark)),
-                )
-            ).push_maybe((self.query_type == QueryType::Mods && self.version_json.is_legacy_version())
-                .then_some(
-                    widget::container(
-                        widget::text(
-                            tr(
-                                &self.ui_lang,
-                                "Heads up: installing mods for old Minecraft versions is experimental and may be broken.",
-                                "تنبيه: تثبيت المودات لإصدارات ماين كرافت القديمة تجريبي وقد يكون معطّلًا.",
-                            )
-                        ).size(12)
-                    ).padding(10).width(Length::Fill).style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark)),
-                )
+                (self.query_type == QueryType::Mods && self.config.mod_type.is_vanilla())
+                    .then_some(warn_box(tr(
+                        &self.ui_lang,
+                        "No mod loader installed yet. Install Fabric (recommended), Forge, Quilt or NeoForge from the Mods page to use mods.",
+                        "لا يوجد محمّل مودات مثبّت بعد. ثبّت Fabric (موصى به) أو Forge أو Quilt أو NeoForge من صفحة المودات.",
+                    ))),
+            )
+            .push_maybe(
+                (self.query_type == QueryType::Mods && self.version_json.is_legacy_version())
+                    .then_some(warn_box(tr(
+                        &self.ui_lang,
+                        "Heads up: installing mods for old Minecraft versions is experimental and may be broken.",
+                        "تنبيه: تثبيت المودات لإصدارات ماين كرافت القديمة تجريبي وقد يكون معطّلًا.",
+                    ))),
             )
     }
 
@@ -262,59 +373,68 @@ impl MenuModsDownload {
         &'_ self,
         tick_timer: usize,
     ) -> widget::Scrollable<'_, Message, LauncherTheme> {
-        // NOTE: downloads/deletions used to replace this whole panel
-        // with a "please wait before going back" trap. They now run in
-        // the background (see `background_downloads_banner`), so the
-        // filters and navigation stay available the whole time.
+        let lang = &self.ui_lang;
+        let nav_buttons = widget::column(QueryType::ALL.iter().map(|qt| {
+            let is_selected = *qt == self.query_type;
+            let icon = match qt {
+                QueryType::Mods => icons::download_s(13),
+                QueryType::ModPacks => icons::file_zip_s(13),
+                QueryType::ResourcePacks => icons::folder_s(13),
+                QueryType::Shaders => icons::globe_s(13),
+                QueryType::DataPacks => icons::file_s(13),
+            };
+            widget::button(
+                row![
+                    icon,
+                    widget::text(query_type_label(*qt, lang))
+                        .size(13)
+                        .shaping(widget::text::Shaping::Advanced),
+                ]
+                .spacing(9)
+                .align_y(Alignment::Center),
+            )
+            .width(Length::Fill)
+            .padding([9, 12])
+            .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_selected))
+            .on_press(InstallModsMessage::ChangeQueryType(*qt).into())
+            .into()
+        }))
+        .spacing(6);
+
         widget::scrollable(
             column![
-                row![
-                    icons::download_s(14),
-                    widget::text(tr(&self.ui_lang, "Content type", "نوع المحتوى"))
-                        .size(18)
-                        .shaping(widget::text::Shaping::Advanced)
-                ]
-                .align_y(Alignment::Center)
-                .spacing(5),
-                widget::text(tr(
-                    &self.ui_lang,
-                    "Choose what to browse: mods, modpacks, resource packs or shaders.",
-                    "اختر ما تريد تصفحه: مودات، مودباكات، ريسورس باكات أو شيدرز.",
-                ))
-                .size(11)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::column(QueryType::ALL.iter().map(|n| {
-                    widget::radio(n.to_string(), *n, Some(self.query_type), |v| {
-                        InstallModsMessage::ChangeQueryType(v).into()
-                    })
-                    .spacing(5)
-                    .text_size(14)
-                    .size(12)
-                    .into()
-                })),
-                widget::Space::with_height(5),
+                widget::text(tr(lang, "CONTENT TYPE", "نوع المحتوى"))
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+                nav_buttons,
+                widget::Space::with_height(4),
+                widget::horizontal_rule(1).style(barthin),
+                widget::Space::with_height(4),
                 self.categories.view(
                     self.backend,
                     self.force_open_source,
                     tick_timer,
-                    &self.ui_lang,
+                    lang,
                     self.query_type,
                 ),
             ]
-            .spacing(5)
-            .padding(10),
+            .spacing(8)
+            .padding(14),
         )
-        .width(180)
+        .width(220)
         .height(Length::Fill)
         .style(LauncherTheme::style_scrollable_flat_extra_dark)
     }
 
-    fn get_mods_list<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Column<'a> {
+    fn get_mods_list<'a>(
+        &'a self,
+        images: &'a ImageState,
+        tick_timer: usize,
+        two_cols: bool,
+    ) -> Column<'a> {
         if let Some(results) = self.results.as_ref() {
             if results.mods.is_empty() {
-                // With an empty query the button retries the search;
-                // with one it clears it (which re-searches unfiltered).
                 let (action_label, action_message) = if self.query.is_empty() {
                     (
                         tr(&self.ui_lang, "Retry search", "إعادة البحث"),
@@ -327,170 +447,316 @@ impl MenuModsDownload {
                     )
                 };
                 column![
-                    widget::image(IMG_LOGO.clone()).width(64),
-                    widget::text(tr(&self.ui_lang, "No results found.", "لا توجد نتائج."))
-                        .size(16)
-                        .shaping(widget::text::Shaping::Advanced),
-                    widget::text(tr(
-                        &self.ui_lang,
-                        "Try a different search term, switch content type, or clear some filters in the side panel.",
-                        "جرّب كلمة بحث مختلفة، أو غيّر نوع المحتوى، أو ألغِ بعض الفلاتر من اللوحة الجانبية.",
-                    ))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
+                    widget::container(
+                        column![
+                            widget::image(IMG_LOGO.clone()).width(72),
+                            widget::text(tr(&self.ui_lang, "No results found.", "لا توجد نتائج."))
+                                .size(17)
+                                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                .shaping(widget::text::Shaping::Advanced),
+                            widget::text(tr(
+                                &self.ui_lang,
+                                "Try a different search term, switch content type, or clear some filters in the side panel.",
+                                "جرّب كلمة بحث مختلفة، أو غيّر نوع المحتوى، أو ألغِ بعض الفلاتر من اللوحة الجانبية.",
+                            ))
+                            .size(12)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                            widget::button(
+                                widget::text(action_label)
+                                    .size(13)
+                                    .shaping(widget::text::Shaping::Advanced)
+                            )
+                            .padding([8, 16])
+                            .style(LauncherTheme::style_button_primary)
+                            .on_press(action_message.into()),
+                        ]
+                        .spacing(10)
+                        .align_x(Alignment::Center),
+                    )
+                    .padding(32)
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center)
+                    .style(LauncherTheme::style_card),
                 ]
-                .spacing(5)
-                .padding(10)
-                .push(
-                    widget::button(widget::text(action_label).size(12))
-                        .padding([5, 10])
-                        .style(|t: &LauncherTheme, s| {
-                            t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
-                        })
-                        .on_press(action_message.into()),
-                )
             } else {
-                let mut list = widget::column(
-                    results
-                        .mods
-                        .iter()
-                        .enumerate()
-                        .map(|(i, hit)| self.view_mod_entry(i, hit, images, results.backend)),
-                )
-                .padding(5);
+                let mut list = if two_cols {
+                    let mut rows_col = widget::Column::new().spacing(12);
+                    let mut idx = 0;
+                    while idx < results.mods.len() {
+                        let left = self.view_mod_card(
+                            idx,
+                            &results.mods[idx],
+                            images,
+                            results.backend,
+                        );
+                        let right: Element<'a> = if idx + 1 < results.mods.len() {
+                            self.view_mod_card(
+                                idx + 1,
+                                &results.mods[idx + 1],
+                                images,
+                                results.backend,
+                            )
+                        } else {
+                            widget::Space::new(Length::Fill, Length::Shrink).into()
+                        };
+                        rows_col = rows_col.push(
+                            row![
+                                widget::container(left).width(Length::FillPortion(1)),
+                                widget::container(right).width(Length::FillPortion(1)),
+                            ]
+                            .spacing(12)
+                            .width(Length::Fill),
+                        );
+                        idx += 2;
+                    }
+                    rows_col
+                } else {
+                    widget::column(
+                        results
+                            .mods
+                            .iter()
+                            .enumerate()
+                            .map(|(i, hit)| self.view_mod_card(i, hit, images, results.backend)),
+                    )
+                    .spacing(10)
+                };
 
                 if self.is_loading_continuation {
                     let dots = ".".repeat((tick_timer % 3) + 1);
                     let loading = tr(&self.ui_lang, "Loading more", "جارٍ تحميل المزيد");
                     list = list.push(
-                        widget::text(format!("{loading}{dots}"))
-                            .size(12)
-                            .style(tsubtitle)
-                            .shaping(widget::text::Shaping::Advanced),
+                        widget::container(
+                            widget::text(format!("{loading}{dots}"))
+                                .size(13)
+                                .style(|t: &LauncherTheme| widget::text::Style {
+                                    color: Some(t.accent_primary()),
+                                })
+                                .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .padding([12, 0])
+                        .width(Length::Fill)
+                        .align_x(Alignment::Center),
                     );
                 }
 
-                list
+                list.push(widget::Space::with_height(16))
             }
-            .push(widget::horizontal_space())
         } else {
-            // Loading state: heading + hint + Retry + skeleton rows, so
-            // the screen isn't a blank void while the request is in
-            // flight (and a failed search can be retried from here —
-            // `SearchResult(Err)` no longer replaces this screen).
             let dots = ".".repeat((tick_timer % 3) + 1);
-            let loading = tr(&self.ui_lang, "Loading mods", "جارٍ تحميل المودات");
+            let loading = tr(&self.ui_lang, "Loading results", "جارٍ تحميل النتائج");
             let mut skeleton = widget::Column::new()
                 .push(
-                    widget::text(format!("{loading}{dots}"))
-                        .size(16)
-                        .shaping(widget::text::Shaping::Advanced),
-                )
-                .push(
-                    widget::text(tr(
-                        &self.ui_lang,
-                        "Fetching the latest results from the store. If this takes long, check your connection and tap Retry.",
-                        "جارٍ جلب أحدث النتائج من المتجر. إذا طال الانتظار، تحقق من اتصالك واضغط إعادة المحاولة.",
-                    ))
-                    .size(12)
-                    .style(tsubtitle)
-                    .shaping(widget::text::Shaping::Advanced),
-                )
-                .push(
-                    widget::button(
-                        widget::text(tr(&self.ui_lang, "Retry", "إعادة المحاولة")).size(12),
+                    widget::container(
+                        row![
+                            column![
+                                widget::text(format!("{loading}{dots}"))
+                                    .size(17)
+                                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                                    .shaping(widget::text::Shaping::Advanced),
+                                widget::text(tr(
+                                    &self.ui_lang,
+                                    "Fetching the latest projects from the store. If this takes long, check your connection and tap Retry.",
+                                    "جارٍ جلب أحدث المشاريع من المتجر. إذا طال الانتظار، تحقق من اتصالك واضغط إعادة المحاولة.",
+                                ))
+                                .size(12)
+                                .style(tsubtitle)
+                                .shaping(widget::text::Shaping::Advanced),
+                            ]
+                            .spacing(4)
+                            .width(Length::Fill),
+                            widget::button(
+                                widget::text(tr(&self.ui_lang, "Retry", "إعادة المحاولة"))
+                                    .size(13)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            )
+                            .padding([8, 16])
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(InstallModsMessage::SearchInput(self.query.clone()).into()),
+                        ]
+                        .spacing(12)
+                        .align_y(Alignment::Center),
                     )
-                    .padding([5, 10])
-                    .style(|t: &LauncherTheme, s| {
-                        t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
-                    })
-                    .on_press(InstallModsMessage::SearchInput(self.query.clone()).into()),
+                    .padding(16)
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_card),
                 )
-                .spacing(8)
-                .padding(10);
+                .spacing(12);
 
-            for _ in 0..5 {
-                skeleton = skeleton.push(
-                    widget::container(widget::Space::with_height(f32::from(MOD_HEIGHT)))
-                        .width(Length::Fill)
-                        .style(|n: &LauncherTheme| {
-                            n.style_container_sharp_box(0.0, Color::ExtraDark)
-                        }),
-                );
+            for _ in 0..3 {
+                let placeholder = || {
+                    widget::container(widget::Space::with_height(96))
+                        .width(Length::FillPortion(1))
+                        .style(LauncherTheme::style_card)
+                };
+                if two_cols {
+                    skeleton = skeleton.push(row![placeholder(), placeholder()].spacing(12));
+                } else {
+                    skeleton = skeleton.push(placeholder());
+                }
             }
 
             skeleton
         }
     }
 
-    /// Renders a single mod entry (and button) in the search results.
-    fn view_mod_entry<'a>(
+    /// Renders a single glass mod card (Mockup 3 style):
+    /// Icon left | Title + description + category pills middle | Gold downloads + Install CTA right.
+    fn view_mod_card<'a>(
         &'a self,
         i: usize,
         hit: &'a SearchMod,
         images: &'a ImageState,
         backend: StoreBackendType,
     ) -> Element<'a> {
-        let is_installed = self.mod_index.mods.contains_key(&hit.get_id())
-            || self
-                .mod_index
-                .mods
-                .values()
-                .any(|n| n.name == hit.title && n.project_source != backend);
-        let is_downloading = self
+        let mod_id = ModId::from_pair(&hit.id, backend);
+        let other_installed_id = self
+            .mod_index
+            .mods
+            .iter()
+            .find(|(_, n)| n.name == hit.title && n.project_source != backend)
+            .map(|(id, _)| id);
+
+        let is_installed =
+            self.mod_index.mods.contains_key(&mod_id) || other_installed_id.is_some();
+        let in_progress_op = self
             .mods_download_in_progress
-            .contains_key(&ModId::from_pair(&hit.id, backend));
+            .get(&mod_id)
+            .or_else(|| {
+                other_installed_id.and_then(|id| self.mods_download_in_progress.get(id))
+            })
+            .map(|(_, op)| *op);
 
-        let action_button: Element =
-            action_button(i, hit, is_installed, is_downloading, &self.ui_lang);
+        let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(52.0), Some(52.0)))
+            .width(60)
+            .height(60)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
 
-        row!(
-            action_button,
-            widget::button(
-                row![
-                    images.view(hit.icon_url.as_deref(), Some(32.0), Some(32.0)),
-                    column![
-                        widget::text(&*hit.title)
-                            .wrapping(widget::text::Wrapping::None)
-                            .shaping(widget::text::Shaping::Advanced)
-                            .height(19),
-                        widget::text(&hit.description)
-                            .wrapping(widget::text::Wrapping::None)
-                            .shaping(widget::text::Shaping::Advanced)
-                            .size(12)
-                            .style(tsubtitle),
-                    ]
-                    .spacing(2),
-                ]
-                .padding(8)
-                .spacing(16),
+        let desc_short = truncate_str(&hit.description, 108);
+
+        let tags_row: Option<Element<'a>> = (!hit.categories.is_empty()).then(|| {
+            widget::row(hit.categories.iter().take(3).enumerate().map(|(idx, cat)| {
+                let use_violet = idx % 2 == 1;
+                widget::container(
+                    widget::text(cat.as_str())
+                        .size(10)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([2, 7])
+                .style(move |t: &LauncherTheme| {
+                    if use_violet {
+                        t.style_badge_violet()
+                    } else {
+                        t.style_badge()
+                    }
+                })
+                .into()
+            }))
+            .spacing(5)
+            .wrap()
+            .into()
+        });
+
+        let title_row = row![
+            widget::text(&*hit.title)
+                .size(15)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
+                .wrapping(widget::text::Wrapping::None)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .push_maybe((is_installed && in_progress_op.is_none()).then(|| {
+            widget::container(
+                widget::text(tr(&self.ui_lang, "Installed", "مثبّت"))
+                    .size(10)
+                    .shaping(widget::text::Shaping::Advanced),
             )
-            .height(MOD_HEIGHT)
-            .width(Length::Fill)
-            .padding(0)
-            .on_press(InstallModsMessage::Click(i).into())
+            .padding([2, 7])
+            .style(LauncherTheme::style_badge_green)
+        }))
+        .spacing(6)
+        .align_y(Alignment::Center);
+
+        let info_col = column![
+            title_row,
+            widget::text(desc_short)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .push_maybe(tags_row)
+        .spacing(6)
+        .width(Length::Fill);
+
+        let clickable_body = widget::button(
+            row![icon, info_col]
+                .spacing(12)
+                .align_y(Alignment::Start)
+                .width(Length::Fill),
         )
-        .spacing(5)
+        .padding(0)
+        .width(Length::Fill)
+        .style(|t: &LauncherTheme, status| match status {
+            widget::button::Status::Hovered => widget::button::Style {
+                background: Some(iced::Background::Color(t.accent_primary().scale_alpha(0.06))),
+                text_color: t.get(Color::White),
+                border: iced::Border {
+                    color: iced::Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: 8.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            _ => widget::button::Style {
+                background: None,
+                text_color: t.get(Color::White),
+                border: iced::Border::default(),
+                shadow: iced::Shadow::default(),
+            },
+        })
+        .on_press(InstallModsMessage::Click(i).into());
+
+        let downloads_badge = row![
+            icons::download_s(11).style(|t: &LauncherTheme| widget::text::Style {
+                color: Some(t.accent_amber()),
+            }),
+            widget::text(format_downloads(hit.downloads))
+                .size(12)
+                .font(FONT_MONO)
+                .style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_amber()),
+                }),
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center);
+
+        let cta = action_cta(i, is_installed, in_progress_op, &self.ui_lang);
+
+        let right_col = column![downloads_badge, widget::Space::with_height(16), cta]
+            .spacing(8)
+            .align_x(Alignment::End);
+
+        widget::container(
+            row![clickable_body, right_col]
+                .spacing(12)
+                .align_y(Alignment::Start),
+        )
+        .padding(14)
+        .width(Length::Fill)
+        .style(LauncherTheme::style_card)
         .into()
     }
 
     pub fn view<'a>(&'a self, images: &'a ImageState, tick_timer: usize) -> Element<'a> {
-        // If we opened a mod (`self.opened_mod`) then
-        // render the mod description page.
-        // else render the main store page.
         let (Some(selection), Some(results)) = (self.opened_mod, &self.results) else {
             return self.view_main(images, tick_timer);
         };
         let Some(hit) = results.mods.get(selection) else {
             return self.view_main(images, tick_timer);
         };
-        // If a specific mod was selected, show the mod description page
         view_project_description_lang(
             Ok::<_, &str>(&self.description),
-            // The hit's own backend, not `self.backend`: they can differ
-            // if `results` is stale (e.g. a search completing after a
-            // backend switch), which would build a wrong-store mod link.
             results.backend,
             InstallModsMessage::BackToMainScreen,
             hit,
@@ -514,103 +780,182 @@ impl ModCategoryState {
             Ok(n) if n.is_empty() => {
                 let dots = ".".repeat((tick_timer % 3) + 1);
                 let loading = tr(lang, "Loading", "جارٍ التحميل");
-                widget::text(format!("{loading}{dots}")).into()
+                widget::text(format!("{loading}{dots}"))
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced)
+                    .into()
             }
-            Ok(n) => widget::column(n.iter().map(|n| self.view_category(n).into())).into(),
+            Ok(n) => {
+                // Separate resolution chips (e.g. 16x, 32x, 64x, 128x...) from normal categories
+                let mut res_chips: Vec<&Category> = Vec::new();
+                let mut regular_cats: Vec<&Category> = Vec::new();
+                for cat in n {
+                    if cat.is_usable && is_resolution_slug(&cat.slug) {
+                        res_chips.push(cat);
+                    } else if !cat.is_usable
+                        && cat.name.eq_ignore_ascii_case("resolutions")
+                        && !cat.children.is_empty()
+                    {
+                        for child in &cat.children {
+                            res_chips.push(child);
+                        }
+                    } else {
+                        regular_cats.push(cat);
+                    }
+                }
+
+                let mut col = widget::Column::new().spacing(8);
+                if !res_chips.is_empty() {
+                    col = col.push(
+                        widget::text(tr(lang, "Resolutions", "الدقّة"))
+                            .size(12)
+                            .style(|t: &LauncherTheme| t.style_text(Color::Light))
+                            .shaping(widget::text::Shaping::Advanced),
+                    );
+                    col = col.push(
+                        widget::row(res_chips.into_iter().map(|cat| {
+                            let selected = self.selected.contains(&cat.slug);
+                            let slug = cat.slug.clone();
+                            widget::button(
+                                widget::text(&cat.name)
+                                    .size(11)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            )
+                            .padding([4, 9])
+                            .style(move |t: &LauncherTheme, s| t.style_button_pill(s, selected))
+                            .on_press(InstallModsMessage::CategoriesToggle(slug).into())
+                            .into()
+                        }))
+                        .spacing(5)
+                        .wrap(),
+                    );
+                }
+                if !regular_cats.is_empty() {
+                    col = col.push(
+                        widget::column(regular_cats.into_iter().map(|c| self.view_category(c).into()))
+                            .spacing(4),
+                    );
+                }
+                col.into()
+            }
             Err(err) => column![
                 widget::text(err).size(12).style(tsubtitle),
-                // Re-selecting the current content type reloads both
-                // categories and search results.
-                widget::button(widget::text(tr(lang, "Retry", "إعادة المحاولة")).size(11))
-                    .padding([3, 8])
-                    .style(|t: &LauncherTheme, s| {
-                        t.style_button(s, StyleButton::SemiDarkBorder([true; 4]))
-                    })
-                    .on_press(InstallModsMessage::ChangeQueryType(query_type).into()),
+                widget::button(
+                    widget::text(tr(lang, "Retry", "إعادة المحاولة"))
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
+                )
+                .padding([5, 10])
+                .style(LauncherTheme::style_button_glass)
+                .on_press(InstallModsMessage::ChangeQueryType(query_type).into()),
             ]
-            .spacing(4)
+            .spacing(6)
             .into(),
         };
 
         let show_any_all = backend.can_pick_any_or_all();
-        let m = |n| InstallModsMessage::CategoriesUseAll(n).into();
+        let active_filters = self.selected.len() + usize::from(open_source);
 
         column![
             row![
-                icons::filter_s(14),
-                widget::text(tr(lang, "Filters:", "الفلاتر:"))
-                    .size(18)
-                    .shaping(widget::text::Shaping::Advanced)
+                icons::filter_s(13).style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                }),
+                widget::text(tr(lang, "FILTERS", "الفلاتر"))
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
             ]
-            // TODO
-            .push_maybe(show_any_all.then(|| {
-                widget::radio("All", true, Some(self.use_all), m)
-                    .spacing(4)
-                    .text_size(13)
-                    .size(11)
+            .push_maybe((active_filters > 0).then(|| {
+                widget::container(widget::text(active_filters.to_string()).size(10).font(FONT_MONO))
+                    .padding([1, 6])
+                    .style(LauncherTheme::style_badge)
             }))
+            .push(horizontal_space())
             .push_maybe(show_any_all.then(|| {
-                widget::radio("Any", false, Some(self.use_all), m)
-                    .spacing(4)
-                    .text_size(13)
-                    .size(11)
+                row![
+                    widget::button(
+                        widget::text(tr(lang, "All", "الكل"))
+                            .size(10)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding([2, 7])
+                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, self.use_all))
+                    .on_press(InstallModsMessage::CategoriesUseAll(true).into()),
+                    widget::button(
+                        widget::text(tr(lang, "Any", "أي"))
+                            .size(10)
+                            .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding([2, 7])
+                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, !self.use_all))
+                    .on_press(InstallModsMessage::CategoriesUseAll(false).into()),
+                ]
+                .spacing(3)
             }))
-            .spacing(5)
+            .spacing(6)
             .align_y(Alignment::Center),
-            widget::text(tr(
-                lang,
-                "Tick categories to narrow the results.",
-                "حدّد التصنيفات لتضييق النتائج."
-            ))
-            .size(11)
-            .style(tsubtitle)
-            .shaping(widget::text::Shaping::Advanced),
         ]
         .push_maybe(backend.can_filter_open_source().then(|| {
-            widget::checkbox("Open-source only", open_source)
-                .size(12)
-                .text_size(12)
-                .style(|n: &LauncherTheme, s| n.style_checkbox(s, Some(Color::SecondLight)))
-                .on_toggle(|n| InstallModsMessage::ForceOpenSource(n).into())
+            widget::checkbox(
+                tr(lang, "Open-source only", "مفتوح المصدر فقط"),
+                open_source,
+            )
+            .text_shaping(widget::text::Shaping::Advanced)
+            .size(13)
+            .text_size(12)
+            .style(|n: &LauncherTheme, s| n.style_checkbox(s, Some(Color::Light)))
+            .on_toggle(|n| InstallModsMessage::ForceOpenSource(n).into())
         }))
         .push(category_view)
-        .spacing(5)
+        .spacing(8)
     }
 
     fn view_category<'a>(&'a self, category: &'a Category) -> Column<'a> {
         widget::Column::new()
             .push_maybe(category.is_usable.then(|| {
                 widget::checkbox(&category.name, self.selected.contains(&category.slug))
+                    .text_shaping(widget::text::Shaping::Advanced)
                     .on_toggle(|_| {
                         InstallModsMessage::CategoriesToggle(category.slug.clone()).into()
                     })
-                    .size(12)
-                    .text_size(14)
-                    .style(|n: &LauncherTheme, s| n.style_checkbox(s, Some(Color::SecondLight)))
+                    .size(13)
+                    .text_size(13)
+                    .style(|n: &LauncherTheme, s| n.style_checkbox(s, Some(Color::Light)))
             }))
-            .push_maybe((!category.is_usable).then(|| widget::text(&category.name).size(14)))
-            .push(widget::stack!(
-                row![
-                    widget::Space::with_width(10),
-                    widget::column(
-                        category
-                            .children
-                            .iter()
-                            .map(|n| self.view_category(n).into())
-                    )
-                ],
-                widget::vertical_rule(1).style(barthin)
-            ))
+            .push_maybe((!category.is_usable).then(|| {
+                widget::text(&category.name)
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced)
+            }))
+            .push_maybe((!category.children.is_empty()).then(|| {
+                widget::stack!(
+                    row![
+                        widget::Space::with_width(10),
+                        widget::column(
+                            category
+                                .children
+                                .iter()
+                                .map(|n| self.view_category(n).into())
+                        )
+                        .spacing(3)
+                    ],
+                    widget::vertical_rule(1).style(barthin)
+                )
+            }))
+            .spacing(3)
     }
 }
 
 fn format_downloads(downloads: usize) -> String {
-    if downloads < 999 {
+    if downloads < 1_000 {
         downloads.to_string()
-    } else if downloads < 10000 {
-        format!("{:.1}K", downloads as f32 / 1000.0)
+    } else if downloads < 10_000 {
+        format!("{:.1}K", downloads as f32 / 1_000.0)
     } else if downloads < 1_000_000 {
-        format!("{}K", downloads / 1000)
+        format!("{}K", downloads / 1_000)
     } else if downloads < 10_000_000 {
         format!("{:.1}M", downloads as f32 / 1_000_000.0)
     } else {
@@ -618,67 +963,54 @@ fn format_downloads(downloads: usize) -> String {
     }
 }
 
-fn action_button(
+fn action_cta(
     i: usize,
-    hit: &SearchMod,
     is_installed: bool,
-    is_downloading: bool,
+    in_progress: Option<ModOperation>,
     lang: &str,
 ) -> Element<'static> {
-    const WIDTH: u16 = 40;
-
-    if is_installed && !is_downloading {
-        // Uninstall button - darker to respect theme
-        tooltip(
-            widget::button(
-                column![icons::bin()]
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-            )
-            .padding(10)
-            .width(WIDTH)
-            .height(MOD_HEIGHT)
-            .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::SemiDarkBorder([true; 4])))
-            .on_press(InstallModsMessage::Uninstall(i).into()),
-            tr(lang, "Uninstall", "إلغاء التثبيت"),
-            widget::tooltip::Position::FollowCursor,
+    if let Some(op) = in_progress {
+        let label = match op {
+            ModOperation::Deleting => tr(lang, "Removing...", "جارٍ الإزالة..."),
+            ModOperation::Downloading => tr(lang, "Installing...", "جارٍ التثبيت..."),
+        };
+        widget::button(
+            widget::text(label)
+                .size(12)
+                .shaping(widget::text::Shaping::Advanced),
         )
+        .padding([7, 12])
+        .style(LauncherTheme::style_button_glass)
+        .into()
+    } else if is_installed {
+        widget::button(
+            row![
+                icons::bin_s(12),
+                widget::text(tr(lang, "Uninstall", "إزالة"))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding([7, 12])
+        .style(LauncherTheme::style_button_danger)
+        .on_press(InstallModsMessage::Uninstall(i).into())
         .into()
     } else {
-        // Download button (tooltip mirrors the Uninstall button above)
-        tooltip(
-            widget::button(
-                widget::center(
-                    column![
-                        icons::download(),
-                        widget::text(if is_downloading {
-                            "...".to_owned()
-                        } else {
-                            format_downloads(hit.downloads)
-                        })
-                        .size(10)
-                        .style(tsubtitle),
-                    ]
-                    .spacing(5)
-                    .align_x(Alignment::Center),
-                )
-                .style(|_| widget::container::Style::default()),
-            )
-            .width(WIDTH)
-            .height(MOD_HEIGHT)
-            .padding(0)
-            .on_press_maybe((!is_downloading).then_some(InstallModsMessage::Download(i).into())),
-            if is_downloading {
-                tr(
-                    lang,
-                    "Downloading in the background…",
-                    "جارٍ التنزيل في الخلفية…",
-                )
-            } else {
-                tr(lang, "Download", "تنزيل")
-            },
-            widget::tooltip::Position::FollowCursor,
+        widget::button(
+            row![
+                icons::download_s(12),
+                widget::text(tr(lang, "Install", "تثبيت"))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
         )
+        .padding([7, 14])
+        .style(LauncherTheme::style_button_primary)
+        .on_press(InstallModsMessage::Download(i).into())
         .into()
     }
 }

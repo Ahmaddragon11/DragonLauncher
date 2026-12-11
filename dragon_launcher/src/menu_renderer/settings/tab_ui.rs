@@ -9,7 +9,7 @@ use crate::{
         Column, checkered_list, get_mode_selector, settings::get_theme_selector, tr, tsubtitle,
     },
     state::{LauncherSettingsMessage, MenuLauncherSettings, Message},
-    stylesheet::{styles::LauncherTheme, widgets::StyleButton},
+    stylesheet::styles::LauncherTheme,
 };
 
 const SETTING_WIDTH: u16 = 180;
@@ -24,9 +24,14 @@ impl MenuLauncherSettings {
 
         let ui_scale_apply = row![
             widget::horizontal_space(),
-            widget::button(widget::text(tr(lang, "Apply", "تطبيق")).size(12))
-                .padding([1.8, 5.0])
-                .on_press(LauncherSettingsMessage::UiScaleApply.into())
+            widget::button(
+                widget::text(tr(lang, "Apply", "تطبيق"))
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced)
+            )
+            .padding([4, 10])
+            .style(LauncherTheme::style_button_primary)
+            .on_press(LauncherSettingsMessage::UiScaleApply.into())
         ];
 
         let idle_fps = config.c_idle_fps();
@@ -38,13 +43,14 @@ impl MenuLauncherSettings {
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
-                    "Switch light/dark mode and color themes. Dragon Ember is the DragonLauncher default; try Jade Dragon, Obsidian Cyan, Void Violet or Blood Moon for distinctive dark looks.",
-                    "بدّل بين الوضع الفاتح/الداكن وثيمات الألوان. «جمرة التنين» هو الافتراضي؛ جرّب يشـم التنين أو سماوي الأوبسيديان أو بنفسجي الفراغ أو قمر الدم لمظهر داكن مميز.",
+                    "Switch light/dark mode and color themes. Dragon Aurora is the flagship obsidian-cyan default; try Dragon Ember, Jade Dragon, Obsidian Cyan, Void Violet or Blood Moon.",
+                    "بدّل بين الوضع الفاتح/الداكن وثيمات الألوان. «شفق التنين» هو الثيم الافتراضي الجديد؛ جرّب جمرة التنين أو يشم التنين أو سماوي الأوبسيديان أو بنفسجي الفراغ أو قمر الدم.",
                 ))
                 .size(12)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
-            ],
+            ]
+            .spacing(4),
 
             column![
                 row![
@@ -52,15 +58,15 @@ impl MenuLauncherSettings {
                         .shaping(widget::text::Shaping::Advanced),
                     get_mode_selector(config)
                 ]
-                .spacing(5)
+                .spacing(8)
                 .align_y(Alignment::Center),
-                widget::Space::with_height(5),
+                widget::Space::with_height(6),
                 row![
                     widget::text(tr(lang, "Theme:", "المظهر:"))
                         .shaping(widget::text::Shaping::Advanced),
                     get_theme_selector(lang).wrap()
                 ]
-                .spacing(5),
+                .spacing(8),
                 widget::text(tr(
                     lang,
                     "Each theme button previews its own colors. Switching to Arabic also mirrors the layout (sidebar on the right).",
@@ -69,21 +75,13 @@ impl MenuLauncherSettings {
                 .size(11)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
+                widget::Space::with_height(4),
                 row![
                     widget::text(tr(lang, "Language:", "اللغة:"))
                         .shaping(widget::text::Shaping::Advanced),
                     widget::button(widget::text("English").size(13))
-                        .padding([2, 4])
-                        .style(move |t: &LauncherTheme, s| {
-                            t.style_button(
-                                s,
-                                if lang == "ar" {
-                                    StyleButton::RoundDark
-                                } else {
-                                    StyleButton::Round
-                                },
-                            )
-                        })
+                        .padding([6, 14])
+                        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, lang != "ar"))
                         .on_press(
                             LauncherSettingsMessage::LanguagePicked("en".to_owned()).into()
                         ),
@@ -92,25 +90,16 @@ impl MenuLauncherSettings {
                             .size(13)
                             .shaping(widget::text::Shaping::Advanced)
                     )
-                    .padding([2, 4])
-                    .style(move |t: &LauncherTheme, s| {
-                        t.style_button(
-                            s,
-                            if lang == "ar" {
-                                StyleButton::Round
-                            } else {
-                                StyleButton::RoundDark
-                            },
-                        )
-                    })
+                    .padding([6, 14])
+                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, lang == "ar"))
                     .on_press(
                         LauncherSettingsMessage::LanguagePicked("ar".to_owned()).into()
                     ),
                 ]
-                .spacing(5)
+                .spacing(8)
                 .align_y(Alignment::Center),
             ]
-            .spacing(5),
+            .spacing(6),
             column![row![
                 row![widget::text(format!(
                     "{} ({:.2}x)  ",
@@ -131,35 +120,45 @@ impl MenuLauncherSettings {
                 ).step(0.1),
             ]
             .align_y(Alignment::Center)
-            .spacing(5)],
+            .spacing(8)],
 
             get_ui_opacity(config),
 
             column![
-                // TODO: This requires launcher restart
-                // widget::checkbox("Custom Window Decorations", !config.c_window_decorations()).on_toggle(|n| {
-                //     LauncherSettingsMessage::ToggleWindowDecorations(n).into()
-                // }),
-                // widget::text("Use custom window borders and close/minimize/maximize buttons").size(12),
-                // widget::Space::with_height(5),
-
-                widget::checkbox(tr(lang, "Antialiasing (UI) - Requires Restart", "تنعيم الحواف (الواجهة) - يتطلب إعادة تشغيل"), config.ui_antialiasing.unwrap_or(true))
-                    .on_toggle(|n| LauncherSettingsMessage::ToggleAntialiasing(n).into()),
+                widget::checkbox(
+                    tr(
+                        lang,
+                        "Antialiasing (UI) - Requires Restart",
+                        "تنعيم الحواف (الواجهة) - يتطلب إعادة تشغيل"
+                    ),
+                    config.ui_antialiasing.unwrap_or(true)
+                )
+                .text_shaping(widget::text::Shaping::Advanced)
+                .on_toggle(|n| LauncherSettingsMessage::ToggleAntialiasing(n).into()),
                 widget::text(tr(
                     lang,
                     "Makes text/menus crisper. Also nudges the launcher into using your dedicated GPU for the User Interface",
                     "يجعل النصوص والقوائم أوضح. ويدفع اللانشر لاستخدام كرت الشاشة المخصص للواجهة أيضًا",
                 ))
-                    .size(12).style(tsubtitle).shaping(widget::text::Shaping::Advanced),
-                widget::Space::with_height(5),
-
-                widget::checkbox(tr(lang, "Remember window size", "تذكّر حجم النافذة"), config.window.as_ref().is_none_or(|n| n.save_window_size))
-                    .on_toggle(|n| LauncherSettingsMessage::ToggleWindowSize(n).into()),
-                widget::Space::with_height(5),
-                widget::checkbox(tr(lang, "Remember last selected instance", "تذكّر آخر نسخة مختارة"), config.persistent.clone().unwrap_or_default().selected_remembered)
-                    .on_toggle(|n| LauncherSettingsMessage::ToggleInstanceRemembering(n).into()),
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+                widget::Space::with_height(6),
+                widget::checkbox(
+                    tr(lang, "Remember window size", "تذكّر حجم النافذة"),
+                    config.window.as_ref().is_none_or(|n| n.save_window_size)
+                )
+                .text_shaping(widget::text::Shaping::Advanced)
+                .on_toggle(|n| LauncherSettingsMessage::ToggleWindowSize(n).into()),
+                widget::Space::with_height(6),
+                widget::checkbox(
+                    tr(lang, "Remember last selected instance", "تذكّر آخر نسخة مختارة"),
+                    config.persistent.clone().unwrap_or_default().selected_remembered
+                )
+                .text_shaping(widget::text::Shaping::Advanced)
+                .on_toggle(|n| LauncherSettingsMessage::ToggleInstanceRemembering(n).into()),
             ]
-            .spacing(5),
+            .spacing(6),
 
             column![
                 row![

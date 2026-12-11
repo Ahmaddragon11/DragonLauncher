@@ -3,16 +3,16 @@ use crate::{
     menu_renderer::{
         CTXI_SIZE, Column, Element, back_to_launch_screen, barthin, button_with_icon, ctx_button,
         ctx_button_empty, ctx_button_icon, dots, offsetbox, onboarding::IMG_LOGO,
-        subbutton_with_icon, tr, tsubtitle, view_info_message,
+        subbutton_with_icon, tr, tsubtitle, view_info_message_lang,
     },
     message_handler::ForgeKind,
     state::{
         EditPresetsMessage, ExportModsTextMessage, ImageState, InstallFabricMessage,
         InstallModsMessage, InstallOptifineMessage, InstallPaperMessage, ManageJarModsMessage,
         ManageModsMessage, MenuEditMods, MenuEditModsModal, Message, ModDescriptionMessage,
-        ModListEntry, SelectedState,
+        SelectedState,
     },
-    stylesheet::{color::Color, styles::LauncherTheme, widgets::StyleButton},
+    stylesheet::{color::Color, styles::LauncherTheme},
 };
 use iced::{
     Alignment, Length,
@@ -21,7 +21,7 @@ use iced::{
 use ql_core::{Instance, InstanceKind, Loader, json::InstanceConfigJson};
 use ql_mod_manager::store::QueryType;
 
-pub const MODS_SIDEBAR_WIDTH: u16 = 190;
+pub const MODS_SIDEBAR_WIDTH: u16 = 210;
 
 mod entry;
 
@@ -40,26 +40,32 @@ impl MenuEditMods {
                     .shaping(widget::text::Shaping::Advanced),
                 progress.view()
             ]
-            .padding(10)
-            .spacing(10)
+            .padding(16)
+            .spacing(12)
             .into();
         }
 
         let menu_main = widget::Column::new()
-            .push_maybe(
-                self.ui_state
-                    .info_message
-                    .as_ref()
-                    .map(|n| view_info_message(n, ManageModsMessage::SetInfoMessage(None).into())),
-            )
+            .push_maybe(self.ui_state.info_message.as_ref().map(|n| {
+                view_info_message_lang(n, ManageModsMessage::SetInfoMessage(None).into(), &self.ui_lang)
+            }))
             .push_maybe(self.ui_state.info_message.as_ref().map(|_| {
-                widget::horizontal_rule(2)
+                widget::horizontal_rule(1)
                     .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1))
             }))
-            .push(row![
-                self.get_sidebar(selected_instance, tick_timer),
-                self.get_mod_list(images)
-            ]);
+            .push(if self.ui_lang == "ar" {
+                row![
+                    self.get_mod_list(images),
+                    widget::vertical_rule(1).style(barthin),
+                    self.get_sidebar(selected_instance, tick_timer),
+                ]
+            } else {
+                row![
+                    self.get_sidebar(selected_instance, tick_timer),
+                    widget::vertical_rule(1).style(barthin),
+                    self.get_mod_list(images),
+                ]
+            });
 
         self.render_overlays(selected_instance, window_height, menu_main)
     }
@@ -73,15 +79,19 @@ impl MenuEditMods {
         if self.ui_state.drag_and_drop_hovered {
             return widget::stack!(
                 menu_main,
-                widget::center(widget::button(
-                    widget::text(tr(
-                        &self.ui_lang,
-                        "Drag and drop mod files to add them",
-                        "اسحب ملفات المودات وأفلتها هنا لإضافتها",
-                    ))
-                    .size(20)
-                    .shaping(widget::text::Shaping::Advanced)
-                ))
+                widget::center(
+                    widget::container(
+                        widget::text(tr(
+                            &self.ui_lang,
+                            "Drag and drop mod files to add them",
+                            "اسحب ملفات المودات وأفلتها هنا لإضافتها",
+                        ))
+                        .size(20)
+                        .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding(24)
+                    .style(LauncherTheme::style_card_accent)
+                )
             )
             .into();
         }
@@ -136,7 +146,7 @@ impl MenuEditMods {
                             .is_some_and(|n| n.project_type == QueryType::Mods)
                             .then_some(ManageModsMessage::ToggleSelected.into())
                     ),
-                    ctx_button_icon(icons::bin_s(CTXI_SIZE), tr(&self.ui_lang, "Delete", "حذف"),)
+                    ctx_button_icon(icons::bin_s(CTXI_SIZE), tr(&self.ui_lang, "Delete", "حذف"))
                         .on_press(ManageModsMessage::DeleteSelected.into()),
                     ctx_button_icon(
                         icons::file_info_s(CTXI_SIZE),
@@ -148,8 +158,8 @@ impl MenuEditMods {
                 ]
                 .spacing(2),
                 *x,
-                y.clamp(0.0, window_height - 130.0),
-                150,
+                y.clamp(0.0, (window_height - 130.0).max(0.0)),
+                160,
             )
             .into(),
             Some(MenuEditModsModal::FolderMenu) => {
@@ -234,11 +244,12 @@ impl MenuEditMods {
         };
 
         let open_folders_btn = button_with_icon(
-            icons::folder_s(14),
+            icons::folder_s(13),
             tr(&self.ui_lang, "Open...", "فتح..."),
-            14,
+            13,
         )
         .padding(TOP_PADDING)
+        .style(LauncherTheme::style_button_glass)
         .on_press(
             ManageModsMessage::SetModal(
                 if let Some(MenuEditModsModal::FolderMenu) = self.ui_state.modal {
@@ -250,13 +261,14 @@ impl MenuEditMods {
             .into(),
         );
 
-        // .on_press(ManageModsMessage::AddFile(false).into())
         let add_file_btn = button_with_icon(
-            icons::file_s(14),
+            icons::file_s(13),
             tr(&self.ui_lang, "Add File...", "إضافة ملف..."),
-            14,
+            13,
         )
         .padding(TOP_PADDING)
+        .width(Length::Fill)
+        .style(LauncherTheme::style_button_glass)
         .on_press(
             ManageModsMessage::SetModal(
                 if let Some(MenuEditModsModal::AddFile) = self.ui_state.modal {
@@ -272,18 +284,20 @@ impl MenuEditMods {
             column![
                 column![
                     row![
-                        button_with_icon(icons::back_s(13), tr(&self.ui_lang, "Back", "رجوع"), 14,)
+                        button_with_icon(icons::back_s(13), tr(&self.ui_lang, "Back", "رجوع"), 13)
                             .padding(TOP_PADDING)
+                            .style(LauncherTheme::style_button_glass)
                             .on_press(back_to_launch_screen(None)),
                         open_folders_btn,
                     ]
-                    .spacing(5),
+                    .spacing(6),
                     add_file_btn,
                 ]
-                .spacing(5),
+                .spacing(6),
                 self.get_mod_installer_buttons(selected_instance.kind),
                 widget::text(tr(&self.ui_lang, "Content", "المحتوى"))
                     .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     &self.ui_lang,
@@ -295,25 +309,32 @@ impl MenuEditMods {
                 .shaping(widget::text::Shaping::Advanced),
                 column![
                     button_with_icon(
-                        icons::download_s(15),
+                        icons::download_s(14),
                         tr(&self.ui_lang, "Download Content...", "تنزيل محتوى..."),
-                        14,
+                        13,
                     )
+                    .padding([9, 12])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_button_primary)
                     .on_press(InstallModsMessage::Open.into()),
                     button_with_icon(
                         icons::file_jar(),
                         tr(&self.ui_lang, "Jarmod Patches", "باتشات Jarmod"),
-                        14,
+                        13,
                     )
+                    .padding([8, 12])
+                    .width(Length::Fill)
+                    .style(LauncherTheme::style_button_glass)
                     .on_press(ManageJarModsMessage::Open.into()),
                 ]
-                .spacing(5),
+                .spacing(6),
                 self.get_profiles_pane(selected_instance),
                 self.get_mod_update_pane(tick_timer),
             ]
-            .padding(10)
+            .padding(12)
             .spacing(10),
         )
+        .width(MODS_SIDEBAR_WIDTH)
         .style(LauncherTheme::style_scrollable_flat_dark)
         .height(Length::Fill)
     }
@@ -595,18 +616,21 @@ impl MenuEditMods {
     ) -> widget::Button<'static, Message, LauncherTheme> {
         widget::button(
             row![
-                icons::bin_s(14),
+                icons::bin_s(13),
                 widget::text(format!(
                     "{} {mod_type}",
                     tr(lang, "Uninstall", "إلغاء تثبيت")
                 ))
-                .size(14)
+                .size(13)
                 .shaping(widget::text::Shaping::Advanced)
             ]
             .align_y(Alignment::Center)
-            .spacing(11)
+            .spacing(8)
             .padding(2),
         )
+        .padding([7, 12])
+        .width(Length::Fill)
+        .style(LauncherTheme::style_button_danger)
         .on_press(Message::UninstallLoaderConfirm(
             Box::new(Message::UninstallLoaderStart),
             mod_type,
@@ -615,86 +639,106 @@ impl MenuEditMods {
 
     fn get_mod_list<'a>(&'a self, images: &'a ImageState) -> Element<'a> {
         if self.sorted_mods_list.is_empty() {
-            return column![
-                widget::image(IMG_LOGO.clone()).width(64),
-                widget::text(tr(&self.ui_lang, "No mods yet", "لا مودات بعد"))
-                    .size(18)
-                    .shaping(widget::text::Shaping::Advanced),
-                widget::text(tr(
-                    &self.ui_lang,
-                    "Download mods from the store, add your own files with \"Add File...\", or start with recommended mods.",
-                    "نزّل مودات من المتجر، أضف ملفاتك عبر «إضافة ملف...»، أو ابدأ بالمودات الموصى بها.",
-                ))
-                .size(12)
-                .style(tsubtitle)
-                .shaping(widget::text::Shaping::Advanced),
-                widget::button(
+            return widget::container(
+                column![
+                    widget::image(IMG_LOGO.clone()).width(72),
+                    widget::text(tr(&self.ui_lang, "No mods yet", "لا مودات بعد"))
+                        .size(18)
+                        .style(|t: &LauncherTheme| t.style_text(Color::White))
+                        .shaping(widget::text::Shaping::Advanced),
                     widget::text(tr(
                         &self.ui_lang,
-                        "View Recommended Mods",
-                        "عرض المودات الموصى بها",
+                        "Download mods from the store, add your own files with \"Add File...\", or start with recommended mods.",
+                        "نزّل مودات من المتجر، أضف ملفاتك عبر «إضافة ملف...»، أو ابدأ بالمودات الموصى بها.",
                     ))
-                    .size(14)
+                    .size(12)
+                    .style(tsubtitle)
                     .shaping(widget::text::Shaping::Advanced),
-                )
-                    .on_press(crate::state::RecommendedModMessage::Open.into())
-            ]
-            .spacing(10)
-            .padding(10)
+                    row![
+                        button_with_icon(
+                            icons::download_s(13),
+                            tr(&self.ui_lang, "Open Mod Store", "فتح متجر المودات"),
+                            14,
+                        )
+                        .padding([9, 16])
+                        .style(LauncherTheme::style_button_primary)
+                        .on_press(InstallModsMessage::Open.into()),
+                        widget::button(
+                            widget::text(tr(
+                                &self.ui_lang,
+                                "View Recommended Mods",
+                                "عرض المودات الموصى بها",
+                            ))
+                            .size(13)
+                            .shaping(widget::text::Shaping::Advanced),
+                        )
+                        .padding([9, 16])
+                        .style(LauncherTheme::style_button_glass)
+                        .on_press(crate::state::RecommendedModMessage::Open.into()),
+                    ]
+                    .spacing(10),
+                ]
+                .spacing(12)
+                .align_x(Alignment::Center),
+            )
+            .padding(32)
             .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
             .into();
         }
 
+        let hamburger_open = matches!(self.ui_state.modal, Some(MenuEditModsModal::Submenu));
         let hamburger_dropdown = widget::button(
             row![icons::lines_s(12)]
                 .align_y(Alignment::Center)
                 .padding(1),
-        );
-
-        let hamburger_dropdown = if let Some(MenuEditModsModal::Submenu) = self.ui_state.modal {
-            hamburger_dropdown.on_press(ManageModsMessage::SetModal(None).into())
+        )
+        .padding([6, 10])
+        .style(move |t: &LauncherTheme, s| t.style_button_pill(s, hamburger_open))
+        .on_press(if hamburger_open {
+            ManageModsMessage::SetModal(None).into()
         } else {
-            hamburger_dropdown
-                .on_press(ManageModsMessage::SetModal(Some(MenuEditModsModal::Submenu)).into())
-                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
-        };
+            ManageModsMessage::SetModal(Some(MenuEditModsModal::Submenu)).into()
+        });
 
         // Duplicate detection: same mod name present more than once
         // (e.g. two versions, or enabled + .disabled copies).
         let mut seen_names = std::collections::HashSet::new();
+        let mut seen_dups = std::collections::HashSet::new();
         let mut duplicate_names: Vec<String> = Vec::new();
         for entry in &self.sorted_mods_list {
             let key = entry.name().to_lowercase();
-            if !seen_names.insert(key.clone()) && !duplicate_names.contains(&key) {
+            if !seen_names.insert(key.clone()) && seen_dups.insert(key) {
                 duplicate_names.push(entry.name().to_owned());
             }
         }
 
         let warn_no_loader = self.file_data.config.mod_type.is_vanilla()
-            && self.sorted_mods_list.iter().any(|n| {
-                if let ModListEntry::Local(l) = n {
-                    l.1 == QueryType::Mods
-                } else {
-                    true
-                }
-            });
+            && self
+                .sorted_mods_list
+                .iter()
+                .any(|n| n.project_type() == QueryType::Mods);
 
         widget::container(
             column![
                 widget::Column::new()
                     .push_maybe(
-                        warn_no_loader.then_some(widget::container(
-                            widget::text(tr(
-                                &self.ui_lang,
-                                // WARN: No loader installed
-                                "You haven't installed any mod loader! Install Fabric/Forge/Quilt/NeoForge as per your mods",
-                                "لم تثبّت أي محمّل مودات! ثبّت Fabric/Forge/Quilt/NeoForge حسب موداتك",
-                            ))
-                            .size(12)
-                            .shaping(widget::text::Shaping::Advanced)
+                        warn_no_loader.then_some(
+                            widget::container(
+                                widget::text(tr(
+                                    &self.ui_lang,
+                                    "You haven't installed any mod loader! Install Fabric/Forge/Quilt/NeoForge as per your mods.",
+                                    "لم تثبّت أي محمّل مودات! ثبّت Fabric/Forge/Quilt/NeoForge حسب موداتك.",
+                                ))
+                                .size(12)
+                                .shaping(widget::text::Shaping::Advanced)
+                            )
+                            .padding([8, 12])
+                            .width(Length::Fill)
+                            .style(LauncherTheme::style_badge_amber)
                         )
-                        .width(Length::Fill)
-                        .style(|n: &LauncherTheme| n.style_container_sharp_box(0.0, Color::ExtraDark)))
                     )
                     .push_maybe((!duplicate_names.is_empty()).then_some(
                         widget::container(
@@ -715,28 +759,21 @@ impl MenuEditMods {
                             .size(12)
                             .shaping(widget::text::Shaping::Advanced),
                         )
+                        .padding([8, 12])
                         .width(Length::Fill)
-                        .style(|n: &LauncherTheme| {
-                            n.style_container_sharp_box(0.0, Color::ExtraDark)
-                        }),
+                        .style(LauncherTheme::style_badge_amber),
                     ))
                     .push(
                         row![
                             hamburger_dropdown,
-
-                            // Search button
                             widget::button(
                                 row![icons::search_s(12)]
                                     .align_y(Alignment::Center)
                                     .padding(1),
                             )
-                            .style(|t: &LauncherTheme, s| {
-                                t.style_button(s, if self.search.is_some() {
-                                    StyleButton::Round
-                                } else {
-                                    StyleButton::RoundDark
-                                })
-                            }).on_press(
+                            .padding([6, 10])
+                            .style(|t: &LauncherTheme, s| t.style_button_pill(s, self.search.is_some()))
+                            .on_press(
                                 if self.search.is_some() {
                                     ManageModsMessage::SetSearch(None).into()
                                 } else {
@@ -748,15 +785,12 @@ impl MenuEditMods {
                                     ])
                                 }
                             ),
-
                             subbutton_with_icon(
                                 icons::bin_s(12),
                                 tr(&self.ui_lang, "Delete", "حذف"),
                             )
+                            .style(LauncherTheme::style_button_glass)
                             .on_press_maybe((!self.selection.selected_mods.is_empty()).then_some(ManageModsMessage::DeleteSelected.into())),
-                            // Redundant?
-                            // subbutton_with_icon(icons::toggleoff_s(12), "Toggle")
-                            //     .on_press(ManageModsMessage::ToggleSelected.into()),
                             subbutton_with_icon(
                                 icons::deselectall_s(12),
                                 if matches!(self.selection.state, SelectedState::All) {
@@ -765,15 +799,14 @@ impl MenuEditMods {
                                     tr(&self.ui_lang, "Select All", "تحديد الكل")
                                 },
                             )
+                            .style(LauncherTheme::style_button_glass)
                             .on_press(ManageModsMessage::SelectAll.into()),
                         ]
-                        .spacing(5)
+                        .spacing(6)
+                        .align_y(Alignment::Center)
                         .wrap()
                     )
-                    // Content filter row
-                    .push(
-                        self.get_content_filters()
-                    )
+                    .push(self.get_content_filters())
                     .push(
                         if self.selection.selected_mods.is_empty() {
                             widget::text(tr(
@@ -803,20 +836,23 @@ impl MenuEditMods {
                             .shaping(widget::text::Shaping::Advanced)
                         }
                         .size(11)
-                        .style(|t: &LauncherTheme| t.style_text(Color::Mid))
+                        .style(|t: &LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_primary()),
+                        })
                     )
                     .push_maybe(self.search.as_ref().map(|search|
                         widget::text_input(
                             tr(&self.ui_lang, "Search installed mods...", "بحث المودات المثبّتة..."),
                             search,
                         )
-                        .size(14)
+                        .padding([7, 12])
+                        .size(13)
                         .on_input(|msg|
                             ManageModsMessage::SetSearch(Some(msg)).into()
                         )
                     ))
-                    .padding(10)
-                    .spacing(5),
+                    .padding(12)
+                    .spacing(8),
                 widget::responsive(|s| self.get_mod_list_contents(s, images)),
             ],
         )
@@ -830,18 +866,9 @@ impl MenuEditMods {
             is_selected: bool,
             filter: Option<QueryType>,
         ) -> widget::Button<'_, Message, LauncherTheme> {
-            widget::button(label.size(11))
-                .padding([3, 6])
-                .style(move |t: &LauncherTheme, s| {
-                    t.style_button(
-                        s,
-                        if is_selected {
-                            StyleButton::Round
-                        } else {
-                            StyleButton::RoundDark
-                        },
-                    )
-                })
+            widget::button(label.size(12))
+                .padding([5, 11])
+                .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_selected))
                 .on_press(Message::ManageMods(ManageModsMessage::SetContentFilter(
                     filter,
                 )))
@@ -852,8 +879,6 @@ impl MenuEditMods {
             self.content_filter.is_none(),
             None
         )]
-        // The launcher doesn't support datapacks yet, so
-        // not including that (only `INDEX_SUPPORTED`)
         .extend(QueryType::INDEX_SUPPORTED.iter().map(|filter| {
             let is_selected = self.content_filter.is_some_and(|n| n == *filter);
             let label = match filter {
@@ -870,7 +895,7 @@ impl MenuEditMods {
             )
             .into()
         }))
-        .spacing(5)
+        .spacing(6)
         .wrap()
         .into()
     }
@@ -880,48 +905,119 @@ impl MenuEditMods {
         size: iced::Size,
         images: &'a ImageState,
     ) -> Element<'a> {
-        widget::scrollable(widget::column(
-            self.sorted_mods_list
-                .iter()
-                .filter(|n| {
-                    if self.content_filter.is_some_and(|f| f != n.project_type()) {
-                        return false;
-                    }
-                    let Some(search) = &self.search else {
-                        return true;
-                    };
-                    n.name().to_lowercase().contains(&search.to_lowercase())
-                })
-                .map(|mod_list_entry| self.render_mod_entry(mod_list_entry, size, images)),
-        ))
-        .direction(widget::scrollable::Direction::Both {
-            vertical: widget::scrollable::Scrollbar::new(),
-            horizontal: widget::scrollable::Scrollbar::new(),
-        })
-        .id(widget::scrollable::Id::new("MenuEditMods:mods"))
-        .on_scroll(|viewport| ManageModsMessage::ListScrolled(viewport.absolute_offset()).into())
-        .style(LauncherTheme::style_scrollable_flat_extra_dark)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        let search_lower = self.search.as_deref().map(str::to_lowercase);
+        let items: Vec<Element<'a>> = self
+            .sorted_mods_list
+            .iter()
+            .filter(|n| {
+                if self.content_filter.is_some_and(|f| f != n.project_type()) {
+                    return false;
+                }
+                let Some(search) = &search_lower else {
+                    return true;
+                };
+                n.name().to_lowercase().contains(search)
+            })
+            .map(|mod_list_entry| self.render_mod_entry(mod_list_entry, size, images))
+            .collect();
+
+        if items.is_empty() {
+            let lang = &self.ui_lang;
+            let is_searching = self.search.as_deref().is_some_and(|s| !s.is_empty());
+            let card = widget::container(
+                column![
+                    widget::text(if is_searching {
+                        tr(lang, "No matching items found", "لم يتم العثور على نتائج مطابقة")
+                    } else {
+                        tr(lang, "Nothing installed in this category yet", "لا يوجد شيء مثبّت في هذا القسم بعد")
+                    })
+                    .size(16)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                    row![]
+                        .push_maybe(is_searching.then(|| {
+                            widget::button(
+                                widget::text(tr(lang, "Clear search", "مسح البحث"))
+                                    .size(13)
+                                    .shaping(widget::text::Shaping::Advanced),
+                            )
+                            .padding([7, 14])
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(ManageModsMessage::SetSearch(None).into())
+                        }))
+                        .push(
+                            button_with_icon(
+                                icons::download_s(13),
+                                tr(lang, "Browse Mod Store", "تصفح متجر المودات"),
+                                13,
+                            )
+                            .padding([7, 16])
+                            .style(LauncherTheme::style_button_primary)
+                            .on_press(InstallModsMessage::Open.into()),
+                        )
+                        .spacing(8),
+                ]
+                .spacing(12)
+                .align_x(Alignment::Center),
+            )
+            .padding(28)
+            .style(LauncherTheme::style_card);
+
+            return widget::center(card).width(Length::Fill).height(Length::Fill).into();
+        }
+
+        widget::scrollable(widget::column(items))
+            .direction(widget::scrollable::Direction::Both {
+                vertical: widget::scrollable::Scrollbar::new(),
+                horizontal: widget::scrollable::Scrollbar::new(),
+            })
+            .id(widget::scrollable::Id::new("MenuEditMods:mods"))
+            .on_scroll(|viewport| ManageModsMessage::ListScrolled(viewport.absolute_offset()).into())
+            .style(LauncherTheme::style_scrollable_flat_extra_dark)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     }
 }
 
 fn mod_profile_files(instance: &Instance) -> Vec<std::path::PathBuf> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+
+    type ProfileCache = HashMap<std::path::PathBuf, (Instant, Vec<std::path::PathBuf>)>;
+    static CACHE: LazyLock<Mutex<ProfileCache>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
     let dir = instance.get_dot_minecraft_path().join("modprofiles");
-    let Ok(read_dir) = std::fs::read_dir(&dir) else {
-        return Vec::new();
-    };
-    let mut files: Vec<std::path::PathBuf> = read_dir
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+    if let Ok(cache) = CACHE.lock()
+        && let Some((at, files)) = cache.get(&dir)
+        && at.elapsed() < Duration::from_secs(3)
+    {
+        return files.clone();
+    }
+
+    let files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .map(|read_dir| {
+            let mut list: Vec<std::path::PathBuf> = read_dir
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+                })
+                .collect();
+            list.sort();
+            list
         })
-        .collect();
-    files.sort();
+        .unwrap_or_default();
+
+    if let Ok(mut cache) = CACHE.lock() {
+        if cache.len() > 32 {
+            cache.clear();
+        }
+        cache.insert(dir, (Instant::now(), files.clone()));
+    }
     files
 }
 

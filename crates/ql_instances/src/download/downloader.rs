@@ -189,23 +189,34 @@ impl GameDownloader {
 
         let out_of = asset_index.objects.len();
         let bar = &indicatif::ProgressBar::new(out_of as u64);
-        let progress_num = &Mutex::new(0);
+        let progress_num = &std::sync::atomic::AtomicUsize::new(0);
+
+        // Pre-create unique two-char prefix subdirectories once before parallel downloads
+        let mut prefixes = std::collections::HashSet::with_capacity(256);
+        for asset in asset_index.objects.values() {
+            if asset.hash.len() >= 2 && asset.hash.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                prefixes.insert(&asset.hash[0..2]);
+            }
+        }
+        for prefix in prefixes {
+            let dir = assets_objects_path.join(prefix);
+            tokio::fs::create_dir_all(&dir).await.path(&dir)?;
+        }
 
         let results = asset_index.objects.values().map(|asset| async move {
             asset.download(assets_objects_path).await?;
 
-            let mut progress = progress_num.lock().await;
-            *progress += 1;
-
-            self.send_progress(
-                DownloadProgress::DownloadingAssets {
-                    progress: *progress,
-                    out_of,
-                },
-                true,
-            );
-
-            bar.inc(1);
+            let done = progress_num.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if done % 16 == 0 || done == out_of {
+                self.send_progress(
+                    DownloadProgress::DownloadingAssets {
+                        progress: done,
+                        out_of,
+                    },
+                    true,
+                );
+                bar.set_position(done as u64);
+            }
 
             Ok::<(), DownloadFileError>(())
         });

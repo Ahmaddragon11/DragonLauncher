@@ -17,7 +17,7 @@ use std::{
 pub mod discord_rpc;
 pub mod sidebar;
 
-pub const SIDEBAR_WIDTH: f32 = 0.33;
+pub const SIDEBAR_WIDTH: f32 = 0.23;
 const OPACITY: f32 = 0.9;
 
 /// Global launcher configuration stored in
@@ -199,11 +199,21 @@ impl LauncherConfig {
 
     pub async fn save(&self) -> Result<(), JsonFileError> {
         let config_path = LAUNCHER_DIR.join("config.json");
+        let tmp_path = LAUNCHER_DIR.join("config.json.tmp");
         let config = serde_json::to_string(&self).json_to()?;
 
-        tokio::fs::write(&config_path, config.as_bytes())
+        tokio::fs::write(&tmp_path, config.as_bytes())
             .await
-            .path(config_path)?;
+            .path(&tmp_path)?;
+        if let Err(err) = tokio::fs::rename(&tmp_path, &config_path).await {
+            // Fallback for platforms where rename over an existing file can fail
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            tokio::fs::write(&config_path, config.as_bytes())
+                .await
+                .path(&config_path)
+                .map_err(|_| err)
+                .path(config_path)?;
+        }
         Ok(())
     }
 
@@ -371,7 +381,7 @@ impl LauncherConfig {
         self.last_update_check = Some(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_secs(),
         );
     }
@@ -394,7 +404,7 @@ impl LauncherConfig {
         self.last_cleanup = Some(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_secs(),
         );
     }
@@ -543,6 +553,7 @@ pub enum AfterLaunchBehavior {
 }
 
 impl AfterLaunchBehavior {
+    #[allow(dead_code)]
     pub const fn desc(self) -> &'static str {
         match self {
             Self::CloseLauncher => "Close launcher",

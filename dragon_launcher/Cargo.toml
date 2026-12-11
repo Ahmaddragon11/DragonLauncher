@@ -7,8 +7,8 @@ authors = ["AHMADDRAGON"]
 description = "DragonLauncher: a simple, powerful Minecraft launcher by AHMADDRAGON"
 keywords = ["minecraft", "mc", "launcher", "game-tools", "modding"]
 license = "GPL-3.0-only"
-homepage = "https://github.com/AHMADDRAGON/DragonLauncher"
-repository = "https://github.com/AHMADDRAGON/DragonLauncher/"
+homepage = "https://github.com/Ahmaddragon11/DragonLauncher"
+repository = "https://github.com/Ahmaddragon11/DragonLauncher/"
 readme = "../README.md"
 categories = ["games"]
 
@@ -68,7 +68,6 @@ futures.workspace = true
 chrono.workspace = true  # Logging time/date
 pastey = "0.2.*"         # Icon widget macro
 rfd.workspace = true     # File picker
-constcat = "0.6"
 rand = "0.10"            # Instance folder unique id
 sysinfo.workspace = true # Dynamic min/max RAM allocation
 

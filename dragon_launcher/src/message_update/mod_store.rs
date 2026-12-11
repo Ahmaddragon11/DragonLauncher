@@ -5,7 +5,8 @@ use ql_core::{
     InstanceConfigJson, InstanceKind, IntoStringError, JsonFileError, err, json::VersionDetails,
 };
 use ql_mod_manager::store::{
-    self, ModId, ModIndex, ModrinthBackend, Query, QueryType, StoreBackendType, get_description,
+    self, ModId, ModIndex, ModrinthBackend, Query, QueryType, SearchSort, StoreBackendType,
+    get_description,
 };
 
 use crate::state::{
@@ -77,6 +78,9 @@ impl Launcher {
                             && search.offset > 0
                         {
                             results.mods.extend(search.mods);
+                            if search.total_hits.is_some() {
+                                results.total_hits = search.total_hits;
+                            }
                         } else {
                             menu.results = Some(search);
                             menu.scroll_offset = AbsoluteOffset::default();
@@ -117,10 +121,15 @@ impl Launcher {
                     }
                 }
             }
-            InstallModsMessage::Open => match block_on(self.open_mods_store()) {
-                Ok(task) => return task,
-                Err(err) => self.set_error(err),
-            },
+            InstallModsMessage::Open => {
+                if self.selected_instance.is_none() {
+                    return Task::none();
+                }
+                match block_on(self.open_mods_store()) {
+                    Ok(task) => return task,
+                    Err(err) => self.set_error(err),
+                }
+            }
             InstallModsMessage::TickDesc(update_msg) => {
                 if let State::ModsDownload(menu) = &mut self.state
                     && let Some(description) = &mut menu.description
@@ -154,33 +163,33 @@ impl Launcher {
             }
             InstallModsMessage::Click(i) => {
                 if let State::ModsDownload(menu) = &mut self.state {
+                    let Some(results) = &menu.results else {
+                        return Task::none();
+                    };
+                    let Some(hit) = results.mods.get(i) else {
+                        return Task::none();
+                    };
+                    let backend = results.backend;
+                    let id = ModId::from_pair(&hit.id, backend);
+                    let needs_fetch = !menu.mod_descriptions.contains_key(&id);
                     menu.opened_mod = Some(i);
                     menu.reload_description(&mut self.images);
-                    if let Some(results) = &menu.results {
-                        let hit = results.mods.get(i).unwrap();
-                        if !menu
-                            .mod_descriptions
-                            .contains_key(&ModId::from_pair(&hit.id, results.backend))
-                        {
-                            let backend = menu.backend;
-                            let id = ModId::from_pair(&hit.id, backend);
-
-                            let t1 = Task::perform(get_description(id.clone()), |n| {
-                                InstallModsMessage::LoadedDescription(n.strerr()).into()
-                            });
-                            let id2 = id.clone();
-                            let t2 = Task::perform(
-                                async move { store::get_info(&id2).await },
-                                move |n| {
-                                    let id = id.clone();
-                                    InstallModsMessage::LoadedExtendedInfo(
-                                        n.strerr().map(move |n| (id, n)),
-                                    )
-                                    .into()
-                                },
-                            );
-                            return Task::batch([t1, t2]);
-                        }
+                    if needs_fetch {
+                        let t1 = Task::perform(get_description(id.clone()), |n| {
+                            InstallModsMessage::LoadedDescription(n.strerr()).into()
+                        });
+                        let id2 = id.clone();
+                        let t2 = Task::perform(
+                            async move { store::get_info(&id2).await },
+                            move |n| {
+                                let id = id.clone();
+                                InstallModsMessage::LoadedExtendedInfo(
+                                    n.strerr().map(move |n| (id, n)),
+                                )
+                                .into()
+                            },
+                        );
+                        return Task::batch([t1, t2]);
                     }
                 }
             }
@@ -219,8 +228,15 @@ impl Launcher {
             InstallModsMessage::DownloadComplete(Ok((id, not_allowed))) => {
                 let internal_id = id.get_internal_id();
                 ModrinthBackend::clear_download_cancel(&internal_id);
+                let mut reload_index_task = Task::none();
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.mods_download_in_progress.remove(&id);
+                    if let Some(instance) = self.selected_instance.clone() {
+                        reload_index_task = Task::perform(
+                            async move { ModIndex::load(&instance).await },
+                            |n| InstallModsMessage::IndexUpdated(n.strerr()).into(),
+                        );
+                    }
                 } else if not_allowed.is_empty() {
                     // Finished in the background while the user was
                     // elsewhere. Don't reopen the store behind their
@@ -233,7 +249,7 @@ impl Launcher {
                 }
 
                 if not_allowed.is_empty() {
-                    return Task::none();
+                    return reload_index_task;
                 }
                 self.state = State::CurseforgeManualDownload(MenuCurseforgeManualDownload {
                     not_allowed,
@@ -266,6 +282,16 @@ impl Launcher {
                     return Task::batch([menu.search_store(is_server, 0), menu.load_categories()]);
                 }
             }
+            InstallModsMessage::ChangeSort(sort) => {
+                if let State::ModsDownload(menu) = &mut self.state
+                    && menu.sort != sort
+                {
+                    menu.sort = sort;
+                    menu.results = None;
+                    menu.scroll_offset = AbsoluteOffset::default();
+                    return menu.search_store(is_server, 0);
+                }
+            }
 
             InstallModsMessage::CategoriesLoaded(res) => {
                 if let State::ModsDownload(menu) = &mut self.state {
@@ -293,6 +319,9 @@ impl Launcher {
             }
 
             InstallModsMessage::InstallModpack(id) => {
+                let Some(selected_instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 // Run in the background like regular mod downloads
                 // instead of replacing the whole screen with a modal
                 // progress view (the old `ImportModpack` state trapped
@@ -323,8 +352,6 @@ impl Launcher {
                     );
                 }
 
-                let selected_instance = self.selected_instance.clone().unwrap();
-
                 let download_task = Task::perform(
                     async move {
                         store::download_mod(&id, &selected_instance, None)
@@ -336,10 +363,13 @@ impl Launcher {
                 return Task::batch([open_task, download_task]);
             }
             InstallModsMessage::Uninstall(index) => {
+                let Some(selected_instance) = self.selected_instance.clone() else {
+                    return Task::none();
+                };
                 let State::ModsDownload(menu) = &mut self.state else {
                     return Task::none();
                 };
-                let Some(results) = &mut menu.results else {
+                let Some(results) = &menu.results else {
                     return Task::none();
                 };
                 let Some(hit) = results.mods.get(index) else {
@@ -348,17 +378,34 @@ impl Launcher {
                 };
 
                 let mod_id = ModId::from_pair(&hit.id, results.backend);
-                let Some(progress) = menu.mods_download_in_progress.remove(&mod_id) else {
-                    return Task::none();
+
+                // If installed from the other store under the same name, find its actual ModId
+                let actual_id = if menu.mod_index.mods.contains_key(&mod_id) {
+                    mod_id.clone()
+                } else if let Some((existing_id, _)) = menu
+                    .mod_index
+                    .mods
+                    .iter()
+                    .find(|(_, cfg)| cfg.name == hit.title)
+                {
+                    existing_id.clone()
+                } else {
+                    mod_id.clone()
                 };
 
-                menu.mods_download_in_progress
-                    .insert(mod_id.clone(), (progress.0.clone(), ModOperation::Deleting));
-                let selected_instance = self.instance().clone();
+                if menu.mods_download_in_progress.contains_key(&actual_id)
+                    || menu.mods_download_in_progress.contains_key(&mod_id)
+                {
+                    return Task::none();
+                }
 
-                return Task::perform(store::delete_mods(vec![mod_id], selected_instance), |n| {
-                    InstallModsMessage::UninstallComplete(n.strerr()).into()
-                });
+                menu.mods_download_in_progress
+                    .insert(actual_id.clone(), (hit.title.clone(), ModOperation::Deleting));
+
+                return Task::perform(
+                    store::delete_mods(vec![actual_id], selected_instance),
+                    |n| InstallModsMessage::UninstallComplete(n.strerr()).into(),
+                );
             }
             InstallModsMessage::UninstallComplete(Ok(ids)) => {
                 if let State::ModsDownload(menu) = &mut self.state {
@@ -402,6 +449,7 @@ impl Launcher {
 
             backend: StoreBackendType::Modrinth,
             query_type: QueryType::Mods,
+            sort: SearchSort::default(),
             ui_lang: self.config.c_language().to_owned(),
             search_generation: 0,
         };
@@ -414,7 +462,9 @@ impl Launcher {
     }
 
     fn mod_download(&mut self, index: usize) -> Task<Message> {
-        let selected_instance = self.instance().clone();
+        let Some(selected_instance) = self.selected_instance.clone() else {
+            return Task::none();
+        };
         let State::ModsDownload(menu) = &mut self.state else {
             return Task::none();
         };
@@ -442,9 +492,7 @@ impl Launcher {
             return Task::none();
         }
 
-        let project_id = hit.id.clone();
-        let backend = menu.backend;
-        let id = ModId::from_pair(&project_id, backend);
+        let id = mod_id.clone();
 
         if let QueryType::ModPacks = menu.query_type {
             // Don't record progress yet: the confirm dialog replaces
@@ -499,6 +547,7 @@ impl MenuModsDownload {
             open_source: self.force_open_source,
             categories,
             categories_use_all: self.categories.use_all,
+            sort: self.sort,
         };
         Task::perform(store::search(query, offset, self.backend), |n| {
             InstallModsMessage::SearchResult(n.strerr()).into()

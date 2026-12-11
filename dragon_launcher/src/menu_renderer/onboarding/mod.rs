@@ -20,16 +20,19 @@ pub static IMG_LOGO: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(include_bytes!("../../../../assets/icon/dragon_logo.png").as_slice())
 });
 
+#[allow(dead_code)]
 pub static IMG_MOD_STORE: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(include_bytes!("../../../../assets/screenshots/mod_store.png").as_slice())
 });
 
+#[allow(dead_code)]
 pub static IMG_MOD_DESCRIPTION: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(
         include_bytes!("../../../../assets/screenshots/mod_description.png").as_slice(),
     )
 });
 
+#[allow(dead_code)]
 pub static IMG_MOD_MANAGE: LazyLock<Handle> = LazyLock::new(|| {
     Handle::from_bytes(include_bytes!("../../../../assets/screenshots/mod_manage.png").as_slice())
 });

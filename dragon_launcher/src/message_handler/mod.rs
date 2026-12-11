@@ -43,6 +43,7 @@ impl Launcher {
 
         let persistent = self.config.c_persistent();
         persistent.selected_instance = Some(instance.name.clone());
+        persistent.selected_instance_kind = Some(instance.kind);
         self.autosave.remove(&AutoSaveKind::LauncherConfig);
 
         self.load_logs();
@@ -71,7 +72,7 @@ impl Launcher {
             && let LaunchTab::Log = menu.tab
         {
             menu.log_state = Some(LogState {
-                content: iced::widget::text_editor::Content::with_text(&logs.log.join("\n")),
+                content: iced::widget::text_editor::Content::with_text(&logs.log.join("")),
             });
         } else {
             menu.log_state = None;
@@ -83,7 +84,10 @@ impl Launcher {
             return Task::none();
         };
 
-        let selected_instance = self.instance();
+        let Some(selected_instance) = self.selected_instance.clone() else {
+            return self.go_to_main_menu(None);
+        };
+        let kind = selected_instance.kind;
         let is_server = selected_instance.is_server();
         let deleted_instance_dir = selected_instance.get_instance_path();
 
@@ -93,10 +97,13 @@ impl Launcher {
         }
 
         self.unselect_instance();
-        self.go_to_main_menu(Some(InfoMessage::success(format!(
-            "Deleted {}",
-            if is_server { "Server" } else { "Instance" }
-        ))))
+        Task::batch([
+            self.go_to_main_menu(Some(InfoMessage::success(format!(
+                "Deleted {}",
+                if is_server { "Server" } else { "Instance" }
+            )))),
+            Task::perform(crate::state::get_entries(kind), Message::CoreListLoaded),
+        ])
     }
 
     pub fn unselect_instance(&mut self) {
@@ -108,11 +115,16 @@ impl Launcher {
     }
 
     pub fn go_to_edit_mods_menu(&mut self, msg: Option<InfoMessage>) -> Task<Message> {
+        if self.selected_instance.is_none() {
+            return Task::none();
+        }
         async fn inner(
             this: &mut Launcher,
             info_message: Option<InfoMessage>,
         ) -> Result<Task<Message>, String> {
-            let instance = this.selected_instance.as_ref().unwrap();
+            let Some(instance) = this.selected_instance.as_ref() else {
+                return Ok(Task::none());
+            };
 
             let config = InstanceConfigJson::read(instance).await.strerr()?;
             let details = Box::new(VersionDetails::load(instance).await.strerr()?);
@@ -142,15 +154,6 @@ impl Launcher {
                     check_handle: None,
                 },
                 ui_state: EditModsUiState {
-                    // If you wanna test stuff out...
-                    // info_message: Some(crate::state::ModInfoMessage {
-                    //     text: "Hello, World!".to_owned(),
-                    //     kind: crate::state::InfoMessageKind::AtPath(PathBuf::from("/home/mrmayman")),
-                    // }),
-                    // info_message: Some(crate::state::ModInfoMessage {
-                    //     text: "Hello, World!".to_owned(),
-                    //     kind: crate::state::InfoMessageKind::Success,
-                    // }),
                     info_message,
                     list_scroll: AbsoluteOffset::default(),
                     drag_and_drop_hovered: false,
@@ -181,11 +184,13 @@ impl Launcher {
     }
 
     pub fn install_forge(&mut self, kind: ForgeKind) -> Task<Message> {
+        let Some(instance) = self.selected_instance.clone() else {
+            return Task::none();
+        };
         let (f_sender, f_receiver) = std::sync::mpsc::channel();
         let (j_sender, j_receiver): (Sender<GenericProgress>, Receiver<GenericProgress>) =
             std::sync::mpsc::channel();
 
-        let instance = self.selected_instance.clone().unwrap();
         let instance2 = instance.clone();
 
         let task = Task::perform(
@@ -223,11 +228,14 @@ impl Launcher {
     fn load_modpack_from_path(&mut self, path: PathBuf) -> Task<Message> {
         let (sender, receiver) = std::sync::mpsc::channel();
 
+        let Some(selected_instance) = self.selected_instance.clone() else {
+            return Task::none();
+        };
         self.state = State::ImportModpack(ProgressBar::with_recv(receiver));
 
         Task::perform(
             ql_mod_manager::add_files(
-                self.selected_instance.clone().unwrap(),
+                selected_instance,
                 vec![path],
                 Some(sender),
                 QueryType::ModPacks,
@@ -237,11 +245,15 @@ impl Launcher {
     }
 
     fn load_jar_from_path(&mut self, path: &Path, filename: &str) {
-        let selected_instance = self.instance();
-        let new_path = selected_instance
-            .get_dot_minecraft_path()
-            .join("mods")
-            .join(filename);
+        let Some(selected_instance) = self.selected_instance.clone() else {
+            return;
+        };
+        let mods_dir = selected_instance.get_dot_minecraft_path().join("mods");
+        if let Err(err) = std::fs::create_dir_all(&mods_dir) {
+            self.set_error(format!("Couldn't create mods directory: {err}"));
+            return;
+        }
+        let new_path = mods_dir.join(filename);
         if *path != new_path
             && let Err(err) = std::fs::copy(path, &new_path)
         {

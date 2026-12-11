@@ -206,6 +206,75 @@ impl Category {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SearchSort {
+    #[default]
+    Popularity,
+    Relevance,
+    Downloads,
+    Updated,
+    Newest,
+}
+
+impl SearchSort {
+    pub const ALL: &'static [Self] = &[
+        Self::Popularity,
+        Self::Relevance,
+        Self::Downloads,
+        Self::Updated,
+        Self::Newest,
+    ];
+
+    #[must_use]
+    pub const fn to_modrinth_index(self) -> &'static str {
+        match self {
+            Self::Relevance => "relevance",
+            Self::Popularity => "follows",
+            Self::Downloads => "downloads",
+            Self::Updated => "updated",
+            Self::Newest => "newest",
+        }
+    }
+
+    #[must_use]
+    pub const fn to_curseforge_sort_field(self) -> &'static str {
+        match self {
+            Self::Relevance => "1",  // Featured / Relevance
+            Self::Popularity => "2", // Popularity
+            Self::Updated => "3",    // LastUpdated
+            Self::Downloads => "6",  // TotalDownloads
+            Self::Newest => "11",    // ReleasedDate
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self, lang: &str) -> &'static str {
+        if lang.len() == 2 && lang.as_bytes()[0] == b'a' && lang.as_bytes()[1] == b'r' {
+            match self {
+                Self::Popularity => "الأكثر شعبية",
+                Self::Relevance => "الأكثر صلة",
+                Self::Downloads => "الأكثر تنزيلاً",
+                Self::Updated => "الأحدث تحديثاً",
+                Self::Newest => "الأحدث إصداراً",
+            }
+        } else {
+            match self {
+                Self::Popularity => "Popularity",
+                Self::Relevance => "Relevance",
+                Self::Downloads => "Downloads",
+                Self::Updated => "Recently Updated",
+                Self::Newest => "Newest",
+            }
+        }
+    }
+}
+
+impl Display for SearchSort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.label("en"))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Query {
     pub name: String,
@@ -224,6 +293,7 @@ pub struct Query {
     /// Used if supported (modrinth supports it, curseforge doesn't).
     /// Use [`StoreBackendType::can_pick_any_or_all`] for checking this.
     pub categories_use_all: bool,
+    pub sort: SearchSort,
 }
 
 #[derive(Debug, Clone)]
@@ -233,6 +303,7 @@ pub struct SearchResult {
     pub start_time: Instant,
     pub offset: usize,
     pub reached_end: bool,
+    pub total_hits: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -246,6 +317,7 @@ pub struct SearchMod {
     pub icon_url: Option<String>,
     pub backend: StoreBackendType,
 
+    pub categories: Vec<String>,
     pub gallery: Vec<GalleryItem>,
     pub urls: Vec<(UrlKind, String)>,
 }

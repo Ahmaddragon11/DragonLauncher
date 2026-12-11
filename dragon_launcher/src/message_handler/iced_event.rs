@@ -184,6 +184,18 @@ impl Launcher {
                     MainMenuMessage::Modal(Some(LaunchModal::CommandPalette(String::new()))).into(),
                     Message::CoreFocusNext,
                 ]),
+                ("f", true, _, _, State::Launch(menu)) => {
+                    if matches!(menu.modal, Some(LaunchModal::SSearch(_))) {
+                        MainMenuMessage::Modal(None).into()
+                    } else {
+                        Message::Multiple(vec![
+                            MainMenuMessage::Modal(Some(LaunchModal::SSearch(String::new())))
+                                .into(),
+                            Message::CoreFocusNext,
+                        ])
+                    }
+                }
+                ("b", true, _, _, State::Launch(_)) => MainMenuMessage::ToggleSidebar.into(),
                 (",", true, _, _, State::Launch(_)) => {
                     LauncherSettingsMessage::Open(LauncherSettingsTab::default()).into()
                 }
@@ -280,13 +292,11 @@ impl Launcher {
                 Task::none()
             }
         } else if let State::EditJarMods(menu) = &mut self.state {
-            if extension == "jar" || extension == "zip" {
-                Self::load_jarmods_from_path(
-                    self.selected_instance.as_ref().unwrap(),
-                    path,
-                    filename,
-                    &mut menu.jarmods,
-                );
+            if (extension == "jar" || extension == "zip")
+                && let Some(selected) = self.selected_instance.as_ref()
+            {
+                Self::load_jarmods_from_path(selected, path, filename, &mut menu.jarmods);
+                self.autosave.remove(&AutoSaveKind::Jarmods);
             }
             Task::none()
         } else if let State::InstallOptifine(MenuInstallOptifine::Choosing { .. }) = &mut self.state
@@ -307,10 +317,9 @@ impl Launcher {
         filename: &str,
         jarmods: &mut JarMods,
     ) {
-        let new_path = selected_instance
-            .get_instance_path()
-            .join("jarmods")
-            .join(filename);
+        let dir = selected_instance.get_instance_path().join("jarmods");
+        let _ = std::fs::create_dir_all(&dir);
+        let new_path = dir.join(filename);
         if path != new_path {
             if let Err(err) = std::fs::copy(path, &new_path) {
                 err!("Couldn't drag and drop mod file in: {err}");
@@ -328,7 +337,7 @@ impl Launcher {
         let mut ret_to_mods = false;
         let mut ret_to_mod_store = false;
 
-        if affect && self.hide_submenu() {
+        if affect && self.hide_all_modals() {
             return (true, Task::none());
         }
 
@@ -393,7 +402,7 @@ impl Launcher {
             State::ModsDownload(menu) if menu.opened_mod.is_some() => {
                 ret_to_mod_store = true;
             }
-            State::ModsDownload(menu) if menu.mods_download_in_progress.is_empty() => {
+            State::ModsDownload(_) => {
                 ret_to_mods = true;
             }
             #[cfg(feature = "auto_update")]
@@ -407,7 +416,6 @@ impl Launcher {
             | State::EditMods(_)
             | State::Create(_)
             | State::ManagePresets(_)
-            | State::ModsDownload(_)
             | State::GenericMessage(_)
             | State::AccountLoginProgress(_)
             | State::ImportModpack(_)
@@ -444,7 +452,26 @@ impl Launcher {
         )
     }
 
+    /// Dismisses transient popups (context menus, dropdowns, command palette)
+    /// on background clicks, while keeping active sidebar search open.
     pub fn hide_submenu(&mut self) -> bool {
+        if let State::EditMods(menu) = &mut self.state {
+            if menu.ui_state.modal.is_some() {
+                menu.ui_state.modal = None;
+                return true;
+            }
+        } else if let State::Launch(menu) = &mut self.state
+            && let Some(modal) = &menu.modal
+            && !matches!(modal, LaunchModal::SSearch(_))
+        {
+            menu.modal = None;
+            return true;
+        }
+        false
+    }
+
+    /// Dismisses any active modal or search box (used by Escape key).
+    fn hide_all_modals(&mut self) -> bool {
         if let State::EditMods(menu) = &mut self.state {
             if menu.ui_state.modal.is_some() {
                 menu.ui_state.modal = None;

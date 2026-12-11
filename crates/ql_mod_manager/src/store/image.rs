@@ -53,18 +53,14 @@ pub async fn get_icon(url: String) -> Result<Output, String> {
         return Err("url is empty".to_owned());
     }
 
-    let mut is_svg = false;
+    let bytes = download_icon(&url).await.strerr()?;
+    let is_svg = looks_like_svg(&bytes, &url);
+    let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
 
-    let image = {
-        let bytes = download_icon(&url).await.strerr()?;
-        is_svg = looks_like_svg(&bytes, &url);
-        let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
-
-        if is_svg || is_gif {
-            bytes
-        } else {
-            resize_to_icon(&bytes).unwrap_or(bytes)
-        }
+    let image = if is_svg || is_gif {
+        bytes
+    } else {
+        resize_to_icon(&bytes).unwrap_or(bytes)
     };
 
     Ok(Output { url, image, is_svg })

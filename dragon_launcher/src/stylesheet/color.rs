@@ -8,7 +8,28 @@ pub struct Palette {
     white: [u8; 3],
 }
 
-// DragonLauncher default identity ("Dragon Ember"): warm charcoal + ember orange.
+// DragonLauncher flagship theme ("Dragon Aurora"): deep obsidian glass + electric cyan & violet.
+pub const DRAGON_AURORA_DARK: Palette = Palette {
+    extra_dark: [0x08, 0x0c, 0x16],
+    dark: [0x10, 0x17, 0x26],
+    second_dark: [0x1d, 0x2a, 0x44],
+    mid: [0x22, 0xd3, 0xee],
+    second_light: [0x94, 0xa3, 0xb8],
+    light: [0xe2, 0xe8, 0xf0],
+    white: [0xf8, 0xfa, 0xfc],
+};
+
+pub const DRAGON_AURORA_LIGHT: Palette = Palette {
+    extra_dark: [0xf8, 0xfa, 0xfc],
+    dark: [0xf1, 0xf5, 0xf9],
+    second_dark: [0xcb, 0xd5, 0xe1],
+    mid: [0x08, 0x91, 0xb2],
+    second_light: [0x47, 0x55, 0x69],
+    light: [0x1e, 0x29, 0x3b],
+    white: [0x0f, 0x17, 0x2a],
+};
+
+// Warm charcoal + ember orange ("Dragon Ember").
 pub const DRAGON_EMBER_DARK: Palette = Palette {
     extra_dark: [0x16, 0x0d, 0x0a],
     dark: [0x26, 0x16, 0x11],

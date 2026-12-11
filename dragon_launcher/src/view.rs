@@ -126,12 +126,13 @@ impl Launcher {
                     .into()
             }
             State::AccountLogin => view_account_login(self.config.c_language()),
-            State::EditMods(menu) => menu.view(
-                self.instance(),
-                self.tick_timer,
-                &self.images,
-                self.window_state.size.1,
-            ),
+            State::EditMods(menu) => {
+                if let Some(inst) = self.selected_instance.as_ref() {
+                    menu.view(inst, self.tick_timer, &self.images, self.window_state.size.1)
+                } else {
+                    widget::Space::new(Length::Fill, Length::Fill).into()
+                }
+            }
             State::Create(menu) => {
                 let kind = if let MenuCreateInstance::Choosing(MenuCreateInstanceChoosing {
                     kind,
@@ -157,7 +158,13 @@ impl Launcher {
                 no,
             } => view_confirm(msg1, msg2, yes, no, self.config.c_language()),
             State::Error { error } => view_error(error, self.config.c_language()),
-            State::InstallFabric(menu) => menu.view(self.instance(), self.tick_timer),
+            State::InstallFabric(menu) => {
+                if let Some(inst) = self.selected_instance.as_ref() {
+                    menu.view(inst, self.tick_timer)
+                } else {
+                    widget::Space::new(Length::Fill, Length::Fill).into()
+                }
+            }
             State::InstallJava => column![
                 widget::text(tr(
                     self.config.c_language(),
@@ -179,7 +186,13 @@ impl Launcher {
             State::InstallPaper(menu) => menu.view(self.tick_timer),
             State::ChangeLog => view_changelog(&self.config),
             State::Welcome(menu) => menu.view(&self.config),
-            State::EditJarMods(menu) => menu.view(self.instance()),
+            State::EditJarMods(menu) => {
+                if let Some(inst) = self.selected_instance.as_ref() {
+                    menu.view(inst)
+                } else {
+                    widget::Space::new(Length::Fill, Length::Fill).into()
+                }
+            }
             State::ImportModpack(progress) => column![
                 widget::text(tr(
                     self.config.c_language(),
@@ -247,22 +260,19 @@ impl Launcher {
         const ICON_SIZE: u16 = 11;
 
         fn win_button(icon: widget::Text<'_, LauncherTheme>, m: Message) -> Element<'_> {
-            widget::mouse_area(
-                row![
-                    widget::button(
-                        row![icon.style(|t: &LauncherTheme| t.style_text(Color::Mid))]
-                            .align_y(Alignment::Center)
-                            .padding([4, 12]),
-                    )
-                    .padding(0)
-                    .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
-                    .on_press(m.clone())
-                ]
-                .height(Length::Fill)
-                .align_y(Alignment::Center)
-                .padding([3.0, 1.5]),
-            )
-            .on_release(m)
+            row![
+                widget::button(
+                    row![icon.style(|t: &LauncherTheme| t.style_text(Color::Mid))]
+                        .align_y(Alignment::Center)
+                        .padding([4, 12]),
+                )
+                .padding(0)
+                .style(|t: &LauncherTheme, s| t.style_button(s, StyleButton::RoundDark))
+                .on_press(m)
+            ]
+            .height(Length::Fill)
+            .align_y(Alignment::Center)
+            .padding([3.0, 1.5])
             .into()
         }
 

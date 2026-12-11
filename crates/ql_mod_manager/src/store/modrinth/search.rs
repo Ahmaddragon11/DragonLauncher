@@ -9,7 +9,7 @@ pub async fn do_request(query: &Query, offset: usize) -> Result<Search, ModError
     const SEARCH_URL: &str = "https://api.modrinth.com/v2/search";
 
     let mut params = BTreeMap::from([
-        ("index", "relevance".to_owned()),
+        ("index", query.sort.to_modrinth_index().to_owned()),
         ("limit", "100".to_owned()),
         ("offset", offset.to_string()),
     ]);
@@ -29,6 +29,12 @@ pub async fn do_request(query: &Query, offset: usize) -> Result<Search, ModError
             "categories:'{}'",
             query.loader.to_modrinth_str()
         )]);
+    }
+    if query.server_side && matches!(query.kind, QueryType::Mods | QueryType::ModPacks) {
+        filters.push(vec![
+            "server_side:required".to_owned(),
+            "server_side:optional".to_owned(),
+        ]);
     }
     if query.open_source {
         filters.push(vec!["open_source:true".to_owned()]);
@@ -85,7 +91,8 @@ pub struct Search {
     pub hits: Vec<Entry>,
     // pub offset: usize,
     pub limit: usize,
-    // pub total_hits: usize,
+    #[serde(default)]
+    pub total_hits: usize,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -98,8 +105,10 @@ pub struct Entry {
     pub slug: String,
     pub project_type: String,
     // pub author: String,
-    // pub categories: Vec<String>,
-    // pub display_categories: Vec<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub display_categories: Vec<String>,
     // pub versions: Vec<String>,
     // pub follows: usize,
     // pub date_created: String,

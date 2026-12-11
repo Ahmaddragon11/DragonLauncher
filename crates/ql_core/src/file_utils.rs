@@ -2,7 +2,7 @@ use std::{
     collections::HashSet,
     ffi::OsStr,
     io::{Cursor, Write},
-    path::{Component, MAIN_SEPARATOR, Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::LazyLock,
 };
 
@@ -697,14 +697,13 @@ pub async fn zip_directory_to_bytes<P: AsRef<Path>>(dir: P) -> std::io::Result<V
         let relative_path = path
             .strip_prefix(base_path)
             .map_err(std::io::Error::other)?;
-        let mut name_in_zip = relative_path.to_string_lossy().to_string();
-        // .replace('\\', "/");
+        let mut name_in_zip = relative_path.to_string_lossy().replace('\\', "/");
 
         if path.is_dir() {
             // Add directory entries with trailing slash (required for Java jar loading)
             if !name_in_zip.is_empty() {
-                if !name_in_zip.ends_with(MAIN_SEPARATOR) {
-                    name_in_zip.push(MAIN_SEPARATOR);
+                if !name_in_zip.ends_with('/') {
+                    name_in_zip.push('/');
                 }
                 zip.start_file(name_in_zip, dir_options)?;
             }

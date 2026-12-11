@@ -772,6 +772,7 @@ pub struct MenuModsDownload {
 
     pub backend: StoreBackendType,
     pub query_type: QueryType,
+    pub sort: ql_mod_manager::store::SearchSort,
     pub force_open_source: bool,
     /// UI language captured when the store was opened ("en"/"ar").
     pub ui_lang: String,
@@ -868,6 +869,7 @@ pub enum SettingsOutmsg {
 pub enum LauncherSettingsTab {
     #[default]
     UserInterface,
+    #[allow(dead_code)]
     Presence,
     Launcher,
     Game,

@@ -12,12 +12,11 @@ use crate::{
     menu_renderer::{
         CTXI_SIZE, Element, FONT_MONO, ctx_button_icon, ctxbox, edition_icon_id,
         instance_icon_handle, instance_icon_id, offset, sidebar::drop_recv::drag_drop_receiver,
-        tr, underline,
-        underline_maybe,
+        tr,
     },
     state::{
-        EditInstanceMessage, LaunchModal, LaunchTab, Launcher, MainMenuMessage, MenuLaunch,
-        Message, SidebarMessage, State,
+        EditInstanceMessage, LaunchMessage, LaunchModal, LaunchTab, Launcher, MainMenuMessage,
+        ManageModsMessage, MenuLaunch, Message, SidebarMessage, State,
     },
     stylesheet::{
         color::Color,
@@ -55,6 +54,42 @@ impl NodeMode {
     }
 }
 
+/// Recursively checks whether a sidebar node matches a case-insensitive search query.
+pub(super) fn node_matches_search(node: &SidebarNode, query_lower: &str) -> bool {
+    if query_lower.is_empty() {
+        return true;
+    }
+    if node.name.to_lowercase().contains(query_lower) {
+        return true;
+    }
+    if let SidebarNodeKind::Folder(folder) = &node.kind {
+        folder
+            .children
+            .iter()
+            .any(|child| node_matches_search(child, query_lower))
+    } else {
+        false
+    }
+}
+
+/// Counts how many instances match a search query across the sidebar tree.
+pub(super) fn count_matching_instances(nodes: &[SidebarNode], query_lower: &str) -> usize {
+    let mut total = 0;
+    for node in nodes {
+        match &node.kind {
+            SidebarNodeKind::Instance(_) => {
+                if query_lower.is_empty() || node.name.to_lowercase().contains(query_lower) {
+                    total += 1;
+                }
+            }
+            SidebarNodeKind::Folder(folder) => {
+                total += count_matching_instances(&folder.children, query_lower);
+            }
+        }
+    }
+    total
+}
+
 impl Launcher {
     pub(super) fn get_node_rendered<'a>(
         &'a self,
@@ -62,6 +97,12 @@ impl Launcher {
         node: &'a SidebarNode,
         mode: NodeMode,
     ) -> Element<'a> {
+        let search_query = if let Some(LaunchModal::SSearch(q)) = &menu.modal {
+            q.trim().to_lowercase()
+        } else {
+            String::new()
+        };
+
         // Tbh should be careful about careless heap allocations
         let selection = SidebarSelection::from_node(node);
         let is_selected = self.node_is_instance_selected(node);
@@ -75,7 +116,9 @@ impl Launcher {
             SidebarNodeKind::Instance(kind) => {
                 self.get_node_instance(node, &selection, mode, is_selected, *kind)
             }
-            SidebarNodeKind::Folder(f) => self.get_node_folder(node, &selection, mode, f),
+            SidebarNodeKind::Folder(f) => {
+                self.get_node_folder(node, &selection, mode, f, &search_query)
+            }
         };
 
         widget::stack!(
@@ -94,12 +137,15 @@ impl Launcher {
         selection: &SidebarSelection,
         mode: NodeMode,
         folder: &'a SidebarFolder,
+        search_query: &str,
     ) -> Element<'a> {
         let State::Launch(menu) = &self.state else {
             return widget::Column::new().into();
         };
 
-        let view = Self::create_folder_view(node, folder);
+        let is_searching = !search_query.is_empty();
+        let force_expand = folder.is_expanded || is_searching;
+        let view = Self::create_folder_view(node, folder, force_expand);
 
         match mode {
             NodeMode::InTree(nesting) => {
@@ -122,11 +168,23 @@ impl Launcher {
                 };
 
                 column![inner]
-                    .push_maybe(folder.is_expanded.then(|| {
-                        widget::column(folder.children.iter().map(|node| {
-                            self.get_node_rendered(menu, node, NodeMode::InTree(nesting + 1))
-                        }))
+                    .push_maybe(force_expand.then(|| {
+                        widget::column(
+                            folder
+                                .children
+                                .iter()
+                                .filter(|child| {
+                                    !is_searching
+                                        || node.name.to_lowercase().contains(search_query)
+                                        || node_matches_search(child, search_query)
+                                })
+                                .map(|child| {
+                                    self.get_node_rendered(menu, child, NodeMode::InTree(nesting + 1))
+                                }),
+                        )
+                        .spacing(3)
                     }))
+                    .spacing(3)
                     .into()
             }
             NodeMode::Dragged => drag_tooltip(row![mode.get_space(), view]).into(),
@@ -146,78 +204,101 @@ impl Launcher {
         };
 
         let text = widget::text(&*node.name)
-            .size(15)
+            .size(14)
             .style(move |t: &LauncherTheme| {
                 t.style_text(if is_selected {
-                    Color::Mid
+                    Color::White
                 } else {
-                    Color::SecondLight
+                    Color::Light
                 })
             })
             .shaping(widget::text::Shaping::Advanced);
 
         let instance = Instance::new(&node.name, kind);
-        // Icon tile: every instance gets the same tile slot (custom icon or a
-        // muted jar glyph) so names stay aligned; the selected instance's
-        // tile uses the deeper accent tone.
-        // Custom icon, else the edition icon for this instance kind
-        // (Java Edition for clients, multiplayer/server for servers).
         let icon_inner: Element = instance_icon_id(&instance)
             .and_then(|id| instance_icon_handle(&id))
             .or_else(|| instance_icon_handle(edition_icon_id(kind)))
-            .map(|handle| widget::image(handle).width(28).into())
+            .map(|handle| widget::image(handle).width(24).into())
             .unwrap_or_else(|| {
-                icons::file_jar_s(26)
+                icons::file_jar_s(22)
                     .style(|t: &LauncherTheme| t.style_text(Color::SecondLight))
                     .into()
             });
         let icon_tile: Element = widget::container(icon_inner)
-            .width(38)
-            .padding(5)
-            .style(move |t: &LauncherTheme| {
-                t.style_container_bg(
-                    6.0,
-                    Some(if is_selected {
-                        Color::SecondDark
+            .width(34)
+            .height(34)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(move |t: &LauncherTheme| widget::container::Style {
+                background: Some(iced::Background::Color(if is_selected {
+                    t.accent_primary().scale_alpha(0.16)
+                } else {
+                    t.get(Color::Dark).scale_alpha(0.85)
+                })),
+                border: iced::Border {
+                    color: if is_selected {
+                        t.accent_primary().scale_alpha(0.55)
                     } else {
-                        Color::Dark
-                    }),
-                )
+                        t.get(Color::SecondDark).scale_alpha(0.6)
+                    },
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                ..Default::default()
             })
             .into();
-        // Leading accent bar: always rendered (tone reserved at the same
-        // width) so the selected row pops in `Mid` without shifting text.
-        let accent_bar =
-            widget::container(widget::vertical_rule(3).style(move |t: &LauncherTheme| {
-                t.style_rule(
-                    if is_selected {
-                        Color::Mid
-                    } else {
-                        Color::SecondDark
-                    },
-                    3,
-                )
-            }))
-            .height(20);
 
-        let view = widget::stack!(underline_maybe(
-            row![accent_bar, icon_tile, text]
-                .spacing(9)
-                .push_maybe(self.get_running_icon(&node.name, kind))
-                .padding([6, 12])
-                .width(Length::Fill)
-                .align_y(Alignment::Center),
-            Color::Dark,
-            !is_selected
-        ));
+        let row_content = row![icon_tile, text]
+            .spacing(10)
+            .push_maybe(self.get_running_icon(&node.name, kind))
+            .padding([6, 10])
+            .width(Length::Fill)
+            .align_y(Alignment::Center);
+
+        let view = widget::stack!(row_content);
 
         match mode {
-            NodeMode::InTree(_) => mode
-                .get_button(view.push_maybe(drag_drop_receiver(menu, selection, node)))
-                .on_press_maybe((!is_selected).then(|| {
-                    MainMenuMessage::InstanceSelected(Instance::new(&node.name, kind)).into()
-                }))
-                .into(),
+            NodeMode::InTree(_) => {
+                let instance_target = Instance::new(&node.name, kind);
+                widget::container(
+                    widget::button(row![
+                        mode.get_space(),
+                        view.push_maybe(drag_drop_receiver(menu, selection, node))
+                    ])
+                    .padding(0)
+                    .width(Length::Fill)
+                    .style(move |t: &LauncherTheme, status| {
+                        if is_selected {
+                            t.style_button_pill(status, true)
+                        } else {
+                            match status {
+                                widget::button::Status::Hovered => t.style_button_glass(status),
+                                widget::button::Status::Pressed => {
+                                    t.style_button_pill(status, true)
+                                }
+                                _ => widget::button::Style {
+                                    background: Some(iced::Background::Color(
+                                        iced::Color::TRANSPARENT,
+                                    )),
+                                    text_color: t.get(Color::Light),
+                                    border: iced::Border {
+                                        color: iced::Color::TRANSPARENT,
+                                        width: 1.0,
+                                        radius: 10.0.into(),
+                                    },
+                                    shadow: iced::Shadow::default(),
+                                },
+                            }
+                        }
+                    })
+                    .on_press_maybe((!is_selected).then(|| {
+                        MainMenuMessage::InstanceSelected(instance_target).into()
+                    })),
+                )
+                .padding([0, 6])
+                .width(Length::Fill)
+                .into()
+            }
             NodeMode::Dragged => drag_tooltip(row![mode.get_space(), view]).into(),
         }
     }
@@ -259,8 +340,8 @@ impl Launcher {
                 let (winwidth, winheight) = self.window_state.size;
                 Some(offset(
                     node,
-                    (x - 200.0).clamp(0.0, winwidth),
-                    (y - 16.0).clamp(0.0, winheight),
+                    (x - 160.0).clamp(0.0, (winwidth - 180.0).max(0.0)),
+                    (y - 16.0).clamp(0.0, (winheight - 48.0).max(0.0)),
                 ))
             } else {
                 None
@@ -273,8 +354,9 @@ impl Launcher {
     pub(super) fn sidebar_context_menu<'a>(
         menu: &'a MenuLaunch,
         lang: &str,
+        window_size: (f32, f32),
     ) -> Option<widget::Row<'a, Message, LauncherTheme>> {
-        let Some(LaunchModal::SCtxMenu(instance, (x, y))) = &menu.modal else {
+        let Some(LaunchModal::SCtxMenu(instance, (raw_x, raw_y))) = &menu.modal else {
             return None;
         };
 
@@ -288,111 +370,158 @@ impl Launcher {
 
         let Some((inst, name)) = instance else {
             // Right clicked in empty space
-            return Some(offset(ctxbox(new_folder_b).width(136), *x, *y));
+            let x = raw_x.clamp(8.0, (window_size.0 - 156.0).max(8.0));
+            let y = raw_y.clamp(8.0, (window_size.1 - 68.0).max(8.0));
+            return Some(offset(ctxbox(new_folder_b).width(146), x, y));
         };
 
-        Some(offset(
-            ctxbox(
-                column![
-                    new_folder_b,
-                    widget::Space::with_height(6),
-                    widget::horizontal_rule(2),
-                    widget::Space::with_height(6),
-                    // ctx_button_icon(icons::file_s(CTXI_SIZE), "Change Icon"),
-                    ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"),)
-                        .on_press_with(move || {
-                            match inst {
-                                SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
-                                    MainMenuMessage::InstanceSelected(Instance::new(name, *kind))
-                                        .into(),
-                                    MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
-                                    EditInstanceMessage::RenameToggle.into(),
-                                ]),
-                                SidebarSelection::Folder(folder_id) => {
-                                    MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(
-                                        *folder_id,
-                                        name.to_string(),
-                                        false,
-                                    )))
-                                    .into()
-                                }
-                            }
-                        }),
-                ]
-                .push_maybe(if let SidebarSelection::Folder(id) = inst {
-                    Some(
-                        ctx_button_icon(
-                            icons::bin_s(CTXI_SIZE),
-                            tr(lang, "Delete Folder", "حذف المجلد"),
-                        )
-                        .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
+        let menu_height = match inst {
+            SidebarSelection::Instance(_, _) => 235.0,
+            SidebarSelection::Folder(_) => 150.0,
+        };
+        let x = raw_x.clamp(8.0, (window_size.0 - 190.0).max(8.0));
+        let y = raw_y.clamp(8.0, (window_size.1 - menu_height).max(8.0));
+
+        let mut items = column![].spacing(2);
+        if let SidebarSelection::Instance(inst_name, kind) = inst {
+            let target = Instance::new(inst_name, *kind);
+            let target_mods = target.clone();
+            let target_folder = target.get_dot_minecraft_path();
+            items = items
+                .push(
+                    ctx_button_icon(icons::play_s(CTXI_SIZE), tr(lang, "Play", "تشغيل")).on_press(
+                        Message::Multiple(vec![
+                            MainMenuMessage::InstanceSelected(target).into(),
+                            LaunchMessage::Start.into(),
+                            MainMenuMessage::Modal(None).into(),
+                        ]),
+                    ),
+                )
+                .push(
+                    ctx_button_icon(icons::download_s(CTXI_SIZE), tr(lang, "Mods", "المودات"))
+                        .on_press(Message::Multiple(vec![
+                            MainMenuMessage::InstanceSelected(target_mods).into(),
+                            ManageModsMessage::Open.into(),
+                            MainMenuMessage::Modal(None).into(),
+                        ])),
+                )
+                .push(
+                    ctx_button_icon(
+                        icons::folder_s(CTXI_SIZE),
+                        tr(lang, "Open Folder", "فتح المجلد"),
                     )
-                } else {
-                    None
-                }),
-            )
-            .width(164),
-            *x,
-            *y,
-        ))
+                    .on_press(Message::Multiple(vec![
+                        Message::CoreOpenPath(target_folder),
+                        MainMenuMessage::Modal(None).into(),
+                    ])),
+                )
+                .push(widget::Space::with_height(4))
+                .push(widget::horizontal_rule(1))
+                .push(widget::Space::with_height(4));
+        }
+
+        items = items
+            .push(new_folder_b)
+            .push(
+                ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"))
+                    .on_press_with(move || match inst {
+                        SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
+                            MainMenuMessage::InstanceSelected(Instance::new(name, *kind)).into(),
+                            MainMenuMessage::ChangeTab(LaunchTab::Edit).into(),
+                            EditInstanceMessage::RenameToggle.into(),
+                        ]),
+                        SidebarSelection::Folder(folder_id) => {
+                            MainMenuMessage::Modal(Some(LaunchModal::SRenamingFolder(
+                                *folder_id,
+                                name.to_string(),
+                                false,
+                            )))
+                            .into()
+                        }
+                    }),
+            );
+
+        if let SidebarSelection::Instance(inst_name, kind) = inst {
+            let target = Instance::new(inst_name, *kind);
+            items = items
+                .push(widget::Space::with_height(4))
+                .push(widget::horizontal_rule(1))
+                .push(widget::Space::with_height(4))
+                .push(
+                    ctx_button_icon(icons::bin_s(CTXI_SIZE), tr(lang, "Delete", "حذف")).on_press(
+                        Message::Multiple(vec![
+                            MainMenuMessage::InstanceSelected(target).into(),
+                            Message::DeleteInstanceMenu,
+                            MainMenuMessage::Modal(None).into(),
+                        ]),
+                    ),
+                );
+        } else if let SidebarSelection::Folder(id) = inst {
+            items = items.push(
+                ctx_button_icon(
+                    icons::bin_s(CTXI_SIZE),
+                    tr(lang, "Delete Folder", "حذف المجلد"),
+                )
+                .on_press_with(|| SidebarMessage::DeleteFolder(*id).into()),
+            );
+        }
+
+        Some(offset(ctxbox(items).width(178), x, y))
     }
 
     fn create_folder_view<'a>(
         node: &'a SidebarNode,
-        folder: &SidebarFolder,
+        _folder: &SidebarFolder,
+        is_expanded: bool,
     ) -> widget::Stack<'a, Message, LauncherTheme> {
-        // Folder headings sit above instances in the hierarchy: expanded
-        // folders read `Light`, collapsed ones `SecondLight`, and the
-        // +/- sign carries the `Mid` accent -- keeping `Mid` text reserved
-        // for the selected instance below.
-        let name_color = if folder.is_expanded {
+        let name_color = if is_expanded {
             Color::Light
         } else {
             Color::SecondLight
         };
-        let text = if folder.is_expanded {
-            widget::text(&*node.name)
-        } else {
-            widget::text!("{}...", node.name)
-        }
-        .size(15)
-        .style(move |t: &LauncherTheme| t.style_text(name_color))
-        .shaping(widget::text::Shaping::Advanced);
+        let text = widget::text(&*node.name)
+            .size(13)
+            .style(move |t: &LauncherTheme| t.style_text(name_color))
+            .shaping(widget::text::Shaping::Advanced);
 
-        let bottom_bar =
-            widget::horizontal_rule(0.5).style(|t: &LauncherTheme| widget::rule::Style {
-                color: mix(t.get(Color::Dark), t.get(Color::SecondDark)),
-                width: 1,
-                radius: 0.into(),
-                fill_mode: widget::rule::FillMode::Full,
-            });
-
-        let sign_bg = if folder.is_expanded {
-            Color::SecondDark
-        } else {
-            Color::Dark
-        };
         let expand_sign: Element = widget::container(
-            widget::text(if folder.is_expanded { "-" } else { "+" })
+            widget::text(if is_expanded { "-" } else { "+" })
                 .font(FONT_MONO)
-                .size(14)
-                .style(move |t: &LauncherTheme| t.style_text(Color::Mid)),
+                .size(12)
+                .style(|t: &LauncherTheme| widget::text::Style {
+                    color: Some(t.accent_primary()),
+                }),
         )
         .width(18)
         .height(18)
-        .style(move |t: &LauncherTheme| t.style_container_bg(4.0, Some(sign_bg)))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(move |t: &LauncherTheme| widget::container::Style {
+            background: Some(iced::Background::Color(if is_expanded {
+                t.accent_primary().scale_alpha(0.15)
+            } else {
+                t.get(Color::Dark)
+            })),
+            border: iced::Border {
+                color: t.get(Color::SecondDark).scale_alpha(0.75),
+                width: 1.0,
+                radius: 5.0.into(),
+            },
+            ..Default::default()
+        })
         .into();
 
         widget::stack!(
-            underline(
-                row![widget::Space::with_width(2), expand_sign, text]
-                    .width(Length::Fill)
-                    .align_y(Alignment::Center)
-                    .spacing(6)
-                    .padding([7, 10]),
-                Color::Dark,
-            ),
-            bottom_bar
+            row![
+                widget::Space::with_width(6),
+                expand_sign,
+                icons::folder_s(13).style(|t: &LauncherTheme| t.style_text(Color::SecondLight)),
+                text
+            ]
+            .width(Length::Fill)
+            .align_y(Alignment::Center)
+            .spacing(7)
+            .padding([6, 8])
         )
     }
 }

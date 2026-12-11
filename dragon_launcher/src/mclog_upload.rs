@@ -54,7 +54,7 @@ pub async fn upload_log(content: String, instance: Instance) -> Result<String, S
             .post("https://api.mclo.gs/1/log")
             .json(&serde_json::json!({
                 "content": content,
-                "source": "github.com/AHMADDRAGON/DragonLauncher",
+                "source": "github.com/Ahmaddragon11/DragonLauncher",
                 "metadata": metadata,
             }))
             .send()

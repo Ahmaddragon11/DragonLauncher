@@ -63,13 +63,17 @@ impl Launcher {
                 });
             }
             CreateInstanceMessage::SidebarResize(ratio) => {
-                let window_width = self.window_state.size.0;
-                let ratio = ratio * window_width;
+                let window_width = self.window_state.size.0.max(1.0);
+                let rtl = self.config.c_language() == "ar";
+                let sidebar_ratio = if rtl { 1.0 - ratio } else { ratio };
+                let max_px = (window_width - SIDEBAR_LIMIT_RIGHT).max(SIDEBAR_LIMIT_LEFT);
+                let sidebar_px = (sidebar_ratio * window_width).clamp(SIDEBAR_LIMIT_LEFT, max_px);
+                let clamped_ratio = (sidebar_px / window_width).clamp(0.1, 0.8);
                 iflet!(self, sidebar_split, sidebar_grid_state; {
                     if let Some(split) = *sidebar_split {
                         sidebar_grid_state.resize(
                             split,
-                            ratio.clamp(SIDEBAR_LIMIT_LEFT, window_width - SIDEBAR_LIMIT_RIGHT) / window_width
+                            if rtl { 1.0 - clamped_ratio } else { clamped_ratio }
                         );
                     }
                 });
@@ -99,12 +103,16 @@ impl Launcher {
 
             CreateInstanceMessage::Start => return self.create_instance(),
             CreateInstanceMessage::End(Ok(instance)) => {
+                let kind = instance.kind;
                 let is_server = instance.is_server();
                 self.selected_instance = Some(instance);
-                return self.go_to_main_menu(Some(InfoMessage::success(format!(
-                    "Created {}",
-                    if is_server { "Server" } else { "Instance" }
-                ))));
+                return Task::batch([
+                    self.go_to_main_menu(Some(InfoMessage::success(format!(
+                        "Created {}",
+                        if is_server { "Server" } else { "Instance" }
+                    )))),
+                    Task::perform(crate::state::get_entries(kind), Message::CoreListLoaded),
+                ]);
             }
             CreateInstanceMessage::ChangeAssetToggle(t) => iflet!(self, download_assets; {
                 *download_assets = t;
@@ -126,10 +134,13 @@ impl Launcher {
                 }
             }
             CreateInstanceMessage::ImportResult(Ok(instance)) => {
-                let is_valid_modpack = instance.is_some();
+                let imported_kind = instance.as_ref().map(|i| i.kind);
                 self.selected_instance = instance;
-                if is_valid_modpack {
-                    return self.go_to_main_menu(None);
+                if let Some(kind) = imported_kind {
+                    return Task::batch([
+                        self.go_to_main_menu(None),
+                        Task::perform(crate::state::get_entries(kind), Message::CoreListLoaded),
+                    ]);
                 }
                 self.set_error(
                     r#"the file you imported isn't a valid DragonLauncher/MultiMC instance.
@@ -206,14 +217,6 @@ then go to "Mods->Add File""#,
 
     fn create_instance(&mut self) -> Task<Message> {
         iflet!(self, instance_name, download_assets, selected_version, kind; {
-            let already_exists = {
-                let existing_instances = self.instances.list_get(*kind);
-                existing_instances.is_some_and(|n| {
-                    n.contains(instance_name)
-                        || (instance_name.is_empty() && n.contains(&selected_version.name))
-                })
-            };
-
             if selected_version.name.trim().is_empty() {
                 let error = "No Minecraft version selected yet. Wait for the \
                     version list to load, pick a version, then try again."
@@ -222,19 +225,35 @@ then go to "Mods->Add File""#,
                 return Task::none();
             }
 
+            let resolved_name = if instance_name.trim().is_empty() {
+                match kind {
+                    InstanceKind::Server => format!("{} server", selected_version.name),
+                    InstanceKind::Client => selected_version.name.clone(),
+                }
+            } else {
+                ql_core::sanitize_instance_name(instance_name.clone())
+            };
+
+            if resolved_name.is_empty() {
+                let error = "The instance name you entered is invalid. Please choose a different name."
+                    .to_owned();
+                self.state = State::Error { error };
+                return Task::none();
+            }
+
+            let already_exists = {
+                let existing_instances = self.instances.list_get(*kind);
+                existing_instances.is_some_and(|n| n.iter().any(|existing| existing == &resolved_name))
+            };
+
             if already_exists {
                 let kind_name = if matches!(*kind, InstanceKind::Server) {
                     "server"
                 } else {
                     "instance"
                 };
-                let display_name = if instance_name.trim().is_empty() {
-                    &selected_version.name
-                } else {
-                    instance_name
-                };
                 let error = format!(
-                    "A {kind_name} named \"{display_name}\" already exists. \
+                    "A {kind_name} named \"{resolved_name}\" already exists. \
                      Choose a different name and try again."
                 );
                 self.state = State::Error { error };
@@ -250,14 +269,7 @@ then go to "Mods->Add File""#,
             };
 
             let version = selected_version.clone();
-            let instance_name = if instance_name.trim().is_empty() {
-                match kind {
-                    InstanceKind::Server => format!("{} server", version.name),
-                    InstanceKind::Client => version.name.clone(),
-                }
-            } else {
-                instance_name.clone()
-            };
+            let instance_name = resolved_name;
             let download_assets = *download_assets;
             let kind = *kind;
 

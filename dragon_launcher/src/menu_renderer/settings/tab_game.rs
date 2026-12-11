@@ -28,9 +28,11 @@ impl MenuLauncherSettings {
                 button_with_icon(
                     icons::folder_s(14),
                     tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
-                    14,
+                    13,
                 )
-                    .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
+                .padding([7, 14])
+                .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
+                .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
             ]],
             opt_changelog(config),
             opt_after_launch(config),
@@ -115,6 +117,7 @@ fn opt_after_launch(config: &LauncherConfig) -> Column<'_> {
         widget::radio(label, beh, Some(config.c_after_launch_behavior()), |n| {
             LauncherSettingsMessage::AfterLaunchBehaviorChanged(n).into()
         })
+        .text_shaping(widget::text::Shaping::Advanced)
         .size(14)
         .text_size(14)
     };
@@ -129,9 +132,9 @@ fn opt_after_launch(config: &LauncherConfig) -> Column<'_> {
                 radio(AfterLaunchBehavior::CloseLauncher),
                 radio(AfterLaunchBehavior::MinimizeLauncher),
             ]
-            .spacing(4),
+            .spacing(5),
         ]
-        .spacing(10)
+        .spacing(12)
     ]
 }
 
@@ -150,6 +153,7 @@ fn opt_changelog(config: &LauncherConfig) -> Column<'_> {
                 .unwrap_or_default()
                 .write_mod_update_changelog,
         )
+        .text_shaping(widget::text::Shaping::Advanced)
         .on_toggle(|n| LauncherSettingsMessage::ToggleModUpdateChangelog(n).into()),
         widget::text(tr(
             lang,

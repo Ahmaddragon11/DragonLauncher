@@ -152,47 +152,48 @@ impl GameLauncher {
         game_arguments: &mut [String],
         account_details: Option<&AccountData>,
     ) -> Result<(), GameLaunchError> {
+        let Some(minecraft_dir_path) = self.minecraft_dir.to_str() else {
+            return Err(GameLaunchError::PathBufToString(self.minecraft_dir.clone()));
+        };
+        let assets_path = self.resolve_assets_path().await?;
+        let version_name = self.version_json.get_id();
+        let uuid = if let Some(account_details) = account_details {
+            account_details.uuid.as_str()
+        } else {
+            "00000000-0000-0000-0000-000000000000"
+        };
+        let access_token = if let Some(account_details) = account_details {
+            account_details
+                .access_token
+                .as_deref()
+                .ok_or(GameLaunchError::InvalidToken)?
+        } else {
+            "0"
+        };
+        let user_type = if account_details.is_some() {
+            "msa"
+        } else {
+            "legacy"
+        };
+
         for arg in game_arguments.iter_mut() {
             replace_var(arg, "auth_player_name", &self.username);
-            replace_var(arg, "version_name", &self.version_json.get_id());
-            let Some(minecraft_dir_path) = self.minecraft_dir.to_str() else {
-                return Err(GameLaunchError::PathBufToString(self.minecraft_dir.clone()));
-            };
+            replace_var(arg, "version_name", &version_name);
             replace_var(arg, "game_directory", minecraft_dir_path);
 
-            self.set_assets_argument(arg).await?;
+            replace_var(arg, "assets_root", &assets_path);
+            replace_var(arg, "game_assets", &assets_path);
             replace_var(arg, "auth_xuid", "0");
 
-            let uuid = if let Some(account_details) = account_details {
-                &account_details.uuid
-            } else {
-                "00000000-0000-0000-0000-000000000000"
-            };
             replace_var(arg, "auth_uuid", uuid);
             replace_var(arg, "uuid", uuid);
 
-            let access_token = if let Some(account_details) = account_details {
-                account_details
-                    .access_token
-                    .as_ref()
-                    .ok_or(GameLaunchError::InvalidToken)?
-            } else {
-                "0"
-            };
             replace_var(arg, "auth_access_token", access_token);
             replace_var(arg, "auth_session", access_token);
             replace_var(arg, "accessToken", access_token);
 
             replace_var(arg, "clientid", CLIENT_ID);
-            replace_var(
-                arg,
-                "user_type",
-                if account_details.is_some() {
-                    "msa"
-                } else {
-                    "legacy"
-                },
-            );
+            replace_var(arg, "user_type", user_type);
             replace_var(arg, "version_type", "release");
             replace_var(arg, "assets_index_name", &self.version_json.assetIndex.id);
             replace_var(arg, "user_properties", "{}");
@@ -200,7 +201,7 @@ impl GameLauncher {
         Ok(())
     }
 
-    async fn set_assets_argument(&self, arg: &mut String) -> Result<(), GameLaunchError> {
+    async fn resolve_assets_path(&self) -> Result<String, GameLaunchError> {
         let launcher_dir = &*LAUNCHER_DIR;
 
         let old_assets_path_v2 = launcher_dir
@@ -227,12 +228,10 @@ impl GameLauncher {
         } else {
             launcher_dir.join("assets/null")
         };
-        let Some(assets_path) = assets_path_fixed.to_str() else {
+        let Some(assets_path_str) = assets_path_fixed.to_str() else {
             return Err(GameLaunchError::PathBufToString(assets_path_fixed));
         };
-        replace_var(arg, "assets_root", assets_path);
-        replace_var(arg, "game_assets", assets_path);
-        Ok(())
+        Ok(assets_path_str.to_owned())
     }
 
     pub async fn create_mods_dir(&self) -> Result<(), IoError> {
@@ -292,14 +291,14 @@ impl GameLauncher {
             ])
             .collect();
 
-        if auth.is_none_or(|n| !n.is_microsoft()) && self.version_json.id.starts_with("1.16") {
-            // Fixes "Multiplayer is disabled" issue on 1.16.x
+        if let Some(authlib) = auth.and_then(AccountData::get_authlib_url) {
+            args.push(ql_auth::get_authlib_injector(authlib).await?);
+        } else if auth.is_none() && self.version_json.id.starts_with("1.16") {
+            // Fixes "Multiplayer is disabled" issue on 1.16.x for offline accounts
             args.push("-Dminecraft.api.auth.host=https://nope.invalid".to_owned());
             args.push("-Dminecraft.api.account.host=https://nope.invalid".to_owned());
             args.push("-Dminecraft.api.session.host=https://nope.invalid".to_owned());
             args.push("-Dminecraft.api.services.host=https://nope.invalid".to_owned());
-        } else if let Some(authlib) = auth.and_then(AccountData::get_authlib_url) {
-            args.push(ql_auth::get_authlib_injector(authlib).await?);
         }
 
         if cfg!(target_pointer_width = "32") {

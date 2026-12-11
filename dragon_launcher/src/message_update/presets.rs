@@ -165,6 +165,7 @@ impl Launcher {
         {
             if let Err(err) = std::fs::write(&path, preset).path(&path) {
                 self.set_error(err);
+                return Task::none();
             }
             self.go_to_edit_mods_menu(Some(InfoMessage::success("Created Preset")))
         } else {

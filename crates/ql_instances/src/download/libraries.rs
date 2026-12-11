@@ -136,11 +136,11 @@ impl GameDownloader {
             library.name.as_deref().unwrap_or_default(),
             artifact.url.bright_black()
         );
-        let jar_file = self
+        let lib_file_path = self
             .download_library_normal(artifact, libraries_dir)
             .await?;
 
-        self.extract_natives_from_jar(library, jar_file, artifact)
+        self.extract_natives_from_jar(library, &lib_file_path, artifact)
             .await?;
         Ok(())
     }
@@ -149,7 +149,7 @@ impl GameDownloader {
         &self,
         artifact: &LibraryDownloadArtifact,
         libraries_dir: &Path,
-    ) -> Result<Vec<u8>, DownloadError> {
+    ) -> Result<PathBuf, DownloadError> {
         let lib_file_path = libraries_dir.join(PathBuf::from(artifact.get_path()));
 
         if self.force_library_redownload {
@@ -158,7 +158,7 @@ impl GameDownloader {
             ql_core::libraries::download_library_file(&artifact.url, &lib_file_path).await?;
         }
 
-        Ok(fs::read(&lib_file_path).await.path(lib_file_path)?)
+        Ok(lib_file_path)
     }
 
     pub(crate) async fn download_native_classifier(
@@ -240,7 +240,7 @@ impl GameDownloader {
     pub(crate) async fn extract_natives_from_jar(
         &self,
         library: &Library,
-        jar_file: Vec<u8>,
+        lib_file_path: &Path,
         artifact: &LibraryDownloadArtifact,
     ) -> Result<(), DownloadError> {
         let name = library.name.as_deref().unwrap_or_default();
@@ -257,24 +257,58 @@ impl GameDownloader {
                     name.bright_black()
                 );
 
-                if let Err(err) =
-                    file_utils::extract_zip_archive(Cursor::new(jar_file), &natives_path, true)
-                        .await
-                {
-                    err!("Couldn't extract main jar: {err}");
+                match std::fs::File::open(lib_file_path) {
+                    Ok(file) => {
+                        if let Err(err) =
+                            file_utils::extract_zip_archive(file, &natives_path, true).await
+                        {
+                            err!("Couldn't extract main jar: {err}");
+                        }
+                    }
+                    Err(err) => err!("Couldn't open main jar for natives: {err}"),
                 }
             }
             return Ok(());
         }
 
         // lwjgl3-style: the artifact itself is a native jar.
+        // Extract directly from the already-downloaded jar on disk unless
+        // a platform URL rewrite applies (in which case fall back to extract_file).
         if name.contains("native") && Arch::current().matches_name(name) {
             pt!(
                 "  Natives ({}): {}",
                 "3: based on name".yellow(),
                 name.bright_black()
             );
-            self.extract_file(artifact.url.clone()).await?;
+            let url = &artifact.url;
+            let needs_url_rewrite = url
+                == "https://github.com/theofficialgman/lwjgl3-binaries-arm64/raw/lwjgl-3.1.6/lwjgl-jemalloc-natives-linux.jar"
+                || (cfg!(target_arch = "aarch64") && url == MACOS_X64_LWJGL_294)
+                || url
+                    == "https://github.com/MinecraftMachina/lwjgl/releases/download/2.9.4-20150209-mmachina.2/lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"
+                || (cfg!(any(
+                    feature = "simulate_linux_arm64",
+                    all(target_os = "linux", target_arch = "aarch64")
+                )) && url.ends_with("lwjgl-core-natives-linux.jar"));
+
+            if needs_url_rewrite {
+                self.extract_file(artifact.url.clone()).await?;
+            } else if self
+                .already_downloaded_natives
+                .lock()
+                .await
+                .insert(artifact.url.clone())
+            {
+                let file = std::fs::File::open(lib_file_path).path(lib_file_path)?;
+                file_utils::extract_zip_archive_filtered(
+                    file,
+                    &natives_path,
+                    true,
+                    move |p| !p.starts_with("META-INF"),
+                )
+                .await
+                .map_err(|n| DownloadError::NativesExtractError(n, artifact.url.clone()))?;
+            }
         }
 
         Ok(())

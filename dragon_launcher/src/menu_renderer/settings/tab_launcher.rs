@@ -26,9 +26,12 @@ fn format_storage_size(bytes: u64) -> String {
 }
 
 fn dir_size_bytes(path: &Path) -> u64 {
-    let Ok(metadata) = path.metadata() else {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return 0;
     };
+    if metadata.file_type().is_symlink() {
+        return 0;
+    }
     if metadata.is_file() {
         return metadata.len();
     }
@@ -41,51 +44,67 @@ fn dir_size_bytes(path: &Path) -> u64 {
         .sum()
 }
 
-static STORAGE_CACHE: LazyLock<Mutex<Option<(Instant, Vec<(String, u64)>)>>> =
-    LazyLock::new(|| Mutex::new(None));
+struct StorageCacheState {
+    at: Option<Instant>,
+    calculating: bool,
+    sizes: [u64; 5],
+}
 
-fn storage_rows(lang: &str) -> Vec<(String, u64)> {
-    const CACHE_TTL: Duration = Duration::from_secs(10);
-    if let Ok(cache) = STORAGE_CACHE.lock()
-        && let Some((at, rows)) = cache.as_ref()
-        && at.elapsed() < CACHE_TTL
-    {
-        return rows.clone();
+static STORAGE_CACHE: LazyLock<Mutex<StorageCacheState>> = LazyLock::new(|| {
+    Mutex::new(StorageCacheState {
+        at: None,
+        calculating: false,
+        sizes: [0; 5],
+    })
+});
+
+fn storage_rows(lang: &str) -> (Vec<(&'static str, u64)>, bool) {
+    const CACHE_TTL: Duration = Duration::from_secs(30);
+    let mut should_spawn = false;
+    let mut sizes = [0u64; 5];
+    let mut has_data = false;
+
+    if let Ok(mut state) = STORAGE_CACHE.lock() {
+        sizes = state.sizes;
+        has_data = state.at.is_some();
+        let is_stale = state.at.is_none_or(|t| t.elapsed() >= CACHE_TTL);
+        if is_stale && !state.calculating {
+            state.calculating = true;
+            should_spawn = true;
+        }
     }
 
-    let rows: Vec<(String, u64)> = vec![
-        (
-            tr(lang, "Instances", "النسخ").to_owned(),
-            dir_size_bytes(&LAUNCHER_DIR.join("instances")),
-        ),
-        (
-            tr(lang, "Servers", "السيرفرات").to_owned(),
-            dir_size_bytes(&LAUNCHER_DIR.join("servers")),
-        ),
-        (
-            tr(lang, "Download cache", "ذاكرة التنزيل المؤقتة").to_owned(),
-            dir_size_bytes(&LAUNCHER_CACHE_DIR),
-        ),
-        (
-            tr(lang, "Logs", "السجلات").to_owned(),
-            dir_size_bytes(&LAUNCHER_DIR.join("logs")),
-        ),
-        (
-            tr(lang, "Java installs", "تثبيتات Java").to_owned(),
-            dir_size_bytes(&LAUNCHER_DIR.join("java_installs")),
-        ),
+    if should_spawn {
+        std::thread::spawn(|| {
+            let computed = [
+                dir_size_bytes(&LAUNCHER_DIR.join("instances")),
+                dir_size_bytes(&LAUNCHER_DIR.join("servers")),
+                dir_size_bytes(&LAUNCHER_CACHE_DIR),
+                dir_size_bytes(&LAUNCHER_DIR.join("logs")),
+                dir_size_bytes(&LAUNCHER_DIR.join("java_installs")),
+            ];
+            if let Ok(mut state) = STORAGE_CACHE.lock() {
+                state.sizes = computed;
+                state.at = Some(Instant::now());
+                state.calculating = false;
+            }
+        });
+    }
+
+    let rows = vec![
+        (tr(lang, "Instances", "النسخ"), sizes[0]),
+        (tr(lang, "Servers", "السيرفرات"), sizes[1]),
+        (tr(lang, "Download cache", "ذاكرة التنزيل المؤقتة"), sizes[2]),
+        (tr(lang, "Logs", "السجلات"), sizes[3]),
+        (tr(lang, "Java installs", "تثبيتات Java"), sizes[4]),
     ];
-
-    if let Ok(mut cache) = STORAGE_CACHE.lock() {
-        *cache = Some((Instant::now(), rows.clone()));
-    }
-    rows
+    (rows, !has_data)
 }
 
 impl MenuLauncherSettings {
     pub(super) fn view_launcher_tab<'a>(&'a self, config: &'a LauncherConfig) -> Column<'a> {
         let lang = config.c_language();
-        let storage = storage_rows(lang);
+        let (storage, is_calculating) = storage_rows(lang);
         let storage_total: u64 = storage.iter().map(|(_, bytes)| *bytes).sum();
 
         checkered_list([
@@ -98,11 +117,13 @@ impl MenuLauncherSettings {
                 button_with_icon(
                     icons::folder_s(14),
                     tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
-                    14,
+                    13,
                 )
-                .padding([5, 10])
+                .padding([7, 14])
+                .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                 .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
-            ]],
+            ]
+            .align_y(Alignment::Center)],
             self.opt_caching(config),
             column![
                 widget::text(tr(lang, "Storage", "التخزين"))
@@ -110,35 +131,50 @@ impl MenuLauncherSettings {
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
-                    "Disk usage by folder (refreshed every 10 seconds while this page is open).",
-                    "مساحة القرص حسب المجلد (تُحدَّث كل 10 ثوانٍ أثناء فتح هذه الصفحة).",
+                    "Disk usage by folder (calculated in the background every 30 seconds).",
+                    "مساحة القرص حسب المجلد (تُحسب في الخلفية كل 30 ثانية).",
                 ))
                 .size(12)
                 .style(tsubtitle)
                 .shaping(widget::text::Shaping::Advanced),
                 widget::column(storage.iter().map(|(label, bytes)| {
+                    let size_label = if is_calculating {
+                        tr(lang, "Calculating...", "جارٍ الحساب...").to_owned()
+                    } else {
+                        format_storage_size(*bytes)
+                    };
                     row![
-                        widget::text(label.clone()).size(13).width(Length::Fill),
-                        widget::text(format_storage_size(*bytes))
+                        widget::text(*label)
+                            .size(13)
+                            .width(Length::Fill)
+                            .shaping(widget::text::Shaping::Advanced),
+                        widget::text(size_label)
                             .size(12)
-                            .style(tsubtitle),
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
                     ]
                     .spacing(8)
                     .into()
                 }))
                 .spacing(4),
+                widget::horizontal_rule(1),
                 row![
                     widget::text(tr(lang, "Total", "المجموع"))
                         .size(13)
                         .width(Length::Fill)
                         .shaping(widget::text::Shaping::Advanced),
-                    widget::text(format_storage_size(storage_total))
-                        .size(12)
-                        .style(tsubtitle),
+                    widget::text(if is_calculating {
+                        tr(lang, "Calculating...", "جارٍ الحساب...").to_owned()
+                    } else {
+                        format_storage_size(storage_total)
+                    })
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
                 ]
                 .spacing(8),
             ]
-            .spacing(5),
+            .spacing(6),
             column![
                 row![
                     button_with_icon(
@@ -146,7 +182,8 @@ impl MenuLauncherSettings {
                         tr(lang, "Clean unused assets", "تنظيف الأصول غير المستخدمة"),
                         12,
                     )
-                    .padding([5, 10])
+                    .padding([7, 14])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                     .on_press(LauncherSettingsMessage::CleanAssets.into()),
                 ]
                 .push_maybe(
@@ -171,7 +208,8 @@ impl MenuLauncherSettings {
                         ),
                         12,
                     )
-                    .padding([5, 10])
+                    .padding([7, 14])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                     .on_press(LauncherSettingsMessage::CleanLibraries.into()),
                 ]
                 .push_maybe(
@@ -192,7 +230,8 @@ impl MenuLauncherSettings {
                         tr(lang, "Clear Java installs", "مسح تثبيتات Java"),
                         12,
                     )
-                    .padding([5, 10])
+                    .padding([7, 14])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                     .on_press(LauncherSettingsMessage::ClearJavaInstalls.into()),
                     widget::text(tr(
                         lang,
@@ -204,9 +243,10 @@ impl MenuLauncherSettings {
                     .size(12),
                 ]
                 .spacing(10)
+                .align_y(Alignment::Center)
                 .wrap(),
             ]
-            .spacing(16),
+            .spacing(12),
         ])
     }
 
@@ -221,6 +261,7 @@ impl MenuLauncherSettings {
                 ),
                 config.do_cache,
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .on_toggle(|n| LauncherSettingsMessage::ToggleCaching(n).into()),
             widget::text(tr(lang, "(Requires Restart)", "(يتطلب إعادة تشغيل)"))
                 .size(12)

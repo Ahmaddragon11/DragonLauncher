@@ -25,8 +25,10 @@ pub enum StyleButton {
     /// bottom right, bottom left
     #[allow(unused)]
     SemiDark([bool; 4]),
+    #[allow(unused)]
     SemiDarkBorder([bool; 4]),
     SemiExtraDark([bool; 4]),
+    #[allow(unused)]
     SemiWarnExtraDark([bool; 4]),
 }
 
@@ -220,58 +222,33 @@ impl widget::pick_list::Catalog for LauncherTheme {
     fn default<'a>() -> <Self as widget::pick_list::Catalog>::Class<'a> {}
 
     fn style(&self, (): &(), status: widget::pick_list::Status) -> widget::pick_list::Style {
+        let p = self.accent_primary();
+        let bg = iced::Background::Color(mix(self.get(Color::Dark), self.get(Color::SecondDark)).scale_alpha(0.85));
         match status {
-            widget::pick_list::Status::Active | widget::pick_list::Status::Opened => {
+            widget::pick_list::Status::Active => widget::pick_list::Style {
+                text_color: self.get(Color::White),
+                placeholder_color: self.get(Color::SecondLight),
+                handle_color: self.get(Color::SecondLight),
+                background: bg,
+                border: iced::Border {
+                    color: mix(self.get(Color::SecondDark), p).scale_alpha(0.4),
+                    width: BORDER_WIDTH,
+                    radius: BORDER_RADIUS.into(),
+                },
+            },
+            widget::pick_list::Status::Hovered | widget::pick_list::Status::Opened => {
                 widget::pick_list::Style {
-                    text_color: self.get(Color::Light),
-                    placeholder_color: mix(self.get(Color::SecondLight), self.get(Color::Light)),
-                    handle_color: self.get(Color::Light),
-                    background: self.gradient_raw(
-                        Degrees(180.0),
-                        [
-                            (0.0, self.get(Color::SecondDark)),
-                            (0.5, mix(self.get(Color::SecondDark), self.get(Color::Dark))),
-                            (
-                                0.55,
-                                mix(
-                                    mix(self.get(Color::SecondDark), self.get(Color::Dark)),
-                                    self.get(Color::Dark),
-                                ),
-                            ),
-                            (1.0, self.get(Color::Dark)),
-                        ],
-                    ),
+                    text_color: self.get(Color::White),
+                    placeholder_color: self.get(Color::SecondLight),
+                    handle_color: p,
+                    background: iced::Background::Color(self.get(Color::SecondDark).scale_alpha(0.92)),
                     border: iced::Border {
-                        color: mix(self.get(Color::Dark), self.get(Color::SecondDark)),
+                        color: p.scale_alpha(0.8),
                         width: BORDER_WIDTH,
                         radius: BORDER_RADIUS.into(),
                     },
                 }
             }
-            widget::pick_list::Status::Hovered => widget::pick_list::Style {
-                text_color: self.get(Color::Light),
-                placeholder_color: mix(self.get(Color::SecondLight), self.get(Color::Light)),
-                handle_color: self.get(Color::Light),
-                background: self.gradient_raw(
-                    Degrees(180.0),
-                    [
-                        (0.0, mix(self.get(Color::SecondDark), self.get(Color::Mid))),
-                        (0.5, self.get(Color::SecondDark)),
-                        (
-                            0.55,
-                            mix(self.get(Color::SecondDark), self.get(Color::Dark)),
-                        ),
-                        (
-                            1.0,
-                            mix(
-                                mix(self.get(Color::SecondDark), self.get(Color::Dark)),
-                                self.get(Color::Dark),
-                            ),
-                        ),
-                    ],
-                ),
-                border: self.get_border(Color::SecondDark),
-            },
         }
     }
 }
@@ -282,12 +259,17 @@ impl widget::overlay::menu::Catalog for LauncherTheme {
     fn default<'a>() -> <Self as widget::overlay::menu::Catalog>::Class<'a> {}
 
     fn style(&self, (): &()) -> iced::overlay::menu::Style {
+        let p = self.accent_primary();
         iced::overlay::menu::Style {
-            text_color: self.get(Color::White),
-            background: self.get_bg(Color::SecondDark),
-            border: self.get_border(Color::Mid),
-            selected_text_color: self.get(Color::Dark),
-            selected_background: self.get_bg(Color::SecondLight),
+            text_color: self.get(Color::Light),
+            background: self.get_bg(Color::Dark),
+            border: iced::Border {
+                color: p.scale_alpha(0.55),
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            selected_text_color: self.get(Color::White),
+            selected_background: iced::Background::Color(p.scale_alpha(0.24)),
         }
     }
 }
@@ -314,30 +296,43 @@ impl widget::text_input::Catalog for LauncherTheme {
     fn default<'a>() -> <Self as widget::text_input::Catalog>::Class<'a> {}
 
     fn style(&self, (): &(), status: widget::text_input::Status) -> widget::text_input::Style {
+        let p = self.accent_primary();
         match status {
             widget::text_input::Status::Active => widget::text_input::Style {
-                background: self.get_bg(Color::ExtraDark),
-                border: self.get_border(Color::SecondDark),
-                icon: self.get(Color::Light),
-                placeholder: self.get(Color::SecondLight),
+                background: iced::Background::Color(self.get(Color::ExtraDark).scale_alpha(0.85)),
+                border: iced::Border {
+                    color: self.get(Color::SecondDark).scale_alpha(0.85),
+                    width: 1.0,
+                    radius: BORDER_RADIUS.into(),
+                },
+                icon: self.get(Color::SecondLight),
+                placeholder: self.get(Color::SecondLight).scale_alpha(0.75),
                 value: self.get(Color::White),
-                selection: self.get(Color::Mid),
+                selection: p.scale_alpha(0.35),
             },
             widget::text_input::Status::Hovered => widget::text_input::Style {
-                background: self.get_bg(Color::ExtraDark),
-                border: self.get_border(Color::Mid),
+                background: iced::Background::Color(self.get(Color::ExtraDark).scale_alpha(0.95)),
+                border: iced::Border {
+                    color: p.scale_alpha(0.55),
+                    width: 1.0,
+                    radius: BORDER_RADIUS.into(),
+                },
                 icon: self.get(Color::Light),
-                placeholder: self.get(Color::SecondLight),
+                placeholder: self.get(Color::SecondLight).scale_alpha(0.85),
                 value: self.get(Color::White),
-                selection: self.get(Color::Mid),
+                selection: p.scale_alpha(0.35),
             },
             widget::text_input::Status::Focused => widget::text_input::Style {
                 background: self.get_bg(Color::Dark),
-                border: self.get_border(Color::SecondLight),
-                icon: self.get(Color::Light),
+                border: iced::Border {
+                    color: p,
+                    width: 1.25,
+                    radius: BORDER_RADIUS.into(),
+                },
+                icon: p,
                 placeholder: self.get(Color::SecondLight),
                 value: self.get(Color::White),
-                selection: self.get(Color::Mid),
+                selection: p.scale_alpha(0.4),
             },
             widget::text_input::Status::Disabled => widget::text_input::Style {
                 background: self.get_bg(Color::Dark),
@@ -357,26 +352,16 @@ impl widget::progress_bar::Catalog for LauncherTheme {
     fn default<'a>() -> <Self as widget::progress_bar::Catalog>::Class<'a> {}
 
     fn style(&self, (): &()) -> widget::progress_bar::Style {
+        let p = self.accent_primary();
+        let s = self.accent_secondary();
         widget::progress_bar::Style {
-            background: self.gradient_raw(
-                iced::Degrees(180.0),
-                [
-                    (0.0, self.get(Color::SecondDark)),
-                    (0.2, self.get(Color::Dark)),
-                    (0.3, self.get(Color::ExtraDark)),
-                    (1.0, self.get(Color::Dark)),
-                ],
-            ),
-            bar: self.gradient_raw(
-                iced::Degrees(180.0),
-                [
-                    (0.0, self.get(Color::Light)),
-                    (0.2, self.get(Color::SecondLight)),
-                    (0.3, mix(self.get(Color::Mid), self.get(Color::SecondLight))),
-                    (1.0, self.get(Color::SecondLight)),
-                ],
-            ),
-            border: self.get_border(Color::SecondDark),
+            background: self.get_bg(Color::ExtraDark),
+            bar: self.gradient_raw(Degrees(90.0), [(0.0, p), (1.0, s)]),
+            border: iced::Border {
+                color: self.get(Color::SecondDark),
+                width: 1.0,
+                radius: 8.0.into(),
+            },
         }
     }
 }
@@ -387,50 +372,48 @@ impl widget::slider::Catalog for LauncherTheme {
     fn default<'a>() -> <Self as widget::slider::Catalog>::Class<'a> {}
 
     fn style(&self, (): &(), status: widget::slider::Status) -> widget::slider::Style {
+        let p = self.accent_primary();
+        let s = self.accent_secondary();
+        let active_rail = self.gradient_raw(Degrees(90.0), [(0.0, p), (1.0, s)]);
+        let inactive_rail = iced::Background::Color(self.get(Color::SecondDark).scale_alpha(0.85));
         match status {
             widget::slider::Status::Active => widget::slider::Style {
                 rail: widget::slider::Rail {
-                    backgrounds: (self.get_bg(Color::Mid), self.get_bg(Color::SecondDark)),
+                    backgrounds: (active_rail, inactive_rail),
                     width: 6.0,
-                    border: self.get_border(Color::SecondDark),
+                    border: iced::border::rounded(6.0),
                 },
                 handle: widget::slider::Handle {
-                    shape: widget::slider::HandleShape::Circle { radius: 6.0 },
-                    background: self.get_bg(Color::SecondLight),
-                    border_width: 1.0,
-                    border_color: self.get(Color::Light),
+                    shape: widget::slider::HandleShape::Circle { radius: 8.0 },
+                    background: iced::Background::Color(iced::Color::WHITE),
+                    border_width: 2.5,
+                    border_color: p,
                 },
             },
             widget::slider::Status::Hovered => widget::slider::Style {
                 rail: widget::slider::Rail {
-                    backgrounds: (
-                        iced::Background::Color(mix(self.get(Color::Light), self.get(Color::Mid))),
-                        iced::Background::Color(mix(
-                            self.get(Color::SecondDark),
-                            self.get(Color::Mid),
-                        )),
-                    ),
-                    width: 6.0,
-                    border: iced::border::rounded(BORDER_RADIUS),
+                    backgrounds: (active_rail, inactive_rail),
+                    width: 7.0,
+                    border: iced::border::rounded(6.0),
                 },
                 handle: widget::slider::Handle {
-                    shape: widget::slider::HandleShape::Circle { radius: 6.0 },
-                    background: self.get_bg(Color::Light),
-                    border_width: 2.0,
-                    border_color: self.get(Color::White),
+                    shape: widget::slider::HandleShape::Circle { radius: 9.0 },
+                    background: iced::Background::Color(iced::Color::WHITE),
+                    border_width: 2.5,
+                    border_color: mix(p, iced::Color::WHITE),
                 },
             },
             widget::slider::Status::Dragged => widget::slider::Style {
                 rail: widget::slider::Rail {
-                    backgrounds: (self.get_bg(Color::White), self.get_bg(Color::SecondDark)),
-                    width: 6.0,
-                    border: self.get_border(Color::Mid),
+                    backgrounds: (active_rail, inactive_rail),
+                    width: 7.0,
+                    border: iced::border::rounded(6.0),
                 },
                 handle: widget::slider::Handle {
-                    shape: widget::slider::HandleShape::Circle { radius: 8.0 },
-                    background: self.get_bg(Color::White),
-                    border_width: 2.0,
-                    border_color: self.get(Color::White),
+                    shape: widget::slider::HandleShape::Circle { radius: 10.0 },
+                    background: iced::Background::Color(p),
+                    border_width: 2.5,
+                    border_color: iced::Color::WHITE,
                 },
             },
         }

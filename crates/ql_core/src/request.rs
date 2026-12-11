@@ -1,12 +1,14 @@
 use std::{
     path::PathBuf,
     sync::{LazyLock, OnceLock},
+    time::Duration,
 };
 
 use futures::StreamExt;
 use http_cache_reqwest::{CACacheManager, Cache, CacheMode, HttpCache, HttpCacheOptions};
 use reqwest::Client;
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware};
+use tokio::io::AsyncWriteExt;
 use tokio_util::io::StreamReader;
 
 use crate::{
@@ -24,6 +26,9 @@ pub static CLIENT_UNCACHED: LazyLock<Client> = LazyLock::new(build_client);
 #[must_use]
 pub fn build_client() -> Client {
     Client::builder()
+        .http2_adaptive_window(true)
+        .connect_timeout(Duration::from_secs(15))
+        .pool_idle_timeout(Duration::from_secs(90))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" {
                 attempt.error("Refusing redirect to non-HTTPS URL")
@@ -59,7 +64,7 @@ macro_rules! populate_agent {
             UserAgentKind::Ql => {
                 $get = $get.header(
                     "User-Agent",
-                    "AHMADDRAGON/DragonLauncher (https://github.com/AHMADDRAGON/DragonLauncher)",
+                    "Ahmaddragon11/DragonLauncher (https://github.com/Ahmaddragon11/DragonLauncher)",
                 );
             }
             UserAgentKind::Spoofed => {
@@ -181,14 +186,16 @@ impl DownloadRequest<'_> {
                 tokio::fs::create_dir_all(&parent).await.path(parent)?;
             }
 
-            let mut file = tokio::fs::File::create(&path).await.path(path)?;
-            tokio::io::copy(&mut stream, &mut file)
+            let file = tokio::fs::File::create(&path).await.path(path)?;
+            let mut writer = tokio::io::BufWriter::with_capacity(64 * 1024, file);
+            tokio::io::copy(&mut stream, &mut writer)
                 .await
                 .map_err(|error| crate::IoError::FromUrl {
                     error,
                     path: path.to_owned(),
                     url: self.url.to_owned(),
                 })?;
+            writer.flush().await.path(path)?;
             Ok(())
         })
         .await
