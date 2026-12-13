@@ -890,6 +890,7 @@ impl LauncherTheme {
     }
 
     /// Animated breathing emerald badge (used for active Running instance indicator).
+    #[allow(dead_code)]
     pub fn style_badge_green_pulse(&self, phase: f32) -> widget::container::Style {
         let mut style = self.style_badge_green();
         let g = self.accent_green();

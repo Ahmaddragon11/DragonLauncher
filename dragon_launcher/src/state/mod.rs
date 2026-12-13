@@ -32,6 +32,7 @@ mod images;
 mod instance_store;
 mod menu;
 mod message;
+pub mod mods_library;
 pub use accounts::AccountState;
 pub use images::ImageState;
 pub use instance_store::InstanceStore;

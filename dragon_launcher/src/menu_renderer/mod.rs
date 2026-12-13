@@ -43,6 +43,87 @@ pub fn tr<'a>(lang: &str, en: &'a str, ar: &'a str) -> &'a str {
     if lang == "ar" { ar } else { en }
 }
 
+/// Grammatically accurate Arabic counter formatting (0, 1, 2, 3..=10, 11+).
+pub fn ar_count(n: usize, zero: &str, one: &str, two: &str, few: &str, many: &str) -> String {
+    match n {
+        0 => zero.to_owned(),
+        1 => one.to_owned(),
+        2 => two.to_owned(),
+        3..=10 => format!("{n} {few}"),
+        _ => format!("{n} {many}"),
+    }
+}
+
+/// Bounded LRU cache for local filesystem images (skins, world icons, screenshots)
+/// so `view()` never calls `Handle::from_path`, which allocates a fresh `Id::unique()`
+/// and forces a full-res disk read + PNG decode + GPU texture upload on every frame.
+pub fn cached_local_image(path: &std::path::Path, max_edge: u32) -> Option<widget::image::Handle> {
+    use std::{
+        collections::HashMap,
+        path::PathBuf,
+        sync::{LazyLock, Mutex},
+        time::{Instant, SystemTime},
+    };
+
+    const MAX_ENTRIES: usize = 72;
+
+    struct CachedLocalImg {
+        mtime: Option<SystemTime>,
+        max_edge: u32,
+        handle: widget::image::Handle,
+        last_used: Instant,
+    }
+
+    static LOCAL_IMAGE_CACHE: LazyLock<Mutex<HashMap<PathBuf, CachedLocalImg>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    let mtime = std::fs::metadata(path).ok().and_then(|m| m.modified().ok());
+    if mtime.is_none() && !path.exists() {
+        return None;
+    }
+
+    let now = Instant::now();
+    {
+        let mut guard = LOCAL_IMAGE_CACHE
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if let Some(entry) = guard.get_mut(path)
+            && entry.mtime == mtime
+            && entry.max_edge == max_edge
+        {
+            entry.last_used = now;
+            return Some(entry.handle.clone());
+        }
+    }
+
+    let bytes = ql_mod_manager::store::image::load_local_thumbnail(path, max_edge)?;
+    let handle = widget::image::Handle::from_bytes(bytes);
+
+    let mut guard = LOCAL_IMAGE_CACHE
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    if guard.len() >= MAX_ENTRIES {
+        let mut ages: Vec<(Instant, PathBuf)> = guard
+            .iter()
+            .map(|(k, v)| (v.last_used, k.clone()))
+            .collect();
+        ages.sort_unstable_by_key(|(ts, _)| *ts);
+        for (_, k) in ages.into_iter().take(16) {
+            guard.remove(&k);
+        }
+    }
+    guard.insert(
+        path.to_path_buf(),
+        CachedLocalImg {
+            mtime,
+            max_edge,
+            handle: handle.clone(),
+            last_used: now,
+        },
+    );
+    Some(handle)
+}
+
 pub const GITHUB: &str = "https://github.com/Ahmaddragon11/DragonLauncher";
 
 pub const FONT_MONO: iced::Font = iced::Font::with_name("JetBrains Mono");
@@ -429,7 +510,7 @@ impl crate::state::MenuLauncherUpdate {
             widget::text(tr(
                 lang,
                 "A new launcher update has been found! Do you want to download it?",
-                "وجدت تحديثًا جديدًا للانشر! هل تريد تنزيله؟"
+                "يتوفّر تحديث جديد للّانشر! هل تريد تنزيله؟"
             ))
             .shaping(widget::text::Shaping::Advanced),
             widget::Row::new()
@@ -448,13 +529,13 @@ impl crate::state::MenuLauncherUpdate {
                 widget::text(tr(
                     lang,
                     "If you installed this launcher from a package manager/store (flatpak/apt/dnf/pacman/..) then update from there",
-                    "إذا ثبّتت هذا الانشر من مدير حزم/متجر (flatpak/apt/dnf/pacman/..) فحدّث من هناك"
+                    "إذا ثبّتّ هذا اللانشر من مدير حزم أو متجر (flatpak/apt/dnf/pacman/..) فحدّثه من هناك"
                 ))
                 .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
                     "If you downloaded it from website then it's fine.",
-                    "إذا نزّلته من الموقع فلا بأس."
+                    "إذا نزّلته مباشرةً من الموقع فيمكنك التحديث من هنا."
                 ))
                 .shaping(widget::text::Shaping::Advanced),
             ]
@@ -596,7 +677,7 @@ pub fn progress_card<'a>(
     .spacing(14)
     .align_y(Alignment::Center);
 
-    let mut body = column![header, widget::horizontal_rule(1).style(barthin)].spacing(16);
+    let mut body = column![header].spacing(16);
     for (label, section) in sections {
         body = body.push(
             column![]
@@ -640,7 +721,7 @@ impl MenuCurseforgeManualDownload {
             widget::text(tr(
                 lang,
                 "Some Curseforge mods have blocked this launcher!\nYou need to manually download the files and add them to your mods",
-                "بعض مودات Curseforge منعت هذا الانشر!\nتحتاج لتنزيل الملفات يدويًا وإضافتها إلى المودات"
+                "بعض مودات CurseForge تمنع التنزيل التلقائي في هذا اللانشر!\nتحتاج إلى تنزيل الملفات يدويًا ثم إضافتها إلى المودات."
             ))
             .shaping(widget::text::Shaping::Advanced),
 
@@ -673,7 +754,7 @@ impl MenuCurseforgeManualDownload {
             widget::text(tr(
                 lang,
                 "Warning: Ignoring this may lead to crashes!",
-                "تحذير: تجاهل هذا قد يؤدي إلى أعطال!"
+                "تحذير: تجاهل هذه الخطوة قد يؤدي إلى تعطّل اللعبة!"
             ))
             .shaping(widget::text::Shaping::Advanced),
             row![
@@ -695,6 +776,7 @@ impl MenuCurseforgeManualDownload {
                 .on_press(InstallModsMessage::Open.into()),
                 widget::checkbox(tr(lang, "Delete files when done", "حذف الملفات عند الانتهاء"), self.delete_mods)
                     .text_size(14)
+                    .text_shaping(widget::text::Shaping::Advanced)
                     .on_toggle(|t| ManageModsMessage::CurseforgeManualToggleDelete(t).into())
             ].spacing(5).align_y(Alignment::Center).wrap()
         ]
@@ -706,50 +788,51 @@ impl MenuCurseforgeManualDownload {
 
 impl MenuLicense {
     pub fn view(&'_ self, lang: &str) -> Element<'_> {
-        row![
-            sidebar(
-                "MenuLicense:sidebar",
-                Some(
-                    back_button_lang(lang)
-                        .on_press(LauncherSettingsMessage::Open(LauncherSettingsTab::About).into())
-                        .into()
-                ),
-                LicenseTab::ALL.iter().map(|tab| {
-                    // Display names mirror LicenseTab's Display impl (state/menu.rs, out of scope);
-                    // proper names/acronyms (DragonLauncher, LWJGL) stay unchanged in Arabic.
-                    let text = widget::text(match tab {
-                        LicenseTab::Gpl3 => tr(lang, "DragonLauncher", "DragonLauncher"),
-                        LicenseTab::OpenFontLicense => tr(
-                            lang,
-                            "Fonts (Inter/Jetbrains Mono)",
-                            "الخطوط (Inter/Jetbrains Mono)",
-                        ),
-                        LicenseTab::PasswordAsterisks => {
-                            tr(lang, "Password Asterisks Font", "خط Password Asterisks")
-                        }
-                        LicenseTab::ForgeInstallerApache => {
-                            tr(lang, "Forge Installer", "مثبّت Forge")
-                        }
-                        LicenseTab::Lwjgl => tr(lang, "LWJGL", "LWJGL"),
-                    })
-                    .shaping(widget::text::Shaping::Advanced);
-                    sidebar_button(
-                        tab,
-                        &self.selected_tab,
-                        text,
-                        Message::LicenseChangeTab(*tab),
-                    )
-                    .into()
-                }),
+        let side = sidebar(
+            "MenuLicense:sidebar",
+            Some(
+                back_button_lang(lang)
+                    .on_press(LauncherSettingsMessage::Open(LauncherSettingsTab::About).into())
+                    .into(),
             ),
-            widget::scrollable(
-                widget::text_editor(&self.content)
-                    .on_action(Message::LicenseAction)
-                    .style(LauncherTheme::style_text_editor_flat_extra_dark)
-            )
-            .style(LauncherTheme::style_scrollable_flat_dark)
-        ]
-        .into()
+            LicenseTab::ALL.iter().map(|tab| {
+                let text = widget::text(match tab {
+                    LicenseTab::Gpl3 => tr(lang, "DragonLauncher", "DragonLauncher"),
+                    LicenseTab::OpenFontLicense => tr(
+                        lang,
+                        "Fonts (Inter/Jetbrains Mono)",
+                        "الخطوط (Inter/Jetbrains Mono)",
+                    ),
+                    LicenseTab::PasswordAsterisks => {
+                        tr(lang, "Password Asterisks Font", "خط Password Asterisks")
+                    }
+                    LicenseTab::ForgeInstallerApache => {
+                        tr(lang, "Forge Installer", "مثبّت Forge")
+                    }
+                    LicenseTab::Lwjgl => tr(lang, "LWJGL", "LWJGL"),
+                })
+                .shaping(widget::text::Shaping::Advanced);
+                sidebar_button(
+                    tab,
+                    &self.selected_tab,
+                    text,
+                    Message::LicenseChangeTab(*tab),
+                )
+                .into()
+            }),
+        );
+        let editor = widget::scrollable(
+            widget::text_editor(&self.content)
+                .on_action(Message::LicenseAction)
+                .style(LauncherTheme::style_text_editor_flat_extra_dark),
+        )
+        .style(LauncherTheme::style_scrollable_flat_dark);
+
+        if lang == "ar" {
+            row![editor, side].into()
+        } else {
+            row![side, editor].into()
+        }
     }
 }
 
@@ -850,13 +933,13 @@ pub fn view_log_upload_result<'a>(url: &'a str, lang: &'a str) -> Element<'a> {
         back_button_lang(lang).on_press(back_to_launch_screen(None)),
         column![
             widget::vertical_space(),
-            widget::text(tr(lang, "Log uploaded successfully!", "رُفع السجل بنجاح!"))
+            widget::text(tr(lang, "Log uploaded successfully!", "تم رفع السجل بنجاح!"))
                 .size(20)
                 .shaping(widget::text::Shaping::Advanced),
             widget::text(tr(
                 lang,
                 "Your log has been uploaded to mclo.gs. You can share the link below:",
-                "رُفع سجلك إلى mclo.gs. يمكنك مشاركة الرابط أدناه:"
+                "تم رفع سجلك إلى mclo.gs. يمكنك مشاركة الرابط أدناه:"
             ))
             .size(14)
             .shaping(widget::text::Shaping::Advanced),
@@ -989,13 +1072,14 @@ pub fn view_changelog(config: &LauncherConfig) -> Element<'static> {
     };
     widget::scrollable(
         column![
-            button_with_icon(icons::back(), tr(lang, "Skip", "تخطي"), 16)
-                .on_press(back_msg.clone()),
             changelog(config),
-            button_with_icon(icons::back(), tr(lang, "Continue", "متابعة"), 16).on_press(back_msg),
+            button_with_icon(icons::play_s(14), tr(lang, "Continue", "متابعة"), 15)
+                .padding([10, 22])
+                .style(LauncherTheme::style_button_primary)
+                .on_press(back_msg),
         ]
-        .padding(10)
-        .spacing(10),
+        .padding(16)
+        .spacing(12),
     )
     .style(LauncherTheme::style_scrollable_flat_extra_dark)
     .height(Length::Fill)

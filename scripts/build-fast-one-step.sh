@@ -11,9 +11,8 @@ export CARGO_PROFILE_RELEASE_LTO=false
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
-cargo build --release --target x86_64-pc-windows-gnu -p dragon_launcher -p dragon_installer
+cargo build --release --target x86_64-pc-windows-gnu -p dragon_launcher
 mkdir -p dist-windows
-cp -f target/x86_64-pc-windows-gnu/release/dragon_launcher.exe dist-windows/
-cp -f target/x86_64-pc-windows-gnu/release/dragon_installer.exe dist-windows/ 2>/dev/null || true
+cp -f target/x86_64-pc-windows-gnu/release/dragon_launcher.exe dist-windows/DragonLauncher.exe
 ls -lh dist-windows/
-echo "DONE: dist-windows/dragon_launcher.exe"
+echo "DONE: dist-windows/DragonLauncher.exe"

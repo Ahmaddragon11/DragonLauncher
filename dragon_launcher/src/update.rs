@@ -14,6 +14,7 @@ use crate::state::{
 
 impl Launcher {
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        self.window_state.mouse_pos = crate::current_mouse_pos();
         match message {
             Message::Nothing | Message::CoreCleanComplete(Ok(())) | Message::Done(Ok(())) => {}
             Message::Error(err) | Message::Done(Err(err)) => self.set_error(err),
@@ -48,8 +49,12 @@ impl Launcher {
                     let size = crate::message_update::format_memory_bytes(bytes);
                     info!(no_log, "Auto-cleaned {size}");
 
-                    let message =
-                        InfoMessage::success(format!("Weekly cleanup freed {size} of disk space"));
+                    let msg_text = if self.config.c_language() == "ar" {
+                        format!("حرّر التنظيف الأسبوعي {size} من مساحة القرص")
+                    } else {
+                        format!("Weekly cleanup freed {size} of disk space")
+                    };
+                    let message = InfoMessage::success(msg_text);
                     if let State::Launch(menu) = &mut self.state {
                         menu.message = Some(message);
                     } else {
@@ -84,6 +89,7 @@ impl Launcher {
             Message::InstallOptifine(msg) => return self.update_install_optifine(msg),
             Message::InstallPaper(msg) => return self.update_install_paper(msg),
             Message::ModDescription(msg) => return self.update_mod_description(msg),
+            Message::ModsLibrary(msg) => return self.update_mods_library(msg),
             Message::CreateInstance(msg) => return self.update_create_instance(msg),
             Message::Shortcut(msg) => match self.update_shortcut(msg) {
                 Ok(n) => return n,
@@ -106,6 +112,7 @@ impl Launcher {
                 message,
                 clear_selection,
             } => {
+                self.images.clear_full_images();
                 if clear_selection {
                     self.unselect_instance();
                 }
@@ -225,14 +232,20 @@ impl Launcher {
                 }
                 return iced::clipboard::write(format!("DragonLauncher Log:\n{log}"));
             }
-            Message::CoreImageDownloaded(res) => match res {
-                Ok(image) => {
-                    self.images.insert_image(image);
+            Message::CoreImageDownloaded(res) => {
+                match res {
+                    Ok(image) => {
+                        self.images.insert_image(image);
+                    }
+                    Err(err) => {
+                        err!(no_log, "Could not download image: {err}");
+                    }
                 }
-                Err(err) => {
-                    err!(no_log, "Could not download image: {err}");
+                let next = self.images.task_get_imgs_to_load();
+                if !next.is_empty() {
+                    return Task::batch(next);
                 }
-            },
+            }
             Message::CoreTick => {
                 self.tick_timer = self.tick_timer.wrapping_add(1);
                 let mut tasks = self.images.task_get_imgs_to_load();
@@ -482,9 +495,18 @@ impl Launcher {
             }
             Message::EditPresets(msg) => return self.update_edit_presets(msg),
             Message::UninstallLoaderConfirm(msg, name) => {
+                let is_ar = self.config.c_language() == "ar";
                 self.state = State::ConfirmAction {
-                    msg1: format!("uninstall {name}"),
-                    msg2: "This should be fine, you can always reinstall it later".to_owned(),
+                    msg1: if is_ar {
+                        format!("إلغاء تثبيت {name}")
+                    } else {
+                        format!("uninstall {name}")
+                    },
+                    msg2: if is_ar {
+                        "يمكنك إعادة تثبيته لاحقًا في أي وقت".to_owned()
+                    } else {
+                        "This should be fine, you can always reinstall it later".to_owned()
+                    },
                     yes: *msg,
                     no: ManageModsMessage::Open.into(),
                 }

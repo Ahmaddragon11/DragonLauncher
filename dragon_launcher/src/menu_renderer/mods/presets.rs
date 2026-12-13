@@ -137,46 +137,49 @@ impl MenuEditPresets {
         .height(Length::Fill)
         .style(LauncherTheme::style_scrollable_flat_dark);
 
-        let p_main = row![
-            left_panel,
-            widget::container(
-                column![
-                    row![
-                        widget::text(if lang == "ar" {
-                            format!("المودات المحددة ({selected_count})")
+        let main_panel = widget::container(
+            column![
+                row![
+                    widget::text(if lang == "ar" {
+                        format!("المودات المحددة ({selected_count})")
+                    } else {
+                        format!("Selected mods ({selected_count})")
+                    })
+                    .size(15)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                    widget::horizontal_space(),
+                    widget::button(
+                        widget::text(if let SelectedState::All = self.selected_state {
+                            tr(lang, "Unselect All", "إلغاء تحديد الكل")
                         } else {
-                            format!("Selected mods ({selected_count})")
+                            tr(lang, "Select All", "تحديد الكل")
                         })
-                        .size(15)
-                        .style(|t: &LauncherTheme| t.style_text(Color::White))
-                        .shaping(widget::text::Shaping::Advanced),
-                        widget::horizontal_space(),
-                        widget::button(
-                            widget::text(if let SelectedState::All = self.selected_state {
-                                tr(lang, "Unselect All", "إلغاء تحديد الكل")
-                            } else {
-                                tr(lang, "Select All", "تحديد الكل")
-                            })
-                            .size(12)
-                            .shaping(widget::text::Shaping::Advanced)
-                        )
-                        .padding([6, 12])
-                        .style(LauncherTheme::style_button_glass)
-                        .on_press(EditPresetsMessage::SelectAll.into())
-                    ]
-                    .align_y(Alignment::Center)
-                    .padding(iced::Padding::new(14.0).bottom(4.0)),
-                    widget::scrollable(self.get_mods_list(&self.selected_mods).padding(14))
-                        .style(|t: &LauncherTheme, s| t.style_scrollable_flat_extra_dark(s))
-                        .width(Length::Fill)
-                        .height(Length::Fill),
+                        .size(12)
+                        .shaping(widget::text::Shaping::Advanced)
+                    )
+                    .padding([6, 12])
+                    .style(LauncherTheme::style_button_glass)
+                    .on_press(EditPresetsMessage::SelectAll.into())
                 ]
-                .spacing(6)
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark))
-        ];
+                .align_y(Alignment::Center)
+                .padding(iced::Padding::new(14.0).bottom(4.0)),
+                widget::scrollable(self.get_mods_list(&self.selected_mods).padding(14))
+                    .style(|t: &LauncherTheme, s| t.style_scrollable_flat_extra_dark(s))
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            ]
+            .spacing(6),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|t: &LauncherTheme| t.style_container_sharp_box(0.0, Color::ExtraDark));
+
+        let p_main = if lang == "ar" {
+            row![main_panel, left_panel]
+        } else {
+            row![left_panel, main_panel]
+        };
 
         if self.drag_and_drop_hovered {
             widget::stack!(
@@ -205,6 +208,7 @@ impl MenuEditPresets {
         widget::column(self.sorted_mods_list.iter().map(|entry| {
             if entry.is_manually_installed() {
                 widget::checkbox(entry.name(), selected_mods.contains(&entry.clone().into()))
+                    .text_shaping(widget::text::Shaping::Advanced)
                     .on_toggle(move |t| match entry {
                         ModListEntry::Downloaded { id, config } => {
                             EditPresetsMessage::ToggleCheckbox(config.name.clone(), id.clone(), t)

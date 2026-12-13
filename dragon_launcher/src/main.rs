@@ -87,8 +87,27 @@ mod message_handler;
 mod message_update;
 /// Stylesheet definitions (launcher themes)
 mod stylesheet;
+/// Unified single-file installer, shortcut updater & autostart manager
+mod self_install;
 /// Code to tick every frame
 mod tick;
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static LAST_MOUSE_POS: AtomicU64 = AtomicU64::new(0);
+static FORWARD_CURSOR_MOVED: AtomicBool = AtomicBool::new(false);
+
+pub fn current_mouse_pos() -> (f32, f32) {
+    let bits = LAST_MOUSE_POS.load(Ordering::Relaxed);
+    let x = f32::from_bits((bits >> 32) as u32);
+    let y = f32::from_bits(bits as u32);
+    (x, y)
+}
+
+fn store_mouse_pos(x: f32, y: f32) {
+    let bits = ((x.to_bits() as u64) << 32) | (y.to_bits() as u64);
+    LAST_MOUSE_POS.store(bits, Ordering::Relaxed);
+}
 
 const LAUNCHER_ICON: &[u8] = include_bytes!("../../assets/icon/dragon_logo.ico");
 
@@ -140,6 +159,11 @@ impl Launcher {
 
         // Version-upgrade migration (sync disk work) deferred from
         // boot; see `Launcher::migration_from`.
+        let post_update = *cli::POST_UPDATE
+            .read()
+            .unwrap_or_else(|err| err.into_inner());
+        let needs_shortcut_sync = post_update || launcher.migration_from.is_some();
+
         let task_migration = match &launcher.migration_from {
             Some(version) => {
                 let version = version.clone();
@@ -148,6 +172,14 @@ impl Launcher {
                 })
             }
             None => Task::none(),
+        };
+
+        let task_sync_shortcuts = if needs_shortcut_sync {
+            Task::perform(self_install::sync_existing_shortcuts(), |()| {
+                Message::Nothing
+            })
+        } else {
+            Task::none()
         };
 
         let task_load_notes = if let (Some(instance), State::Launch(menu)) =
@@ -177,6 +209,7 @@ impl Launcher {
                 task_auto_cleanup,
                 task_clean_logs,
                 task_migration,
+                task_sync_shortcuts,
                 CustomJarState::load(),
             ]),
         )
@@ -184,12 +217,49 @@ impl Launcher {
 
     #[allow(clippy::unused_self)]
     fn subscription(&self) -> iced::Subscription<Message> {
-        // Clamp the fps so `1000 / fps` can never become 0ms
-        // (busy-loop) — e.g. from a hand-edited config with a huge
-        // `idle_fps`, the UI slider itself only goes up to 20.
-        let tick_ms = (1000 / self.tick_interval().clamp(1, 250)).max(1);
-        let tick = iced::time::every(Duration::from_millis(tick_ms)).map(|_| Message::CoreTick);
-        let events = iced::event::listen_with(|a, b, _| Some(Message::CoreEvent(a, b)));
+        let is_dragging = matches!(
+            &self.state,
+            State::Launch(menu) if matches!(menu.modal, Some(state::LaunchModal::SDragging { .. }))
+        );
+        FORWARD_CURSOR_MOVED.store(is_dragging, Ordering::Relaxed);
+
+        let tick = if let Some(fps) = self.tick_interval_opt() {
+            // Clamp the fps so `1000 / fps` can never become 0ms (busy-loop).
+            let tick_ms = (1000 / fps.clamp(1, 250)).max(1);
+            iced::time::every(Duration::from_millis(tick_ms)).map(|_| Message::CoreTick)
+        } else {
+            iced::Subscription::none()
+        };
+
+        // Filter out `RedrawRequested` and unused window/mouse/touch events!
+        // Returning `Some(...)` on `RedrawRequested` triggers an unconditional
+        // 60-144 FPS GPU redraw loop in iced 0.13 even while completely idle.
+        let events = iced::event::listen_with(|event, status, _| match &event {
+            iced::Event::Window(
+                iced::window::Event::CloseRequested
+                | iced::window::Event::Resized(_)
+                | iced::window::Event::FileHovered(_)
+                | iced::window::Event::FilesHoveredLeft
+                | iced::window::Event::FileDropped(_),
+            )
+            | iced::Event::Keyboard(_) => Some(Message::CoreEvent(event, status)),
+            iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                store_mouse_pos(position.x, position.y);
+                if FORWARD_CURSOR_MOVED.load(Ordering::Relaxed) {
+                    Some(Message::CoreEvent(event, status))
+                } else {
+                    None
+                }
+            }
+            iced::Event::Mouse(iced::mouse::Event::ButtonPressed(_)) => {
+                if matches!(status, iced::event::Status::Ignored) {
+                    Some(Message::CoreEvent(event, status))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        });
 
         let theme = iced::Subscription::run(|| {
             let stream: std::pin::Pin<Box<dyn futures::Stream<Item = Message> + Send>> =
@@ -202,12 +272,7 @@ impl Launcher {
             stream
         });
 
-        iced::Subscription::batch(vec![
-            tick, events,
-            theme,
-            // Useful for performance profiling
-            // iced::window::frames().map(|_| Message::Nothing),
-        ])
+        iced::Subscription::batch(vec![tick, events, theme])
     }
 
     fn theme(&self) -> stylesheet::styles::LauncherTheme {
@@ -253,11 +318,21 @@ fn main() {
 
     // Read window settings by reference instead of cloning the
     // whole config just for this.
-    let (decorations, (width, height)) = match config.as_ref() {
-        Ok(c) => (c.uses_system_decorations(), c.c_window_size()),
+    let (decorations, (width, height), transparent, antialiasing) = match config.as_ref() {
+        Ok(c) => (
+            c.uses_system_decorations(),
+            c.c_window_size(),
+            c.c_ui_opacity() < 0.99,
+            c.ui_antialiasing.unwrap_or(false),
+        ),
         Err(_) => {
             let c = LauncherConfig::default();
-            (c.uses_system_decorations(), c.c_window_size())
+            (
+                c.uses_system_decorations(),
+                c.c_window_size(),
+                c.c_ui_opacity() < 0.99,
+                false,
+            )
         }
     };
 
@@ -269,11 +344,7 @@ fn main() {
             id: Some("io.github.AHMADDRAGON.DragonLauncher".to_owned()),
             fonts: load_fonts(),
             default_font: FONT_DEFAULT,
-            antialiasing: config
-                .as_ref()
-                .ok()
-                .and_then(|n| n.ui_antialiasing)
-                .unwrap_or(true),
+            antialiasing,
             ..Default::default()
         })
         .window(iced::window::Settings {
@@ -285,7 +356,7 @@ fn main() {
                 height: 500.0,
             }),
             decorations,
-            transparent: true,
+            transparent,
             platform_specific: iced::window::settings::PlatformSpecific {
                 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
                 application_id: "io.github.AHMADDRAGON.DragonLauncher".to_owned(),

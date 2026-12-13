@@ -2,44 +2,34 @@ use iced::{
     Length,
     widget::{self, column, row},
 };
-use ql_core::LAUNCHER_DIR;
 
 use crate::{
     config::{AfterLaunchBehavior, LauncherConfig},
-    icons,
     menu_renderer::{
-        Column, button_with_icon, checkered_list,
+        Column, checkered_list,
         edit_instance::{args_split_by_space, get_args_list, resolution_dialog},
         settings::PREFIX_EXPLANATION,
         tr, tsubtitle,
     },
-    state::{LauncherSettingsMessage, MenuLauncherSettings, Message},
+    state::{LauncherSettingsMessage, MenuLauncherSettings},
 };
 
 impl MenuLauncherSettings {
     pub(super) fn view_game_tab<'a>(&'a self, config: &'a LauncherConfig) -> Column<'a> {
         let lang = config.c_language();
         checkered_list([
-            column![row![
+            column![
                 widget::text(tr(lang, "Game", "اللعبة"))
                     .size(20)
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
-                button_with_icon(
-                    icons::folder_s(14),
-                    tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
-                    13,
-                )
-                .padding([7, 14])
-                .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
-                .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
-            ]],
+            ],
             opt_changelog(config),
             opt_after_launch(config),
             opt_resolution(config),
             opt_java_args(config),
             column![
-                widget::text(tr(lang, "Global Pre-Launch Prefix:", "البادئة العالمية قبل التشغيل:"))
+                widget::text(tr(lang, "Global Pre-Launch Prefix:", "البادئة العامة قبل التشغيل:"))
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
@@ -61,7 +51,7 @@ impl MenuLauncherSettings {
             ]
             .spacing(10),
             column![
-                widget::text(tr(lang, "Global Environment Variables:", "متغيرات البيئة العالمية:"))
+                widget::text(tr(lang, "Global Environment Variables:", "متغيرات البيئة العامة:"))
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     lang,
@@ -88,7 +78,7 @@ impl MenuLauncherSettings {
 fn opt_java_args(config: &LauncherConfig) -> Column<'_> {
     let lang = config.c_language();
     column![
-        widget::text(tr(lang, "Global Java Arguments:", "وسائط Java العالمية:"))
+        widget::text(tr(lang, "Global Java Arguments:", "وسائط Java العامة:"))
             .shaping(widget::text::Shaping::Advanced),
         get_args_list(lang, config.extra_java_args.as_deref(), |msg| {
             LauncherSettingsMessage::GlobalJavaArgs(msg).into()

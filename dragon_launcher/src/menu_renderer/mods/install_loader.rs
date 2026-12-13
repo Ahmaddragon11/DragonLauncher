@@ -8,7 +8,7 @@ use ql_mod_manager::loaders::fabric::{self, FabricVersionList, FabricVersionList
 use crate::state::{InstallPaperMessage, MenuInstallPaper};
 use crate::{
     icons,
-    menu_renderer::{Element, back_button_lang, button_with_icon, progress_card, tr},
+    menu_renderer::{Element, back_button_lang, button_with_icon, progress_card, tr, tsubtitle},
     state::{
         InstallFabricMessage, InstallOptifineMessage, ManageModsMessage, MenuInstallFabric,
         MenuInstallForge, MenuInstallOptifine, Message,
@@ -321,14 +321,14 @@ fn install_fabric_main<'a>(
                 fabric::BackendType::OrnitheMCFabric => ornithe_mc,
                 fabric::BackendType::Babric => babric,
                 fabric::BackendType::CursedLegacy => cursed_legacy,
-                _ => unreachable!(),
+                _ => babric,
             };
 
             column![
                 widget::text(tr(
                     lang,
                     "Pick an implementation of Fabric for beta 1.7.3:",
-                    "اختر تنفيذًا لـ Fabric للإصدار beta 1.7.3:"
+                    "اختر نوع محمّل Fabric لإصدار beta 1.7.3:"
                 ))
                 .size(13)
                 .style(|t: &LauncherTheme| t.style_text(Color::White))
@@ -354,14 +354,14 @@ fn install_fabric_main<'a>(
             let list = match backend {
                 fabric::BackendType::LegacyFabric => legacy_fabric,
                 fabric::BackendType::OrnitheMCFabric => ornithe_mc,
-                _ => unreachable!(),
+                _ => legacy_fabric,
             };
 
             column![
                 widget::text(tr(
                     lang,
                     "Pick an implementation of Fabric:",
-                    "اختر تنفيذًا لـ Fabric:"
+                    "اختر نوع محمّل Fabric:"
                 ))
                 .size(13)
                 .style(|t: &LauncherTheme| t.style_text(Color::White))
@@ -380,7 +380,16 @@ fn install_fabric_main<'a>(
             .spacing(8)
         }
 
-        FabricVersionList::Unsupported => unreachable!(),
+        FabricVersionList::Unsupported => column![
+            widget::text(tr(
+                lang,
+                "This Minecraft version is not supported by Fabric.",
+                "هذا الإصدار من ماين كرافت غير مدعوم بواسطة Fabric."
+            ))
+            .size(13)
+            .style(tsubtitle)
+            .shaping(widget::text::Shaping::Advanced),
+        ],
     };
 
     let title = if lang == "ar" {

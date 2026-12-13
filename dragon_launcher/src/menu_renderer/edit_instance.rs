@@ -1,9 +1,9 @@
 use crate::{
     icons,
     menu_renderer::{
-        Column, FONT_MONO, INSTANCE_ICON_CHOICES, button_with_icon, checkered_list,
-        instance_icon_handle, instance_icon_id, instance_skin_path, settings::PREFIX_EXPLANATION,
-        tr, tsubtitle,
+        Column, FONT_MONO, INSTANCE_ICON_CHOICES, button_with_icon, cached_local_image,
+        checkered_list, instance_icon_handle, instance_icon_id, instance_skin_path,
+        settings::PREFIX_EXPLANATION, tr, tsubtitle,
     },
     state::{
         CustomJarState, EditInstanceMessage, ListMessage, MenuEditInstance, Message, NONE_JAR_NAME,
@@ -55,7 +55,6 @@ impl MenuEditInstance {
                         |n| EditInstanceMessage::WindowWidthChanged(n).into(),
                         |n| EditInstanceMessage::WindowHeightChanged(n).into(),
                     ),
-                    widget::horizontal_rule(1),
                     column![
                         widget::checkbox(
                             tr(
@@ -121,7 +120,7 @@ impl MenuEditInstance {
             if selected_instance.is_server() {
                 tr(&self.ui_lang, "Server", "سيرفر")
             } else {
-                tr(&self.ui_lang, "Client", "عميل")
+                tr(&self.ui_lang, "Client", "نسخة")
             }
         );
 
@@ -228,14 +227,14 @@ impl MenuEditInstance {
 
         let header = row![
             column![
-                widget::text(tr(&self.ui_lang, "Instance Icon", "أيقونة النسخة"))
+                widget::text(tr(&self.ui_lang, "Instance Icon (3D Blocks)", "أيقونة النسخة (بلوكات ثلاثية الأبعاد)"))
                     .size(16)
                     .style(|t: &LauncherTheme| t.style_text(Color::White))
                     .shaping(widget::text::Shaping::Advanced),
                 widget::text(tr(
                     &self.ui_lang,
-                    "Pick a ready-made Minecraft block or edition icon. Shown in the sidebar and Play screen.",
-                    "اختر أيقونة بلوك أو إصدار جاهزة. تظهر في الشريط الجانبي وشاشة اللعب.",
+                    "Pick a 3D isometric Minecraft block or edition icon. Shown in the sidebar and Play screen.",
+                    "اختر أيقونة بلوك ماين كرافت ثلاثي الأبعاد أو إصدار. تظهر في الشريط الجانبي وشاشة اللعب.",
                 ))
                 .size(12)
                 .style(tsubtitle)
@@ -277,19 +276,45 @@ impl MenuEditInstance {
                     "dirt" => "تراب",
                     "stone" => "حجر",
                     "cobblestone" => "مرصوف",
-                    "diamond_ore" => "ألماس",
-                    "glowstone" => "مضيء",
+                    "oak_log" => "خشب بلوط",
                     "crafting" => "صياغة",
+                    "furnace" => "فرن",
+                    "chest" => "صندوق",
                     "bookshelf" => "كتب",
+                    "enchanting_table" => "سحر",
+                    "beacon" => "منارة",
+                    "tnt" => "TNT",
+                    "diamond_ore" => "خام ألماس",
+                    "diamond_block" => "ألماس",
+                    "emerald_block" => "زمرد",
+                    "gold_block" => "ذهب",
+                    "iron_block" => "حديد",
+                    "netherite_block" => "نذرايت",
+                    "redstone_ore" => "ريدستون",
+                    "lapis_block" => "لازورد",
+                    "obsidian" => "أوبسيديان",
+                    "crying_obsidian" => "أوبسيديان باكٍ",
+                    "glowstone" => "حجر مضيء",
+                    "magma" => "ماغما",
+                    "amethyst" => "جمشت",
+                    "ice" => "جليد",
+                    "slime" => "سلايم",
+                    "honey" => "عسل",
+                    "sculk" => "سكالك",
+                    "end_stone" => "حجر النهاية",
                     "creeper" => "كريبر",
                     "pumpkin" => "يقطين",
-                    "chest" => "صندوق",
                     _ => *label,
                 },
             );
+            let icon_el: Element<'_> = if let Some(handle) = instance_icon_handle(id) {
+                widget::image(handle).width(44).into()
+            } else {
+                icons::file_jar_s(32).into()
+            };
             widget::button(
                 column![
-                    widget::image(instance_icon_handle(id).unwrap()).width(40),
+                    icon_el,
                     widget::text(display)
                         .size(10)
                         .wrapping(widget::text::Wrapping::None)
@@ -299,7 +324,7 @@ impl MenuEditInstance {
                 .align_x(Alignment::Center)
                 .width(Length::Fill),
             )
-            .width(82)
+            .width(90)
             .padding([8, 4])
             .style(move |t: &LauncherTheme, s| t.style_button_tile(s, is_selected))
             .on_press(EditInstanceMessage::SetInstanceIcon(Some((*id).to_owned())).into())
@@ -316,7 +341,12 @@ impl MenuEditInstance {
         let has_skin = skin_path.exists();
 
         let preview: Element<'_> = if has_skin {
-            widget::container(widget::image(widget::image::Handle::from_path(skin_path)).height(52))
+            let img_el: Element<'_> = if let Some(handle) = cached_local_image(&skin_path, 128) {
+                widget::image(handle).height(52).into()
+            } else {
+                icons::file_s(24).into()
+            };
+            widget::container(img_el)
                 .width(64)
                 .height(64)
                 .align_x(Alignment::Center)
@@ -412,7 +442,7 @@ impl MenuEditInstance {
                     tr(
                         &self.ui_lang,
                         "Use global arguments",
-                        "استخدام الوسائط العالمية"
+                        "استخدام الوسائط العامة"
                     ),
                     current_mode,
                 )
@@ -450,7 +480,7 @@ impl MenuEditInstance {
             tr(
                 &self.ui_lang,
                 "Use global prefix",
-                "استخدام البادئة العالمية",
+                "استخدام البادئة العامة",
             ),
             !prefix_mode.is_disabled(),
         )
@@ -498,7 +528,20 @@ impl MenuEditInstance {
                         ]
                         .iter()
                         .map(|n| {
-                            widget::radio(n.get_description(), *n, Some(prefix_mode), |n| {
+                            let desc = if self.ui_lang == "ar" {
+                                match n {
+                                    PreLaunchPrefixMode::CombineGlobalLocal => {
+                                        "العامة ثم الخاصة بالنسخة"
+                                    }
+                                    PreLaunchPrefixMode::CombineLocalGlobal => {
+                                        "الخاصة بالنسخة ثم العامة"
+                                    }
+                                    PreLaunchPrefixMode::Disable => "معطّلة",
+                                }
+                            } else {
+                                n.get_description()
+                            };
+                            widget::radio(desc, *n, Some(prefix_mode), |n| {
                                 Message::EditInstance(
                                     EditInstanceMessage::PreLaunchPrefixModeChanged(n),
                                 )
@@ -741,13 +784,13 @@ impl MenuEditInstance {
         let profile_details = if self.ui_lang == "ar" {
             match profile {
                 PerformanceProfile::Default => {
-                    "إعدادات ماين كرافت الافتراضية دون تعديل أعلام JVM أو options.txt."
+                    "إعدادات ماين كرافت الافتراضية دون تعديل خيارات JVM أو options.txt."
                 }
                 PerformanceProfile::Balanced => {
-                    "أعلام G1GC متوازنة مع تقليل التقطيع، ومسافة عرض 12 لتحسين الاستقرار والجودة معًا."
+                    "خيارات G1GC متوازنة مع تقليل التقطيع، ومسافة عرض 12 لتحسين الاستقرار والجودة معًا."
                 }
                 PerformanceProfile::Performance => {
-                    "أعلام Aikar G1GC متقدمة، تقليل الجسيمات وإلغاء الظلال والغيوم لمعدل إطارات أعلى."
+                    "خيارات Aikar G1GC متقدمة، تقليل الجسيمات وإلغاء الظلال والغيوم لمعدل إطارات أعلى."
                 }
                 PerformanceProfile::UltraPerformance => {
                     "تهيئة كاملة للذاكرة (-Xms + AlwaysPreTouch) ومسافة عرض 8 ورسوميات سريعة لأداء فائق."
@@ -771,7 +814,7 @@ impl MenuEditInstance {
             widget::text(tr(
                 &self.ui_lang,
                 "Preset JVM/G1GC flags and options.txt tweaks for this instance. Your own Java arguments always win on conflicts.",
-                "أعلام JVM/G1GC جاهزة وتعديلات options.txt لهذه النسخة. وسائط Java الخاصة بك تسبق دائمًا عند التعارض.",
+                "إعدادات JVM/G1GC جاهزة وتعديلات options.txt لهذه النسخة. وسائط Java الخاصة بك تسبق دائمًا عند التعارض.",
             ))
             .size(12)
             .style(tsubtitle)
@@ -790,7 +833,7 @@ impl MenuEditInstance {
                 tr(
                     &self.ui_lang,
                     "Apply JVM preset at launch",
-                    "تطبيق بريسيت JVM عند التشغيل",
+                    "تطبيق إعدادات JVM الجاهزة عند التشغيل",
                 ),
                 self.config.performance_jvm_preset_enabled.unwrap_or(true),
             )
@@ -803,7 +846,7 @@ impl MenuEditInstance {
                 tr(
                     &self.ui_lang,
                     "Apply options.txt tweaks at launch (client only)",
-                    "تطبيق تعديلات options.txt عند التشغيل (للعميل فقط)",
+                    "تطبيق تعديلات options.txt عند التشغيل (لنسخة اللعب فقط)",
                 ),
                 self.config.performance_options_txt_enabled.unwrap_or(true),
             )
@@ -816,7 +859,7 @@ impl MenuEditInstance {
                 tr(
                     &self.ui_lang,
                     "Disable animations/effects (deep tweaks, client only)",
-                    "إيقاف الرسوم المتحركة والمؤثرات (تعديلات عميقة، للعميل فقط)",
+                    "إيقاف الرسوم المتحركة والمؤثرات (تعديلات عميقة، لنسخة اللعب فقط)",
                 ),
                 self.config
                     .performance_deep_tweaks_enabled
@@ -830,7 +873,7 @@ impl MenuEditInstance {
             widget::text(tr(
                 &self.ui_lang,
                 "Deep tweaks disable view bobbing, clouds, smooth lighting, entity shadows, ambient occlusion & VSync. Toggles only apply when the profile is not Default.",
-                "التعديلات العميقة توقف اهتزاز العرض، السحب، الإضاءة الناعمة، ظلال الكيانات، الظل المحيطي وVSync. وتعمل فقط عند اختيار ملف أداء غير الافتراضي.",
+                "التعديلات العميقة توقف اهتزاز العرض، الغيوم، الإضاءة الناعمة، ظلال الكيانات، الظل المحيطي وVSync. وتعمل فقط عند اختيار ملف أداء غير الافتراضي.",
             ))
             .size(11)
             .style(tsubtitle)
@@ -942,6 +985,7 @@ impl MenuEditInstance {
                 ),
                 |t| EditInstanceMessage::CustomJarPathChanged(t).into(),
             )
+            .text_shaping(widget::text::Shaping::Advanced)
             .padding([6, 12])
             .into()
         } else {
@@ -963,7 +1007,7 @@ impl MenuEditInstance {
             widget::text(tr(
                 &self.ui_lang,
                 JARMOD_DIALOG,
-                "لـ*استبدال* JAR ماين كرافت، لا الإضافة إليه.\nلتصحيح JAR الحالي استخدم 'المودات←Jarmod Patches'",
+                "لاستبدال ملف JAR الخاص بماين كرافت، لا الإضافة إليه.\nلتعديل JAR الحالي استخدم «المودات ← باتشات Jarmod»",
             ))
             .size(12)
             .style(tsubtitle)
@@ -1053,7 +1097,7 @@ fn item_footer(lang: &str, kind: InstanceKind) -> widget::Column<'static, Messag
                         )),
                         button_with_icon(
                             icons::version_download_s(14),
-                            tr(lang, "Update Assets", "تحديث الأصول"),
+                            tr(lang, "Update Assets", "تحديث الموارد"),
                             13,
                         )
                         .padding([8, 14])

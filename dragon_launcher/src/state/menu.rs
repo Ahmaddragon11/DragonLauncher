@@ -777,6 +777,7 @@ pub struct MenuModsDownload {
     pub opened_mod: Option<usize>,
     pub latest_load: Instant,
     pub scroll_offset: AbsoluteOffset,
+    pub viewport_height: f32,
 
     pub version_json: Box<VersionDetails>,
     pub config: InstanceConfigJson,
@@ -785,6 +786,7 @@ pub struct MenuModsDownload {
     pub backend: StoreBackendType,
     pub query_type: QueryType,
     pub sort: ql_mod_manager::store::SearchSort,
+    pub layout: crate::config::ModStoreLayout,
     pub force_open_source: bool,
     /// UI language captured when the store was opened ("en"/"ar").
     pub ui_lang: String,
@@ -866,6 +868,7 @@ pub struct MenuLauncherSettings {
 
     pub temp_scale: f64,
     pub arg_split_by_space: bool,
+    pub autostart_enabled: bool,
 
     pub outmsg: Option<String>,
     pub outmsg_at: SettingsOutmsg,
@@ -875,6 +878,7 @@ pub enum SettingsOutmsg {
     Assets,
     Libraries,
     Cache,
+    Install,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -1118,6 +1122,7 @@ pub enum State {
     InstallJava,
 
     ModsDownload(Box<MenuModsDownload>),
+    ModsLibrary(Box<crate::state::mods_library::MenuModsLibrary>),
     ModDescription(MenuModDescription),
     LauncherSettings(MenuLauncherSettings),
     ManagePresets(MenuEditPresets),

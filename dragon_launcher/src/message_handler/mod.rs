@@ -362,17 +362,34 @@ impl Launcher {
 
     pub fn go_to_delete_instance_menu(&mut self) {
         let instance = self.instance();
+        let is_ar = self.config.c_language() == "ar";
         self.state = State::ConfirmAction {
-            msg1: format!(
-                "delete the {} {}",
-                if instance.is_server() {
-                    "server"
-                } else {
-                    "instance"
-                },
-                instance.get_name()
-            ),
-            msg2: "All your data, including worlds, will be lost".to_owned(),
+            msg1: if is_ar {
+                format!(
+                    "حذف {} «{}»",
+                    if instance.is_server() {
+                        "السيرفر"
+                    } else {
+                        "النسخة"
+                    },
+                    instance.get_name()
+                )
+            } else {
+                format!(
+                    "delete the {} {}",
+                    if instance.is_server() {
+                        "server"
+                    } else {
+                        "instance"
+                    },
+                    instance.get_name()
+                )
+            },
+            msg2: if is_ar {
+                "ستُفقد جميع بيانات هذه النسخة بما فيها العوالم والمودات".to_owned()
+            } else {
+                "All your data, including worlds, will be lost".to_owned()
+            },
             yes: Message::DeleteInstance,
             no: back_to_launch_screen(None),
         };

@@ -5,6 +5,12 @@ use std::path::{Path, PathBuf};
 mod os;
 pub use os::{EXTENSION, EXTENSION_S, get_menu_path};
 
+/// Notifies the OS desktop shell to refresh cached shortcut icons (Windows).
+pub fn refresh_icon_cache() {
+    #[cfg(target_os = "windows")]
+    os::refresh_icon_cache();
+}
+
 /// Fetches the path to user's `Desktop` folder
 #[must_use]
 pub fn get_desktop_dir() -> Option<PathBuf> {

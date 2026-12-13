@@ -287,6 +287,7 @@ impl Launcher {
             temp_scale: self.config.ui_scale.unwrap_or(1.0),
             selected_tab,
             arg_split_by_space: true,
+            autostart_enabled: crate::self_install::is_autostart_enabled(),
             outmsg: None,
             outmsg_at: state::SettingsOutmsg::Assets,
         });

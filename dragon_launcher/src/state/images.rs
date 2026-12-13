@@ -1,6 +1,9 @@
 use std::{
-    collections::HashMap,
-    sync::Mutex,
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -22,92 +25,189 @@ macro_rules! sized {
     }};
 }
 
+const MAX_ICONS: usize = 320;
+const MAX_FULL_IMAGES: usize = 24;
+const MAX_SVGS: usize = 128;
+
+struct BitmapEntry {
+    handle: widget::image::Handle,
+    last_used: AtomicU64,
+}
+
+struct SvgEntry {
+    handle: widget::svg::Handle,
+    last_used: AtomicU64,
+}
+
+#[derive(Default)]
+struct LoadQueue {
+    order: VecDeque<(String, bool)>,
+    seen: HashSet<String>,
+}
+
+impl LoadQueue {
+    fn push(&mut self, url: &str, is_icon: bool) {
+        if self.seen.insert(url.to_owned()) {
+            self.order.push_back((url.to_owned(), is_icon));
+        }
+    }
+
+    fn pop_batch(&mut self, max: usize) -> Vec<(String, bool)> {
+        let mut out = Vec::with_capacity(max.min(self.order.len()));
+        while out.len() < max
+            && let Some((url, is_icon)) = self.order.pop_front()
+        {
+            self.seen.remove(&url);
+            out.push((url, is_icon));
+        }
+        out
+    }
+
+    fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+}
+
 #[derive(Default)]
 pub struct ImageState {
-    bitmap: HashMap<String, widget::image::Handle>,
-    svg: HashMap<String, widget::svg::Handle>,
-    /// URL -> when its download started. Entries older than the
-    /// timeout in `task_get_imgs_to_load` are dropped: a failed
-    /// download never reaches `insert_image` (the error handler only
-    /// logs), so without expiry its URL stayed "in progress"
-    /// forever and the icon stayed blank for the whole session.
+    /// True-LRU cache for compact mod/project icons (<= 96px).
+    icons: HashMap<String, BitmapEntry>,
+    /// True-LRU cache for large description/gallery images (<= 1024px),
+    /// cleared when leaving description views to keep RAM low.
+    full_images: HashMap<String, BitmapEntry>,
+    svg: HashMap<String, SvgEntry>,
+    clock: AtomicU64,
     downloads_in_progress: HashMap<String, Instant>,
-    /// A queue to request that an image be loaded.
-    ///
-    /// The `bool` represents whether it's a small
-    /// icon or not.
-    to_load: Mutex<HashMap<String, bool>>,
+    to_load: Mutex<LoadQueue>,
 }
 
 impl ImageState {
+    fn tick_clock(&self) -> u64 {
+        self.clock.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn has_pending(&self) -> bool {
+        let queue_non_empty = self
+            .to_load
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty()
+            == false;
+        queue_non_empty || !self.downloads_in_progress.is_empty()
+    }
+
+    /// Releases large gallery/description images from memory when returning from
+    /// a mod description screen, keeping compact icon cache intact.
+    pub fn clear_full_images(&mut self) {
+        self.full_images.clear();
+    }
+
+    fn evict_lru_bitmap(map: &mut HashMap<String, BitmapEntry>, cap: usize) {
+        if map.len() < cap {
+            return;
+        }
+        // Evict the oldest 15% strictly by `last_used` timestamp so currently
+        // visible icons on screen are NEVER evicted.
+        let remove_count = (cap / 6).max(1);
+        let mut ages: Vec<(u64, String)> = map
+            .iter()
+            .map(|(k, v)| (v.last_used.load(Ordering::Relaxed), k.clone()))
+            .collect();
+        ages.sort_unstable_by_key(|(ts, _)| *ts);
+        for (_, key) in ages.into_iter().take(remove_count) {
+            map.remove(&key);
+        }
+    }
+
+    fn evict_lru_svg(map: &mut HashMap<String, SvgEntry>, cap: usize) {
+        if map.len() < cap {
+            return;
+        }
+        let remove_count = (cap / 6).max(1);
+        let mut ages: Vec<(u64, String)> = map
+            .iter()
+            .map(|(k, v)| (v.last_used.load(Ordering::Relaxed), k.clone()))
+            .collect();
+        ages.sort_unstable_by_key(|(ts, _)| *ts);
+        for (_, key) in ages.into_iter().take(remove_count) {
+            map.remove(&key);
+        }
+    }
+
     pub fn insert_image(&mut self, image: image::Output) {
-        // This URL's download has finished. It was previously never
-        // removed from `downloads_in_progress`, so (a) the set grew
-        // unboundedly and (b) after the cache-clear below evicted
-        // the entry, `view()` re-queued it but
-        // `task_get_imgs_to_load` refused to start a new download
-        // (`insert` == false) — the icon stayed blank forever.
         self.downloads_in_progress.remove(&image.url);
-        // Bound the in-memory caches: browsing many store pages otherwise
-        // accumulates every icon for the whole session. Evict a quarter
-        // of the entries at the cap (arbitrary order) instead of
-        // clearing everything, which caused a visible-icon
-        // flicker/re-download burst. Missing images are simply
-        // re-queued by `view()`.
+        let now = self.tick_clock();
+
         if image.is_svg {
-            // Only evict at the cap for a genuinely new entry:
-            // refreshing an existing URL must not evict anything.
-            if !self.svg.contains_key(&image.url) && self.svg.len() >= 256 {
-                let mut kept = 0;
-                self.svg.retain(|_, _| {
-                    kept += 1;
-                    kept % 4 != 0
-                });
+            if !self.svg.contains_key(&image.url) {
+                Self::evict_lru_svg(&mut self.svg, MAX_SVGS);
             }
-            // `view()` checks bitmap first, so a stale entry in the other
-            // map would shadow this fresher download forever.
-            self.bitmap.remove(&image.url);
+            self.icons.remove(&image.url);
+            self.full_images.remove(&image.url);
             let handle = widget::svg::Handle::from_memory(image.image);
-            self.svg.insert(image.url, handle);
-        } else {
-            if !self.bitmap.contains_key(&image.url) && self.bitmap.len() >= 512 {
-                let mut kept = 0;
-                self.bitmap.retain(|_, _| {
-                    kept += 1;
-                    kept % 4 != 0
-                });
+            self.svg.insert(
+                image.url,
+                SvgEntry {
+                    handle,
+                    last_used: AtomicU64::new(now),
+                },
+            );
+        } else if image.is_icon {
+            if !self.icons.contains_key(&image.url) {
+                Self::evict_lru_bitmap(&mut self.icons, MAX_ICONS);
             }
             self.svg.remove(&image.url);
-            self.bitmap
-                .insert(image.url, widget::image::Handle::from_bytes(image.image));
+            self.icons.insert(
+                image.url,
+                BitmapEntry {
+                    handle: widget::image::Handle::from_bytes(image.image),
+                    last_used: AtomicU64::new(now),
+                },
+            );
+        } else {
+            if !self.full_images.contains_key(&image.url) {
+                Self::evict_lru_bitmap(&mut self.full_images, MAX_FULL_IMAGES);
+            }
+            self.svg.remove(&image.url);
+            self.full_images.insert(
+                image.url,
+                BitmapEntry {
+                    handle: widget::image::Handle::from_bytes(image.image),
+                    last_used: AtomicU64::new(now),
+                },
+            );
         }
     }
 
     pub fn task_get_imgs_to_load(&mut self) -> Vec<Task<Message>> {
         let mut tasks = Vec::new();
 
-        // Expire stuck/failed downloads so their URLs can be
-        // re-queued by `view()` (see `downloads_in_progress`).
         const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
         self.downloads_in_progress
             .retain(|_, started| started.elapsed() < DOWNLOAD_TIMEOUT);
 
-        // TODO: rewrite this to use do_jobs, may reduce memory usage
-        // Throttle: start at most 16 downloads per call (this runs every
-        // tick) instead of bursting every queued icon at once; the rest
-        // stay queued for the next tick.
-        let batch: Vec<(String, bool)> = {
+        // Keep at most 16 concurrent image tasks in flight so we never spike RAM/CPU.
+        let available_slots = 16usize.saturating_sub(self.downloads_in_progress.len());
+        if available_slots == 0 {
+            return tasks;
+        }
+
+        let batch = {
             let mut to_load = self
                 .to_load
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let keys: Vec<String> = to_load.keys().take(16).cloned().collect();
-            keys.into_iter()
-                .filter_map(|url| to_load.remove(&url).map(|is_icon| (url, is_icon)))
-                .collect()
+            to_load.pop_batch(available_slots)
         };
+
         for (url, is_icon) in batch {
             if url.is_empty() {
+                continue;
+            }
+            if is_icon && (self.icons.contains_key(&url) || self.svg.contains_key(&url)) {
+                continue;
+            }
+            if !is_icon && (self.full_images.contains_key(&url) || self.svg.contains_key(&url)) {
                 continue;
             }
             if self
@@ -130,8 +230,12 @@ impl ImageState {
         if url.is_empty() {
             return;
         }
-        // Already downloading: `task_get_imgs_to_load` would drop a
-        // duplicate request anyway, so don't churn the queue.
+        if is_icon && (self.icons.contains_key(url) || self.svg.contains_key(url)) {
+            return;
+        }
+        if !is_icon && (self.full_images.contains_key(url) || self.svg.contains_key(url)) {
+            return;
+        }
         if self.downloads_in_progress.contains_key(url) {
             return;
         }
@@ -139,9 +243,7 @@ impl ImageState {
             .to_load
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !to_load.contains_key(url) {
-            to_load.insert(url.to_owned(), is_icon);
-        }
+        to_load.push(url, is_icon);
     }
 
     pub fn view<'a>(&self, url: Option<&str>, w: Option<f32>, h: Option<f32>) -> Element<'a> {
@@ -149,53 +251,37 @@ impl ImageState {
             return sized!(widget::Column::new(), w, h);
         };
         if url.is_empty() {
-            // Never queue "" — `view()` runs every frame and would
-            // lock+insert it on every miss (drained empty each tick).
             return sized!(widget::Column::new(), w, h);
         }
 
-        // "Small" == served by the downscaled icon path (<= the
-        // 128px decode cap in ql_mod_manager). All mod-icon call
-        // sites (32px store, 20px description, 18px manage list)
-        // fall under this; full-size gallery/markdown images
-        // (None or larger) still go through `image::get`.
         let is_small = |n| n <= image::ICON_SIZE_F32;
         let is_icon = w.is_some_and(is_small) && h.is_some_and(is_small);
 
-        if let Some(handle) = self.bitmap.get(url) {
-            // `filter_method(Linear)`: request bilinear sampling
-            // explicitly (iced 0.13's default, stated here so the
-            // intent is obvious). The real sharpness fix is the
-            // decode-time Lanczos downscale to <=128px in
-            // `ql_mod_manager::store::image::get_icon`: the renderer
-            // then only shrinks ~128->18..32px (~4-7x) instead of
-            // e.g. 1024->32px (~32x), where point sampling aliases
-            // into a pixelated/mushy ("مشوشة") mess, and instead of
-            // upscaling the old 40px cap on >=125% HiDPI displays.
+        let entry = if is_icon {
+            self.icons.get(url).or_else(|| self.full_images.get(url))
+        } else {
+            self.full_images.get(url).or_else(|| self.icons.get(url))
+        };
+
+        if let Some(entry) = entry {
+            entry.last_used.store(self.tick_clock(), Ordering::Relaxed);
             sized!(
-                widget::image(handle.clone())
+                widget::image(entry.handle.clone())
                     .content_fit(iced::ContentFit::ScaleDown)
                     .filter_method(widget::image::FilterMethod::Linear),
                 w,
                 h
             )
-        } else if let Some(handle) = self.svg.get(url) {
-            // SVGs are vector: rasterised by the renderer at the
-            // drawn size, so no decode-time downscale/filter needed.
-            sized!(widget::svg(handle.clone()), w, h)
+        } else if let Some(entry) = self.svg.get(url) {
+            entry.last_used.store(self.tick_clock(), Ordering::Relaxed);
+            sized!(widget::svg(entry.handle.clone()), w, h)
         } else {
-            // Cache miss. `view()` runs every frame for every visible
-            // icon, so avoid allocating/locking when this URL is
-            // already queued or in flight (previously this allocated
-            // a fresh `String` and lock+insert on every miss).
             if !self.downloads_in_progress.contains_key(url) {
                 let mut to_load = self
                     .to_load
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if !to_load.contains_key(url) {
-                    to_load.insert(url.to_owned(), is_icon);
-                }
+                to_load.push(url, is_icon);
             }
             sized!(widget::Column::new(), w, h)
         }

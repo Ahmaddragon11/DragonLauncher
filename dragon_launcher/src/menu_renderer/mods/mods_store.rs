@@ -8,9 +8,10 @@ use ql_core::Loader;
 use ql_mod_manager::store::{Category, ModId, QueryType, SearchMod, SearchSort, StoreBackendType};
 
 use crate::{
+    config::ModStoreLayout,
     icons,
     menu_renderer::{
-        Column, Element, FONT_MONO, barthin, button_with_icon,
+        Column, Element, FONT_MONO, ar_count, barthin, button_with_icon,
         mods::description::view_project_description_lang, onboarding::IMG_LOGO, tr, tsubtitle,
         view_info_message_lang,
     },
@@ -63,7 +64,7 @@ impl std::fmt::Display for LocalizedSort {
 
 impl MenuModsDownload {
     /// Renders the main store page, with the search bar,
-    /// back button, filter sidebar, and 2-column responsive mod card grid.
+    /// back button, filter sidebar, and customizable 1/2/3-col virtualized mod grid.
     fn view_main<'a>(
         &'a self,
         images: &'a ImageState,
@@ -73,25 +74,19 @@ impl MenuModsDownload {
         let body = if self.ui_lang == "ar" {
             row![
                 self.mods_display(images, tick_timer, window_width),
-                widget::vertical_rule(1).style(barthin),
                 self.get_side_panel(tick_timer),
             ]
         } else {
             row![
                 self.get_side_panel(tick_timer),
-                widget::vertical_rule(1).style(barthin),
                 self.mods_display(images, tick_timer, window_width),
             ]
         };
 
-        let base: Element<'a> = column![
-            self.get_top_bar(),
-            widget::horizontal_rule(1).style(barthin),
-            body.height(Length::Fill)
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into();
+        let base: Element<'a> = column![self.get_top_bar(), body.height(Length::Fill)]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
 
         if let Some((mod_id, title)) = &self.pending_modpack_confirm {
             return widget::stack!(base, self.modpack_confirm_overlay(mod_id, title)).into();
@@ -113,7 +108,7 @@ impl MenuModsDownload {
         );
         let confirm_id = mod_id.clone();
 
-        widget::container(
+        let dialog_card = widget::mouse_area(
             widget::container(
                 column![
                     row![
@@ -170,22 +165,29 @@ impl MenuModsDownload {
                 s
             }),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .style(|_| widget::container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                0.0, 0.0, 0.0, 0.62,
-            ))),
-            ..Default::default()
-        })
+        .on_press(Message::Nothing);
+
+        widget::mouse_area(
+            widget::container(dialog_card)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(|_| widget::container::Style {
+                    background: Some(iced::Background::Color(iced::Color::from_rgba(
+                        0.0, 0.0, 0.0, 0.62,
+                    ))),
+                    ..Default::default()
+                }),
+        )
+        .on_press(InstallModsMessage::CancelModpackConfirm.into())
         .into()
     }
 
     fn get_top_bar(&self) -> widget::Container<'_, Message, LauncherTheme> {
         let is_modrinth = self.backend == StoreBackendType::Modrinth;
         let is_cf = self.backend == StoreBackendType::Curseforge;
+        let is_ar = self.ui_lang == "ar";
 
         let search_bar = widget::stack!(
             widget::text_input(
@@ -212,21 +214,25 @@ impl MenuModsDownload {
             ]
             .padding(5)
             .width(Length::Fill)
-            .align_x(Alignment::End)
+            .align_x(if is_ar {
+                Alignment::Start
+            } else {
+                Alignment::End
+            })
         );
 
         let store_toggle = widget::container(
             row![
-                widget::button(widget::text("Modrinth").size(13))
-                    .padding([6, 14])
-                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_modrinth))
-                    .on_press(InstallModsMessage::ChangeBackend(StoreBackendType::Modrinth).into()),
                 widget::button(widget::text("CurseForge").size(13))
                     .padding([6, 14])
                     .style(move |t: &LauncherTheme, s| t.style_button_amber_pill(s, is_cf))
                     .on_press(
                         InstallModsMessage::ChangeBackend(StoreBackendType::Curseforge).into(),
                     ),
+                widget::button(widget::text("Modrinth").size(13))
+                    .padding([6, 14])
+                    .style(move |t: &LauncherTheme, s| t.style_button_pill(s, is_modrinth))
+                    .on_press(InstallModsMessage::ChangeBackend(StoreBackendType::Modrinth).into()),
             ]
             .spacing(4)
             .align_y(Alignment::Center),
@@ -254,6 +260,29 @@ impl MenuModsDownload {
         .padding([10, 16])
     }
 
+    fn effective_cols(&self, window_width: f32) -> ModStoreLayout {
+        let avail = window_width - 230.0;
+        match self.layout {
+            ModStoreLayout::Single => ModStoreLayout::Single,
+            ModStoreLayout::Two => {
+                if avail >= 660.0 {
+                    ModStoreLayout::Two
+                } else {
+                    ModStoreLayout::Single
+                }
+            }
+            ModStoreLayout::Three => {
+                if avail >= 960.0 {
+                    ModStoreLayout::Three
+                } else if avail >= 660.0 {
+                    ModStoreLayout::Two
+                } else {
+                    ModStoreLayout::Single
+                }
+            }
+        }
+    }
+
     fn mods_display<'a>(
         &'a self,
         images: &'a ImageState,
@@ -264,6 +293,31 @@ impl MenuModsDownload {
         let qt_label = query_type_label(self.query_type, lang);
         let is_ar = lang == "ar";
 
+        let layout_btn = |mode: ModStoreLayout, label: &'static str| {
+            let active = self.layout == mode;
+            widget::button(
+                widget::text(label)
+                    .size(12)
+                    .font(FONT_MONO)
+                    .shaping(widget::text::Shaping::Advanced),
+            )
+            .padding([5, 10])
+            .style(move |t: &LauncherTheme, s| t.style_button_pill(s, active))
+            .on_press(InstallModsMessage::ChangeLayout(mode).into())
+        };
+
+        let layout_switcher = widget::container(
+            row![
+                layout_btn(ModStoreLayout::Single, "1"),
+                layout_btn(ModStoreLayout::Two, "2"),
+                layout_btn(ModStoreLayout::Three, "3"),
+            ]
+            .spacing(3)
+            .align_y(Alignment::Center),
+        )
+        .padding(3)
+        .style(LauncherTheme::style_card_inner);
+
         let results_header: Element<'a> = self
             .results
             .as_ref()
@@ -271,7 +325,15 @@ impl MenuModsDownload {
             .map(|results| {
                 let display_count = results.total_hits.unwrap_or(results.mods.len());
                 let title = if is_ar {
-                    format!("{display_count} نتيجة في {qt_label}")
+                    let count_str = ar_count(
+                        display_count,
+                        "لا توجد نتائج",
+                        "نتيجة واحدة",
+                        "نتيجتان",
+                        "نتائج",
+                        "نتيجة",
+                    );
+                    format!("{count_str} في {qt_label}")
                 } else {
                     format!("{display_count} {qt_label} found")
                 };
@@ -310,6 +372,11 @@ impl MenuModsDownload {
                         ]
                         .spacing(3),
                         horizontal_space(),
+                        widget::text(tr(lang, "Layout:", "العرض:"))
+                            .size(12)
+                            .style(tsubtitle)
+                            .shaping(widget::text::Shaping::Advanced),
+                        layout_switcher,
                         widget::text(tr(lang, "Sort by:", "الترتيب:"))
                             .size(12)
                             .style(tsubtitle)
@@ -325,10 +392,7 @@ impl MenuModsDownload {
             })
             .unwrap_or_else(|| widget::Space::with_height(0).into());
 
-        // Fixed tree position for the scrollable! Putting warnings, info
-        // banner, background downloads banner, and header inside constant
-        // slots guarantees the scrollable's child index NEVER shifts when a
-        // download starts or finishes, so iced preserves the scroll offset.
+        // Fixed tree position for the scrollable so iced preserves scroll offset!
         let info_slot: Element<'a> = self
             .info_message
             .as_ref()
@@ -346,9 +410,9 @@ impl MenuModsDownload {
             .background_downloads_banner(tick_timer)
             .unwrap_or_else(|| widget::Space::with_height(0).into());
 
-        let two_cols = (window_width - 230.0) >= 680.0;
+        let effective = self.effective_cols(window_width);
         let mods_scroll = widget::scrollable(
-            self.get_mods_list(images, tick_timer, two_cols)
+            self.get_mods_list(images, tick_timer, effective)
                 .padding([4, 16]),
         )
         .style(|theme: &LauncherTheme, status| theme.style_scrollable_flat_dark(status))
@@ -371,8 +435,6 @@ impl MenuModsDownload {
         .height(Length::Fill)
     }
 
-    /// Persistent, non-blocking indicator for downloads/deletions
-    /// running in the background.
     fn background_downloads_banner<'a>(&'a self, tick_timer: usize) -> Option<Element<'a>> {
         if self.mods_download_in_progress.is_empty() {
             return None;
@@ -489,7 +551,7 @@ impl MenuModsDownload {
                     .then_some(warn_box(tr(
                         &self.ui_lang,
                         "Heads up: installing mods for old Minecraft versions is experimental and may be broken.",
-                        "تنبيه: تثبيت المودات لإصدارات ماين كرافت القديمة تجريبي وقد يكون معطّلًا.",
+                        "تنبيه: تثبيت المودات لإصدارات ماين كرافت القديمة ميزة تجريبية وقد لا تعمل بشكل سليم.",
                     ))),
             )
     }
@@ -533,9 +595,7 @@ impl MenuModsDownload {
                     .style(tsubtitle)
                     .shaping(widget::text::Shaping::Advanced),
                 nav_buttons,
-                widget::Space::with_height(4),
-                widget::horizontal_rule(1).style(barthin),
-                widget::Space::with_height(4),
+                widget::Space::with_height(10),
                 self.categories.view(
                     self.backend,
                     self.force_open_source,
@@ -556,7 +616,7 @@ impl MenuModsDownload {
         &'a self,
         images: &'a ImageState,
         tick_timer: usize,
-        two_cols: bool,
+        layout: ModStoreLayout,
     ) -> Column<'a> {
         if let Some(results) = self.results.as_ref() {
             if results.mods.is_empty() {
@@ -605,45 +665,81 @@ impl MenuModsDownload {
                     .style(LauncherTheme::style_card),
                 ]
             } else {
-                let mut list = if two_cols {
-                    let mut rows_col = widget::Column::new().spacing(12);
-                    let mut idx = 0;
-                    while idx < results.mods.len() {
-                        let left = self.view_mod_card(
-                            idx,
-                            &results.mods[idx],
-                            images,
-                            results.backend,
-                            tick_timer,
-                        );
-                        let right: Element<'a> = if idx + 1 < results.mods.len() {
-                            self.view_mod_card(
-                                idx + 1,
-                                &results.mods[idx + 1],
+                // Virtualize the mod list so scrolling through 500+ mods only
+                // builds and requests icons for the visible viewport + overscan!
+                let (cols, card_height, row_spacing) = match layout {
+                    ModStoreLayout::Single => (1usize, 116.0f32, 10.0f32),
+                    ModStoreLayout::Two => (2usize, 136.0f32, 12.0f32),
+                    ModStoreLayout::Three => (3usize, 212.0f32, 12.0f32),
+                };
+                let stride = card_height + row_spacing;
+                let total_rows = results.mods.len().div_ceil(cols);
+                let scroll_y = self.scroll_offset.y.max(0.0);
+                let vh = self.viewport_height.max(540.0);
+
+                let first_vis = (scroll_y / stride).floor().max(0.0) as usize;
+                let vis_count = (vh / stride).ceil() as usize;
+                let start_row = first_vis.saturating_sub(4).min(total_rows);
+                let end_row = (first_vis + vis_count + 5).min(total_rows);
+
+                let top_spacer = (start_row as f32) * stride;
+                let bottom_spacer = (total_rows.saturating_sub(end_row) as f32) * stride;
+
+                let mut list = widget::Column::new().spacing(row_spacing);
+                if top_spacer > 0.5 {
+                    list = list.push(widget::Space::with_height(top_spacer));
+                }
+
+                for r in start_row..end_row {
+                    let base_idx = r * cols;
+                    if cols == 1 {
+                        if let Some(hit) = results.mods.get(base_idx) {
+                            list = list.push(self.view_mod_card_single(
+                                base_idx,
+                                hit,
                                 images,
                                 results.backend,
                                 tick_timer,
-                            )
-                        } else {
-                            widget::Space::new(Length::Fill, Length::Shrink).into()
-                        };
-                        rows_col = rows_col.push(
-                            row![
-                                widget::container(left).width(Length::FillPortion(1)),
-                                widget::container(right).width(Length::FillPortion(1)),
-                            ]
-                            .spacing(12)
-                            .width(Length::Fill),
-                        );
-                        idx += 2;
+                                card_height,
+                            ));
+                        }
+                    } else {
+                        let mut grid_row = widget::Row::new().spacing(12).width(Length::Fill);
+                        for c in 0..cols {
+                            let idx = base_idx + c;
+                            let cell: Element<'a> = if let Some(hit) = results.mods.get(idx) {
+                                if cols == 3 {
+                                    self.view_mod_card_three(
+                                        idx,
+                                        hit,
+                                        images,
+                                        results.backend,
+                                        tick_timer,
+                                        card_height,
+                                    )
+                                } else {
+                                    self.view_mod_card_two(
+                                        idx,
+                                        hit,
+                                        images,
+                                        results.backend,
+                                        tick_timer,
+                                        card_height,
+                                    )
+                                }
+                            } else {
+                                widget::Space::new(Length::Fill, Length::Shrink).into()
+                            };
+                            grid_row = grid_row
+                                .push(widget::container(cell).width(Length::FillPortion(1)));
+                        }
+                        list = list.push(grid_row);
                     }
-                    rows_col
-                } else {
-                    widget::column(results.mods.iter().enumerate().map(|(i, hit)| {
-                        self.view_mod_card(i, hit, images, results.backend, tick_timer)
-                    }))
-                    .spacing(10)
-                };
+                }
+
+                if bottom_spacer > 0.5 {
+                    list = list.push(widget::Space::with_height(bottom_spacer));
+                }
 
                 if self.is_loading_continuation {
                     let dots = ".".repeat((tick_timer % 3) + 1);
@@ -706,17 +802,21 @@ impl MenuModsDownload {
                 )
                 .spacing(12);
 
+            let cols = match layout {
+                ModStoreLayout::Single => 1,
+                ModStoreLayout::Two => 2,
+                ModStoreLayout::Three => 3,
+            };
             for _ in 0..3 {
-                let placeholder = || {
-                    widget::container(widget::Space::with_height(96))
-                        .width(Length::FillPortion(1))
-                        .style(LauncherTheme::style_card)
-                };
-                if two_cols {
-                    skeleton = skeleton.push(row![placeholder(), placeholder()].spacing(12));
-                } else {
-                    skeleton = skeleton.push(placeholder());
+                let mut r = widget::Row::new().spacing(12);
+                for _ in 0..cols {
+                    r = r.push(
+                        widget::container(widget::Space::with_height(104))
+                            .width(Length::FillPortion(1))
+                            .style(LauncherTheme::style_card),
+                    );
                 }
+                skeleton = skeleton.push(r);
             }
 
             skeleton
@@ -749,51 +849,12 @@ impl MenuModsDownload {
         (is_installed, in_progress_op)
     }
 
-    /// Renders a single glass mod card (Mockup 3 style):
-    /// Icon left | Title + description + category pills middle | Gold downloads + Install CTA right.
-    fn view_mod_card<'a>(
+    fn status_badge<'a>(
         &'a self,
-        i: usize,
-        hit: &'a SearchMod,
-        images: &'a ImageState,
-        backend: StoreBackendType,
-        tick_timer: usize,
-    ) -> Element<'a> {
-        let (is_installed, in_progress_op) = self.mod_item_status(hit, backend);
-
-        let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(52.0), Some(52.0)))
-            .width(60)
-            .height(60)
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Center)
-            .style(LauncherTheme::style_card_inner);
-
-        let desc_short = truncate_str(&hit.description, 108);
-
-        let tags_row: Option<Element<'a>> = (!hit.categories.is_empty()).then(|| {
-            widget::row(hit.categories.iter().take(3).enumerate().map(|(idx, cat)| {
-                let use_violet = idx % 2 == 1;
-                widget::container(
-                    widget::text(cat.as_str())
-                        .size(10)
-                        .shaping(widget::text::Shaping::Advanced),
-                )
-                .padding([2, 7])
-                .style(move |t: &LauncherTheme| {
-                    if use_violet {
-                        t.style_badge_violet()
-                    } else {
-                        t.style_badge()
-                    }
-                })
-                .into()
-            }))
-            .spacing(5)
-            .wrap()
-            .into()
-        });
-
-        let status_badge: Option<Element<'a>> = if let Some(op) = in_progress_op {
+        is_installed: bool,
+        in_progress_op: Option<ModOperation>,
+    ) -> Option<Element<'a>> {
+        if let Some(op) = in_progress_op {
             let text = match op {
                 ModOperation::Downloading => tr(&self.ui_lang, "Downloading", "جارٍ التنزيل"),
                 ModOperation::Deleting => tr(&self.ui_lang, "Removing", "جارٍ الإزالة"),
@@ -821,13 +882,151 @@ impl MenuModsDownload {
             )
         } else {
             None
-        };
+        }
+    }
+
+    fn category_pills<'a>(hit: &'a SearchMod, max: usize) -> Option<Element<'a>> {
+        (!hit.categories.is_empty()).then(|| {
+            widget::row(hit.categories.iter().take(max).enumerate().map(|(idx, cat)| {
+                let use_violet = idx % 2 == 1;
+                widget::container(
+                    widget::text(cat.as_str())
+                        .size(10)
+                        .shaping(widget::text::Shaping::Advanced),
+                )
+                .padding([2, 7])
+                .style(move |t: &LauncherTheme| {
+                    if use_violet {
+                        t.style_badge_violet()
+                    } else {
+                        t.style_badge()
+                    }
+                })
+                .into()
+            }))
+            .spacing(5)
+            .into()
+        })
+    }
+
+    /// 1-column rich showcase row with large 72×72 icon, full summary, and tags.
+    fn view_mod_card_single<'a>(
+        &'a self,
+        i: usize,
+        hit: &'a SearchMod,
+        images: &'a ImageState,
+        backend: StoreBackendType,
+        tick_timer: usize,
+        card_height: f32,
+    ) -> Element<'a> {
+        let (is_installed, in_progress_op) = self.mod_item_status(hit, backend);
+
+        let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(72.0), Some(72.0)))
+            .width(82)
+            .height(82)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
+
+        let title_str = truncate_str(&hit.title, 56);
+        let desc_short = truncate_str(&hit.description, 175);
+        let tags_row = Self::category_pills(hit, 4);
+        let status_badge = self.status_badge(is_installed, in_progress_op);
 
         let title_row = row![
-            widget::text(&*hit.title)
-                .size(15)
+            widget::text(title_str)
+                .size(16)
                 .style(|t: &LauncherTheme| t.style_text(Color::White))
-                .wrapping(widget::text::Wrapping::None)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .push_maybe(status_badge)
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        let info_col = column![
+            title_row,
+            widget::text(desc_short)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+        ]
+        .push_maybe(tags_row)
+        .spacing(6)
+        .width(Length::Fill);
+
+        let clickable_body = card_click_area(
+            row![icon, info_col]
+                .spacing(14)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            i,
+        );
+
+        let downloads_badge = downloads_pill(hit.downloads);
+        let cta = action_cta(
+            i,
+            is_installed,
+            in_progress_op,
+            self.query_type,
+            backend,
+            tick_timer,
+            &self.ui_lang,
+        );
+
+        let right_col = column![downloads_badge, widget::vertical_space(), cta]
+            .spacing(8)
+            .height(Length::Fill)
+            .align_x(Alignment::End);
+
+        let phase = LauncherTheme::pulse_wave(tick_timer);
+        let is_active_dl = in_progress_op.is_some();
+
+        widget::container(
+            row![clickable_body, right_col]
+                .spacing(14)
+                .align_y(Alignment::Center),
+        )
+        .padding([12, 16])
+        .width(Length::Fill)
+        .height(card_height)
+        .style(move |t: &LauncherTheme| {
+            if is_active_dl {
+                t.style_card_pulse(phase)
+            } else {
+                t.style_card()
+            }
+        })
+        .into()
+    }
+
+    /// 2-column balanced glass card.
+    fn view_mod_card_two<'a>(
+        &'a self,
+        i: usize,
+        hit: &'a SearchMod,
+        images: &'a ImageState,
+        backend: StoreBackendType,
+        tick_timer: usize,
+        card_height: f32,
+    ) -> Element<'a> {
+        let (is_installed, in_progress_op) = self.mod_item_status(hit, backend);
+
+        let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(56.0), Some(56.0)))
+            .width(64)
+            .height(64)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
+
+        let title_str = truncate_str(&hit.title, 28);
+        let desc_short = truncate_str(&hit.description, 88);
+        let tags_row = Self::category_pills(hit, 2);
+        let status_badge = self.status_badge(is_installed, in_progress_op);
+
+        let title_row = row![
+            widget::text(title_str)
+                .size(14)
+                .style(|t: &LauncherTheme| t.style_text(Color::White))
                 .shaping(widget::text::Shaping::Advanced),
         ]
         .push_maybe(status_badge)
@@ -842,50 +1041,105 @@ impl MenuModsDownload {
                 .shaping(widget::text::Shaping::Advanced),
         ]
         .push_maybe(tags_row)
-        .spacing(6)
+        .spacing(5)
         .width(Length::Fill);
 
-        let clickable_body = widget::button(
+        let clickable_body = card_click_area(
             row![icon, info_col]
                 .spacing(12)
                 .align_y(Alignment::Start)
                 .width(Length::Fill),
-        )
-        .padding(0)
-        .width(Length::Fill)
-        .style(|t: &LauncherTheme, status| match status {
-            widget::button::Status::Hovered => widget::button::Style {
-                background: Some(iced::Background::Color(t.accent_primary().scale_alpha(0.06))),
-                text_color: t.get(Color::White),
-                border: iced::Border {
-                    color: iced::Color::TRANSPARENT,
-                    width: 0.0,
-                    radius: 8.0.into(),
-                },
-                shadow: iced::Shadow::default(),
-            },
-            _ => widget::button::Style {
-                background: None,
-                text_color: t.get(Color::White),
-                border: iced::Border::default(),
-                shadow: iced::Shadow::default(),
-            },
-        })
-        .on_press(InstallModsMessage::Click(i).into());
+            i,
+        );
 
-        let downloads_badge = row![
-            icons::download_s(11).style(|t: &LauncherTheme| widget::text::Style {
-                color: Some(t.accent_amber()),
-            }),
-            widget::text(format_downloads(hit.downloads))
-                .size(12)
-                .font(FONT_MONO)
-                .style(|t: &LauncherTheme| widget::text::Style {
-                    color: Some(t.accent_amber()),
-                }),
+        let downloads_badge = downloads_pill(hit.downloads);
+        let cta = action_cta(
+            i,
+            is_installed,
+            in_progress_op,
+            self.query_type,
+            backend,
+            tick_timer,
+            &self.ui_lang,
+        );
+
+        let right_col = column![downloads_badge, widget::vertical_space(), cta]
+            .spacing(6)
+            .height(Length::Fill)
+            .align_x(Alignment::End);
+
+        let phase = LauncherTheme::pulse_wave(tick_timer);
+        let is_active_dl = in_progress_op.is_some();
+
+        widget::container(
+            row![clickable_body, right_col]
+                .spacing(10)
+                .align_y(Alignment::Start),
+        )
+        .padding(14)
+        .width(Length::Fill)
+        .height(card_height)
+        .style(move |t: &LauncherTheme| {
+            if is_active_dl {
+                t.style_card_pulse(phase)
+            } else {
+                t.style_card()
+            }
+        })
+        .into()
+    }
+
+    /// 3-column compact vertical grid card.
+    fn view_mod_card_three<'a>(
+        &'a self,
+        i: usize,
+        hit: &'a SearchMod,
+        images: &'a ImageState,
+        backend: StoreBackendType,
+        tick_timer: usize,
+        card_height: f32,
+    ) -> Element<'a> {
+        let (is_installed, in_progress_op) = self.mod_item_status(hit, backend);
+
+        let icon = widget::container(images.view(hit.icon_url.as_deref(), Some(56.0), Some(56.0)))
+            .width(64)
+            .height(64)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(LauncherTheme::style_card_inner);
+
+        let title_str = truncate_str(&hit.title, 24);
+        let desc_short = truncate_str(&hit.description, 68);
+        let status_badge = self.status_badge(is_installed, in_progress_op);
+
+        let top_row = row![
+            icon,
+            column![
+                widget::text(title_str)
+                    .size(14)
+                    .style(|t: &LauncherTheme| t.style_text(Color::White))
+                    .shaping(widget::text::Shaping::Advanced),
+                downloads_pill(hit.downloads),
+            ]
+            .push_maybe(status_badge)
+            .spacing(4)
+            .width(Length::Fill),
         ]
-        .spacing(4)
+        .spacing(10)
         .align_y(Alignment::Center);
+
+        let clickable_body = card_click_area(
+            column![
+                top_row,
+                widget::text(desc_short)
+                    .size(11)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(8)
+            .width(Length::Fill),
+            i,
+        );
 
         let cta = action_cta(
             i,
@@ -897,20 +1151,21 @@ impl MenuModsDownload {
             &self.ui_lang,
         );
 
-        let right_col = column![downloads_badge, widget::Space::with_height(16), cta]
-            .spacing(8)
-            .align_x(Alignment::End);
-
         let phase = LauncherTheme::pulse_wave(tick_timer);
         let is_active_dl = in_progress_op.is_some();
 
         widget::container(
-            row![clickable_body, right_col]
-                .spacing(12)
-                .align_y(Alignment::Start),
+            column![
+                clickable_body,
+                widget::vertical_space(),
+                row![horizontal_space(), cta].align_y(Alignment::Center),
+            ]
+            .spacing(8)
+            .height(Length::Fill),
         )
         .padding(14)
         .width(Length::Fill)
+        .height(card_height)
         .style(move |t: &LauncherTheme| {
             if is_active_dl {
                 t.style_card_pulse(phase)
@@ -960,6 +1215,49 @@ impl MenuModsDownload {
     }
 }
 
+fn card_click_area<'a>(content: impl Into<Element<'a>>, i: usize) -> Element<'a> {
+    widget::button(content)
+        .padding(0)
+        .width(Length::Fill)
+        .style(|t: &LauncherTheme, status| match status {
+            widget::button::Status::Hovered => widget::button::Style {
+                background: Some(iced::Background::Color(t.accent_primary().scale_alpha(0.06))),
+                text_color: t.get(Color::White),
+                border: iced::Border {
+                    color: iced::Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: 8.0.into(),
+                },
+                shadow: iced::Shadow::default(),
+            },
+            _ => widget::button::Style {
+                background: None,
+                text_color: t.get(Color::White),
+                border: iced::Border::default(),
+                shadow: iced::Shadow::default(),
+            },
+        })
+        .on_press(InstallModsMessage::Click(i).into())
+        .into()
+}
+
+fn downloads_pill(downloads: usize) -> Element<'static> {
+    row![
+        icons::download_s(11).style(|t: &LauncherTheme| widget::text::Style {
+            color: Some(t.accent_amber()),
+        }),
+        widget::text(format_downloads(downloads))
+            .size(12)
+            .font(FONT_MONO)
+            .style(|t: &LauncherTheme| widget::text::Style {
+                color: Some(t.accent_amber()),
+            }),
+    ]
+    .spacing(4)
+    .align_y(Alignment::Center)
+    .into()
+}
+
 impl ModCategoryState {
     fn view(
         &self,
@@ -980,7 +1278,6 @@ impl ModCategoryState {
                     .into()
             }
             Ok(n) => {
-                // Separate resolution chips (e.g. 16x, 32x, 64x, 128x...) from normal categories
                 let mut res_chips: Vec<&Category> = Vec::new();
                 let mut regular_cats: Vec<&Category> = Vec::new();
                 for cat in n {
@@ -1033,7 +1330,10 @@ impl ModCategoryState {
                 col.into()
             }
             Err(err) => column![
-                widget::text(err).size(12).style(tsubtitle),
+                widget::text(err)
+                    .size(12)
+                    .style(tsubtitle)
+                    .shaping(widget::text::Shaping::Advanced),
                 widget::button(
                     widget::text(tr(lang, "Retry", "إعادة المحاولة"))
                         .size(12)
@@ -1069,7 +1369,7 @@ impl ModCategoryState {
             .push_maybe(show_any_all.then(|| {
                 row![
                     widget::button(
-                        widget::text(tr(lang, "All", "الكل"))
+                        widget::text(tr(lang, "All", "جميعها"))
                             .size(10)
                             .shaping(widget::text::Shaping::Advanced)
                     )
@@ -1077,7 +1377,7 @@ impl ModCategoryState {
                     .style(move |t: &LauncherTheme, s| t.style_button_pill(s, self.use_all))
                     .on_press(InstallModsMessage::CategoriesUseAll(true).into()),
                     widget::button(
-                        widget::text(tr(lang, "Any", "أي"))
+                        widget::text(tr(lang, "Any", "أحدها"))
                             .size(10)
                             .shaping(widget::text::Shaping::Advanced)
                     )
@@ -1142,7 +1442,7 @@ impl ModCategoryState {
     }
 }
 
-fn format_downloads(downloads: usize) -> String {
+pub(crate) fn format_downloads(downloads: usize) -> String {
     if downloads < 1_000 {
         downloads.to_string()
     } else if downloads < 10_000 {
@@ -1181,7 +1481,7 @@ fn action_cta(
                 backend == StoreBackendType::Modrinth,
             ),
         };
-        let btn = widget::button(
+        let status_pill = widget::container(
             row![
                 icon,
                 widget::text(label)
@@ -1191,13 +1491,22 @@ fn action_cta(
             .spacing(6)
             .align_y(Alignment::Center),
         )
-        .padding([7, 13])
-        .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, phase));
+        .padding([7, 12])
+        .style(move |t: &LauncherTheme| t.style_card_pulse(phase));
 
         if can_cancel {
-            btn.on_press(InstallModsMessage::Download(i).into()).into()
+            row![
+                status_pill,
+                widget::button(icons::close_s(10))
+                    .padding([7, 9])
+                    .style(LauncherTheme::style_button_danger)
+                    .on_press(InstallModsMessage::Download(i).into()),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center)
+            .into()
         } else {
-            btn.into()
+            status_pill.into()
         }
     } else if is_installed {
         if query_type == QueryType::ModPacks {

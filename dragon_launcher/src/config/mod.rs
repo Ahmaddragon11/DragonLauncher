@@ -140,7 +140,7 @@ impl Default for LauncherConfig {
             ui_scale: None,
             do_cache: true,
             java_installs: Some(Vec::new()),
-            ui_antialiasing: Some(true),
+            ui_antialiasing: Some(false),
             account_selected: None,
             window: None,
             global_settings: None,
@@ -584,6 +584,22 @@ pub enum UiWindowDecorations {
     }
 }*/
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ModStoreLayout {
+    #[default]
+    Single,
+    Two,
+    Three,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ModLibraryFolder {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub mod_keys: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PersistentSettings {
     pub selected_instance: Option<Arc<str>>,
@@ -597,6 +613,14 @@ pub struct PersistentSettings {
     /// Remembers version filters (eg: snapshot, release, etc) in Create Instance
     pub create_instance_filters: Option<HashSet<ListEntryKind>>,
 
+    /// Preferred Mod Store grid layout (1, 2, or 3 columns per row)
+    #[serde(default)]
+    pub mod_store_layout: ModStoreLayout,
+
+    /// Custom folders created inside the Global Mods Library section
+    #[serde(default)]
+    pub mod_library_folders: Vec<ModLibraryFolder>,
+
     #[serde(flatten)]
     _extra: HashMap<String, serde_json::Value>,
 }
@@ -609,6 +633,8 @@ impl Default for PersistentSettings {
             selected_remembered: true,
             write_mod_update_changelog: true,
             create_instance_filters: None,
+            mod_store_layout: ModStoreLayout::Single,
+            mod_library_folders: Vec::new(),
             _extra: HashMap::new(),
         }
     }

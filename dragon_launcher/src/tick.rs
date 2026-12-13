@@ -15,6 +15,12 @@ use crate::{config::SIDEBAR_WIDTH, state::InfoMessage};
 
 impl Launcher {
     pub fn tick(&mut self) -> Task<Message> {
+        if let Some(started) = self.splash_started
+            && started.elapsed() >= std::time::Duration::from_millis(1750)
+        {
+            self.splash_started = None;
+        }
+
         match &mut self.state {
             State::Launch(_) => {
                 if let Some(receiver) = &mut self.java_recv
@@ -33,12 +39,7 @@ impl Launcher {
                 // Only clone the edit config when a save is actually
                 // due (dirty flag cleared by an edit, or the periodic
                 // backstop gate below). Previously it was cloned on
-                // every tick while the Edit tab was open. The periodic
-                // gate must stay: a few config mutations (performance
-                // presets, post-load normalization) don't clear the
-                // dirty flag. `autosave_instance_config` suppresses
-                // the disk write when the serialized config is
-                // unchanged since the last save.
+                // every tick while the Edit tab was open.
                 let in_edit_tab = matches!(&self.state, State::Launch(menu)
                     if menu.tab == LaunchTab::Edit && menu.edit_instance.is_some());
                 if in_edit_tab
@@ -63,9 +64,6 @@ impl Launcher {
                 self.autosave_launcher_config();
             }
             State::EditMods(menu) => {
-                // No selected instance (e.g. unselected/deleted while
-                // this screen is open): skip this tick instead of
-                // panicking on `unwrap`.
                 let Some(instance) = self.selected_instance.as_ref() else {
                     return Task::none();
                 };
@@ -101,18 +99,15 @@ impl Launcher {
                 };
                 if has_finished {
                     self.java_recv = None;
-                    return self.go_to_main_menu(Some(InfoMessage::success("Installed Java")));
+                    let msg = if self.config.c_language() == "ar" {
+                        "تم تثبيت Java بنجاح"
+                    } else {
+                        "Installed Java"
+                    };
+                    return self.go_to_main_menu(Some(InfoMessage::success(msg)));
                 }
             }
             State::ModsDownload(menu) => {
-                // Refreshing the mod index used to spawn a full
-                // `ModIndex::load` (disk reads + version parse + dir
-                // scans) on *every* tick for as long as this screen
-                // was open. Throttle to every 15 ticks (~5s at the
-                // default idle fps) so freshly installed mods still
-                // show up promptly, and skip while downloads are in
-                // flight — their index writes could otherwise race
-                // this read and surface a spurious error screen.
                 if !menu.mods_download_in_progress.is_empty() {
                     return Task::none();
                 }
@@ -123,11 +118,6 @@ impl Launcher {
                 }
             }
             State::LauncherSettings(_) => {
-                // Previously this cloned the whole config and rewrote
-                // `config.json` on every tick while Settings was open.
-                // Save only when the serialized config actually
-                // changed (covers settings mutations that don't
-                // clear the autosave flag).
                 self.launcher_config_save_if_changed();
             }
             State::EditJarMods(menu) => {
@@ -178,7 +168,7 @@ impl Launcher {
                 progress.tick();
             }
 
-            // These menus don't require background ticking
+            // Static menus that require no background ticking
             State::Error { .. }
             | State::LoginAlternate(_)
             | State::AccountLogin
@@ -194,51 +184,59 @@ impl Launcher {
             | State::InstallPaper(_)
             | State::CreateShortcut(_)
             | State::ModDescription(_)
+            | State::ModsLibrary(_)
             | State::DuplicateInstance(_)
             | State::ExportModsText(_) => {}
-        }
-
-        if let Some(started) = self.splash_started
-            && started.elapsed() >= std::time::Duration::from_millis(1750)
-        {
-            self.splash_started = None;
         }
 
         Task::none()
     }
 
-    pub fn tick_interval(&self) -> u64 {
+    /// Returns the desired tick frequency in FPS, or `None` when the launcher is
+    /// completely idle (preventing any background GPU redraws or CPU wakeups).
+    pub fn tick_interval_opt(&self) -> Option<u64> {
         if self.splash_started.is_some() {
-            // Silky-smooth splash screen animation
-            return 30;
+            return Some(30);
         }
         if let State::Launch(menu) = &self.state
             && let Some(LaunchModal::SDragging { .. }) = &menu.modal
         {
-            // Faster tick rate for smoother auto-scrolling
-            // while dragging in the sidebar
-            return 15;
+            return Some(15);
         }
 
         #[cfg(feature = "auto_update")]
         let update_animating = matches!(
             self.update_state,
             crate::state::LauncherUpdateState::Downloading { .. }
-                | crate::state::LauncherUpdateState::ReadyToInstall(_)
                 | crate::state::LauncherUpdateState::Checking
         );
         #[cfg(not(feature = "auto_update"))]
         let update_animating = false;
 
-        let mod_store_downloading = matches!(
+        let mod_store_active = matches!(
             &self.state,
-            State::ModsDownload(menu) if !menu.mods_download_in_progress.is_empty()
+            State::ModsDownload(menu)
+                if !menu.mods_download_in_progress.is_empty()
+                    || menu.results.is_none()
+                    || menu.is_loading_continuation
+                    || (menu.opened_mod.is_some() && menu.description.is_none())
+        );
+        let mods_library_active = matches!(
+            &self.state,
+            State::ModsLibrary(menu) if menu.loading || menu.is_copying
+        );
+        let mod_desc_loading = matches!(
+            &self.state,
+            State::ModDescription(menu)
+                if menu.details.is_none()
+                    || menu.description.as_ref().is_ok_and(Option::is_none)
         );
         let install_screen = matches!(
             &self.state,
             State::InstallForge(_)
                 | State::InstallJava
                 | State::ImportModpack(_)
+                | State::AccountLoginProgress(_)
                 | State::InstallFabric(MenuInstallFabric::Loaded {
                     progress: Some(_),
                     ..
@@ -256,27 +254,66 @@ impl Launcher {
                     is_copying: true,
                     ..
                 })
+                | State::ManagePresets(crate::state::MenuEditPresets {
+                    progress: Some(_),
+                    ..
+                })
+                | State::RecommendedMods(MenuRecommendedMods::Loading { .. })
+                | State::ExportInstance(MenuExportInstance {
+                    progress: Some(_),
+                    ..
+                })
         );
 
-        let instance_running = self
+        if self.is_launching_game
+            || self.java_recv.is_some()
+            || self.library_recv.is_some()
+            || update_animating
+            || install_screen
+        {
+            return Some(self.config.c_idle_fps().clamp(8, 15));
+        }
+
+        if self.images.has_pending() {
+            return Some(10);
+        }
+
+        if mod_store_active || mod_desc_loading || mods_library_active {
+            return Some(5);
+        }
+
+        let any_game_running = self
             .selected_instance
             .as_ref()
             .is_some_and(|sel| self.instances.is_running(sel));
-
-        if self.is_launching_game
-            || update_animating
-            || mod_store_downloading
-            || install_screen
-            || instance_running
-        {
-            return self.config.c_idle_fps().max(15);
+        if any_game_running {
+            let viewing_logs = matches!(
+                &self.state,
+                State::Launch(menu) if menu.tab == LaunchTab::Log
+            );
+            // Smooth log tailing when viewing Logs; gentle 1 Hz drain otherwise so we
+            // don't steal GPU/CPU from Minecraft.
+            return Some(if viewing_logs { 4 } else { 1 });
         }
 
-        if matches!(self.state, State::Launch(_)) {
-            return self.config.c_idle_fps().max(8);
+        let needs_autosave = !self.autosave.contains(&AutoSaveKind::LauncherConfig)
+            || !self.autosave.contains(&AutoSaveKind::InstanceConfig)
+            || !self.autosave.contains(&AutoSaveKind::Jarmods)
+            || matches!(self.state, State::LauncherSettings(_))
+            || matches!(
+                &self.state,
+                State::Launch(menu) if menu.tab == LaunchTab::Edit && menu.edit_instance.is_some()
+            );
+
+        if matches!(self.state, State::EditMods(_)) {
+            return Some(self.config.c_idle_fps().clamp(1, 3));
         }
 
-        self.config.c_idle_fps()
+        if needs_autosave || self.is_log_open {
+            return Some(1);
+        }
+
+        None
     }
 
     /// Automatically scrolls the sidebar when dragging near the edges
@@ -308,7 +345,7 @@ impl Launcher {
             }
         });
 
-        let (mouse_x, mouse_y) = self.window_state.mouse_pos;
+        let (mouse_x, mouse_y) = crate::current_mouse_pos();
         if mouse_x < bounds.x || mouse_x > bounds.x + bounds.width {
             return;
         }

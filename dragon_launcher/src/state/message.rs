@@ -54,6 +54,7 @@ pub enum InstallPaperMessage {
 #[derive(Debug, Clone)]
 pub enum CreateInstanceMessage {
     ScreenOpen(InstanceKind),
+    RefreshVersions,
     SidebarResize(f32),
 
     VersionsLoaded(Res<(Vec<ListEntry>, String)>),
@@ -220,6 +221,7 @@ pub enum InstallModsMessage {
     ChangeBackend(StoreBackendType),
     ChangeQueryType(QueryType),
     ChangeSort(SearchSort),
+    ChangeLayout(crate::config::ModStoreLayout),
 }
 
 #[derive(Debug, Clone)]
@@ -340,6 +342,12 @@ pub enum LauncherSettingsMessage {
     GlobalJavaArgs(ListMessage),
     GlobalPreLaunchPrefix(ListMessage),
     GlobalEnvVars(ListMessage),
+
+    InstallSelf,
+    InstallSelfDone(Result<PathBuf, String>),
+    RefreshShortcuts,
+    RefreshShortcutsDone(Result<(), String>),
+    ToggleAutostart(bool),
 }
 
 #[derive(Debug, Clone)]
@@ -635,6 +643,8 @@ pub enum Message {
     LicenseOpen,
     LicenseChangeTab(LicenseTab),
     LicenseAction(widget::text_editor::Action),
+
+    ModsLibrary(crate::state::mods_library::ModsLibraryMessage),
 }
 
 macro_rules! from_m {

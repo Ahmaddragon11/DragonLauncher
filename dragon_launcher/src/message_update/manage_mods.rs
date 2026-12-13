@@ -37,7 +37,7 @@ impl Launcher {
                     return Task::none();
                 };
                 let selected_mod = SelectedMod::new(name, id, project_type);
-                menu.selection.list_shift_index = Some(menu.index(&selected_mod));
+                menu.selection.list_shift_index = menu.index(&selected_mod);
                 menu.selection.shift_selected_mods.clear();
                 menu.selection.selected_mods.clear();
                 menu.selection.selected_mods.insert(selected_mod);
@@ -1063,7 +1063,9 @@ impl MenuEditMods {
             _ => {}
         }
 
-        let idx = self.index(&selected_mod);
+        let Some(idx) = self.index(&selected_mod) else {
+            return;
+        };
 
         match (pressed_shift, self.selection.list_shift_index) {
             // Range selection, shift pressed
@@ -1073,11 +1075,12 @@ impl MenuEditMods {
                     .retain(|n| !self.selection.shift_selected_mods.contains(n));
                 self.selection.shift_selected_mods.clear();
 
-                let (idx, shift_idx) =
-                    (std::cmp::min(idx, shift_idx), std::cmp::max(idx, shift_idx));
+                let max_idx = self.sorted_mods_list.len().saturating_sub(1);
+                let start = std::cmp::min(idx, shift_idx).min(max_idx);
+                let end = std::cmp::max(idx, shift_idx).min(max_idx);
 
-                for i in idx..=shift_idx {
-                    let current_mod: SelectedMod = self.sorted_mods_list[i].clone().into();
+                for entry in self.sorted_mods_list.get(start..=end).unwrap_or_default() {
+                    let current_mod: SelectedMod = entry.clone().into();
                     if self.selection.selected_mods.insert(current_mod.clone()) {
                         self.selection.shift_selected_mods.insert(current_mod);
                     }
@@ -1096,13 +1099,8 @@ impl MenuEditMods {
         }
     }
 
-    fn index(&self, m: &SelectedMod) -> usize {
-        if let Some(idx) = self.sorted_mods_list.iter().position(|n| m == n) {
-            idx
-        } else {
-            debug_assert!(false, "couldn't find index of mod");
-            0
-        }
+    fn index(&self, m: &SelectedMod) -> Option<usize> {
+        self.sorted_mods_list.iter().position(|n| m == n)
     }
 
     /// Workaround for annoying iced tree diffing bug

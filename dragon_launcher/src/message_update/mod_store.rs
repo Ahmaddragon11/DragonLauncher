@@ -84,6 +84,7 @@ impl Launcher {
             }
 
             InstallModsMessage::SearchResult(Ok(search)) => {
+                let mut tasks = Vec::new();
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.is_loading_continuation = false;
                     menu.has_continuation_ended = search.reached_end;
@@ -94,35 +95,74 @@ impl Launcher {
                         if let Some(results) = &mut menu.results
                             && search.offset > 0
                         {
+                            let old_len = results.mods.len();
                             results.mods.extend(search.mods);
                             if search.total_hits.is_some() {
                                 results.total_hits = search.total_hits;
                             }
+                            for m in results.mods.iter().skip(old_len).take(24) {
+                                if let Some(url) = m.icon_url.as_deref() {
+                                    self.images.queue(url, true);
+                                }
+                            }
                         } else {
+                            for m in search.mods.iter().take(24) {
+                                if let Some(url) = m.icon_url.as_deref() {
+                                    self.images.queue(url, true);
+                                }
+                            }
                             menu.results = Some(search);
                             menu.scroll_offset = AbsoluteOffset::default();
-                            return iced::widget::scrollable::scroll_to(
+                            tasks.push(iced::widget::scrollable::scroll_to(
                                 iced::widget::scrollable::Id::new(
                                     "MenuModsDownload:main:mods_list",
                                 ),
                                 AbsoluteOffset::default(),
-                            );
+                            ));
                         }
                     }
                 }
+                tasks.extend(self.images.task_get_imgs_to_load());
+                if !tasks.is_empty() {
+                    return Task::batch(tasks);
+                }
             }
             InstallModsMessage::Scrolled(viewport) => {
-                let total_height =
-                    viewport.content_bounds().height - (viewport.bounds().height * 2.0);
+                let bounds_h = viewport.bounds().height;
+                let total_height = viewport.content_bounds().height - (bounds_h * 2.0);
                 let absolute_offset = viewport.absolute_offset();
                 let scroll_px = absolute_offset.y;
 
+                let mut tasks = Vec::new();
                 if let State::ModsDownload(menu) = &mut self.state {
                     if menu.results.is_none() {
                         menu.has_continuation_ended = false;
                     }
 
                     menu.scroll_offset = absolute_offset;
+                    if bounds_h > 0.0 {
+                        menu.viewport_height = bounds_h;
+                    }
+
+                    // Proactively queue visible icons for the current scroll window
+                    // so icons appear instantly without waiting for a background tick.
+                    if let Some(results) = &menu.results {
+                        let (cols, row_stride) = match menu.layout {
+                            crate::config::ModStoreLayout::Single => (1usize, 126.0f32),
+                            crate::config::ModStoreLayout::Two => (2usize, 148.0f32),
+                            crate::config::ModStoreLayout::Three => (3usize, 224.0f32),
+                        };
+                        let first_row = (scroll_px / row_stride).floor().max(0.0) as usize;
+                        let vis_rows = ((bounds_h.max(500.0) / row_stride).ceil() as usize) + 4;
+                        let start_idx = first_row.saturating_sub(2) * cols;
+                        let end_idx = ((first_row + vis_rows) * cols).min(results.mods.len());
+                        for m in results.mods.get(start_idx..end_idx).unwrap_or_default() {
+                            if let Some(url) = m.icon_url.as_deref() {
+                                self.images.queue(url, true);
+                            }
+                        }
+                    }
+
                     if (scroll_px > total_height)
                         && !menu.is_loading_continuation
                         && !menu.has_continuation_ended
@@ -134,8 +174,12 @@ impl Launcher {
                         } else {
                             0
                         };
-                        return menu.search_store(is_server, offset);
+                        tasks.push(menu.search_store(is_server, offset));
                     }
+                }
+                tasks.extend(self.images.task_get_imgs_to_load());
+                if !tasks.is_empty() {
+                    return Task::batch(tasks);
                 }
             }
             InstallModsMessage::Open => {
@@ -211,6 +255,7 @@ impl Launcher {
                 }
             }
             InstallModsMessage::BackToMainScreen => {
+                self.images.clear_full_images();
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.opened_mod = None;
                     menu.description = None;
@@ -225,8 +270,15 @@ impl Launcher {
                     menu.mod_descriptions.insert(id, description);
                     menu.reload_description(&mut self.images);
                 }
+                let tasks = self.images.task_get_imgs_to_load();
+                if !tasks.is_empty() {
+                    return Task::batch(tasks);
+                }
             }
             InstallModsMessage::LoadedExtendedInfo(Ok((id, info))) => {
+                for g in &info.gallery {
+                    self.images.queue(&g.url, false);
+                }
                 if let State::ModsDownload(menu) = &mut self.state
                     && let Some(res) = &mut menu.results
                 {
@@ -237,6 +289,10 @@ impl Launcher {
                             break;
                         }
                     }
+                }
+                let tasks = self.images.task_get_imgs_to_load();
+                if !tasks.is_empty() {
+                    return Task::batch(tasks);
                 }
             }
             InstallModsMessage::Download(index) => {
@@ -264,14 +320,12 @@ impl Launcher {
                         );
                     }
                 } else if not_allowed.is_empty() {
-                    // Finished in the background while the user was
-                    // elsewhere. Don't reopen the store behind their
-                    // back (the old code forcibly navigated here); the
-                    // mod index is reloaded from disk next time the
-                    // store is opened.
-                    self.pending_info_message = Some(InfoMessage::success(format!(
-                        "Finished installing a mod ({internal_id}) from the store."
-                    )));
+                    let msg = if self.config.c_language() == "ar" {
+                        format!("اكتمل تثبيت المود ({internal_id}) من المتجر.")
+                    } else {
+                        format!("Finished installing a mod ({internal_id}) from the store.")
+                    };
+                    self.pending_info_message = Some(InfoMessage::success(msg));
                 }
 
                 if not_allowed.is_empty() {
@@ -292,6 +346,8 @@ impl Launcher {
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.backend = backend;
                     menu.results = None;
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     menu.scroll_offset = AbsoluteOffset::default();
                     menu.categories.reset();
 
@@ -302,6 +358,8 @@ impl Launcher {
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.query_type = query;
                     menu.results = None;
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     menu.scroll_offset = AbsoluteOffset::default();
                     menu.categories.reset();
 
@@ -314,9 +372,19 @@ impl Launcher {
                 {
                     menu.sort = sort;
                     menu.results = None;
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     menu.scroll_offset = AbsoluteOffset::default();
                     return menu.search_store(is_server, 0);
                 }
+            }
+            InstallModsMessage::ChangeLayout(layout) => {
+                if let State::ModsDownload(menu) = &mut self.state {
+                    menu.layout = layout;
+                }
+                self.config.c_persistent().mod_store_layout = layout;
+                self.autosave
+                    .remove(&crate::state::AutoSaveKind::LauncherConfig);
             }
 
             InstallModsMessage::CategoriesLoaded(res) => {
@@ -327,6 +395,8 @@ impl Launcher {
             InstallModsMessage::CategoriesToggle(slug) => {
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.categories.toggle(&slug);
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     return menu.search_store(is_server, 0);
                 }
             }
@@ -334,12 +404,16 @@ impl Launcher {
             InstallModsMessage::CategoriesUseAll(b) => {
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.categories.use_all = b;
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     return menu.search_store(is_server, 0);
                 }
             }
             InstallModsMessage::ForceOpenSource(b) => {
                 if let State::ModsDownload(menu) = &mut self.state {
                     menu.force_open_source = b;
+                    menu.latest_load = Instant::now();
+                    menu.search_generation = menu.search_generation.wrapping_add(1);
                     return menu.search_store(is_server, 0);
                 }
             }
@@ -458,18 +532,27 @@ impl Launcher {
     }
 
     async fn open_mods_store(&mut self) -> Result<Task<Message>, JsonFileError> {
-        let instance = self.instance();
+        let Some(instance) = self.selected_instance.clone() else {
+            return Ok(Task::none());
+        };
 
-        let config = InstanceConfigJson::read(instance).await?;
+        let config = InstanceConfigJson::read(&instance).await?;
         let version_json = if let State::EditMods(menu) = &self.state {
             menu.file_data.details.clone()
         } else {
-            Box::new(VersionDetails::load(instance).await?)
+            Box::new(VersionDetails::load(&instance).await?)
         };
-        let mod_index = ModIndex::load(instance).await?;
+        let mod_index = ModIndex::load(&instance).await?;
+        let saved_layout = self
+            .config
+            .persistent
+            .as_ref()
+            .map(|p| p.mod_store_layout)
+            .unwrap_or_default();
 
         let menu = MenuModsDownload {
             scroll_offset: AbsoluteOffset::default(),
+            viewport_height: 620.0,
             config,
             version_json,
             latest_load: Instant::now(),
@@ -488,9 +571,10 @@ impl Launcher {
             categories: ModCategoryState::default(),
             force_open_source: false,
 
-            backend: StoreBackendType::Modrinth,
+            backend: StoreBackendType::Curseforge,
             query_type: QueryType::Mods,
             sort: SearchSort::default(),
+            layout: saved_layout,
             ui_lang: self.config.c_language().to_owned(),
             search_generation: 0,
         };

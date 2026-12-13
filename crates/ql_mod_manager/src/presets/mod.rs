@@ -348,7 +348,10 @@ async fn add_dir_to_zip_recursive(
 
     while let Some(entry) = dir.next_entry().await.path(path)? {
         let path = entry.path();
-        let accumulation = accumulation.join(path.file_name().unwrap());
+        let Some(file_name) = path.file_name() else {
+            continue;
+        };
+        let accumulation = accumulation.join(file_name);
         let acc_name = accumulation.to_string_lossy();
 
         if path.is_dir() {

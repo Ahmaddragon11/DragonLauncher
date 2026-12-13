@@ -30,13 +30,13 @@ jobs:
         with:
           key: windows-msvc-fast-v1
 
-      - name: Build DragonLauncher + installer (fast, no LTO)
+      - name: Build unified DragonLauncher (fast, no LTO)
         shell: bash
         run: |
-          cargo build --release -p dragon_launcher -p dragon_installer
+          cargo build --release -p dragon_launcher
           mkdir -p dist-windows
-          cp -f target/release/dragon_launcher.exe dist-windows/
-          cp -f target/release/dragon_installer.exe dist-windows/ || true
+          cp -f target/release/dragon_launcher.exe dist-windows/DragonLauncher.exe
+          cp -f target/release/dragon_launcher.exe dist-windows/dragon_launcher.exe
           ls -lh dist-windows/
 
       - name: Upload Windows build artifact

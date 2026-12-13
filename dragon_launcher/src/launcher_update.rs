@@ -415,9 +415,9 @@ pub fn apply_staged_update(staged: &StagedUpdate, relaunch: bool) -> Result<(), 
         let marker_str = updates_dir.join("staged_meta.txt");
         let marker_str = marker_str.to_string_lossy();
         let relaunch_line = if relaunch {
-            format!("start \"\" \"{target_str}\"")
+            format!("start \"\" \"{target_str}\" --post-update")
         } else {
-            String::new()
+            format!("start \"\" \"{target_str}\" --refresh-shortcuts")
         };
 
         // Use copy /Y + del instead of move /Y so updates work reliably even
@@ -469,7 +469,9 @@ mv -f "$STAGED" "$TARGET" 2>/dev/null || cp -f "$STAGED" "$TARGET"
 chmod +x "$TARGET" 2>/dev/null || true
 rm -f "$MARKER" "$STAGED" 2>/dev/null || true
 if [ "$RELAUNCH" = "1" ]; then
-  nohup "$TARGET" >/dev/null 2>&1 &
+  nohup "$TARGET" --post-update >/dev/null 2>&1 &
+else
+  "$TARGET" --refresh-shortcuts >/dev/null 2>&1 || true
 fi
 "#;
         Command::new("sh")

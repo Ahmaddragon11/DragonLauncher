@@ -8,9 +8,6 @@ members = [
     "crates/ql_auth",
     # Binaries
     "dragon_launcher",
-    # Standalone setup program (desktop shortcut / autostart choices);
-    # not built by default — build with `cargo build --release -p dragon_installer`.
-    "installer",
     "tests",
     # Utility Libraries
     "crates/ql_java_handler",

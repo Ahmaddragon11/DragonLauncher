@@ -137,16 +137,12 @@ impl MenuCreateInstanceChoosing {
             }
         };
 
+        let query_lower = self.search_box.trim().to_lowercase();
         let versions_iter = versions
             .iter()
             .filter(|n| n.supports_server || !matches!(self.kind, InstanceKind::Server))
             .filter(|n| self.selected_categories.contains(&n.kind))
-            .filter(|n| {
-                self.search_box.trim().is_empty()
-                    || n.name
-                        .to_lowercase()
-                        .contains(&self.search_box.trim().to_lowercase())
-            });
+            .filter(|n| query_lower.is_empty() || n.name.to_lowercase().contains(&query_lower));
 
         side_box(
             column![
@@ -186,15 +182,32 @@ impl MenuCreateInstanceChoosing {
                 .style(LauncherTheme::style_button_glass)
                 .on_press(back_to_launch_screen(None));
 
+        let refresh_button = tooltip(
+            widget::button(icons::refresh_s(13))
+                .padding([7, 10])
+                .style(LauncherTheme::style_button_glass)
+                .on_press(CreateInstanceMessage::RefreshVersions.into()),
+            widget::text(tr(
+                &self.ui_lang,
+                "Refresh latest Minecraft versions",
+                "تحديث أحدث إصدارات ماين كرافت",
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+            Position::Bottom,
+        );
+
         let enabled_servers = EXPERIMENTAL_SERVERS.read().is_ok_and(|n| *n);
 
         column![
-            back_button,
+            row![back_button, widget::horizontal_space(), refresh_button]
+                .spacing(8)
+                .align_y(Alignment::Center),
             widget::text_input(
                 tr(
                     &self.ui_lang,
                     "Search versions (e.g. 1.21)...",
-                    "بحث الإصدارات (مثال 1.21)..."
+                    "ابحث في الإصدارات (مثال: 1.21)..."
                 ),
                 &self.search_box,
             )
@@ -236,6 +249,7 @@ impl MenuCreateInstanceChoosing {
     }
 
     fn get_main_page(&self, existing_instances: Option<&[String]>) -> Element<'_> {
+        let is_loading_version = self.selected_version.name.trim().is_empty();
         let effective_name = if self.instance_name.trim().is_empty() {
             match self.kind {
                 InstanceKind::Server => format!("{} server", self.selected_version.name),
@@ -244,8 +258,15 @@ impl MenuCreateInstanceChoosing {
         } else {
             ql_core::sanitize_instance_name(self.instance_name.clone())
         };
-        let already_exists = effective_name.is_empty()
-            || existing_instances.is_some_and(|n| n.iter().any(|x| x == &effective_name));
+        let create_block = if is_loading_version {
+            CreateBlockReason::LoadingVersion
+        } else if effective_name.is_empty() {
+            CreateBlockReason::InvalidName
+        } else if existing_instances.is_some_and(|n| n.iter().any(|x| x == &effective_name)) {
+            CreateBlockReason::AlreadyExists
+        } else {
+            CreateBlockReason::Ready
+        };
 
         let mmc_import = EXPERIMENTAL_MMC_IMPORT.read().is_ok_and(|n| *n);
 
@@ -253,13 +274,32 @@ impl MenuCreateInstanceChoosing {
             widget::text(format!(
                 "{}: {}",
                 tr(&self.ui_lang, "Version", "الإصدار"),
-                self.selected_version.name
+                if is_loading_version {
+                    tr(&self.ui_lang, "Loading...", "جارٍ التحميل...")
+                } else {
+                    &self.selected_version.name
+                }
             ))
             .size(12)
             .shaping(widget::text::Shaping::Advanced),
         )
         .padding([5, 11])
         .style(LauncherTheme::style_badge);
+
+        let name_input = match self.kind {
+            InstanceKind::Server => widget::text_input(
+                &format!("{} server", self.selected_version.name),
+                &self.instance_name,
+            ),
+            InstanceKind::Client => {
+                widget::text_input(&self.selected_version.name, &self.instance_name)
+            }
+        }
+        .padding([8, 12])
+        .on_input(|n| CreateInstanceMessage::NameInput(n).into())
+        .on_submit_maybe(
+            (create_block == CreateBlockReason::Ready).then_some(CreateInstanceMessage::Start.into()),
+        );
 
         let form_card = widget::container(
             column![
@@ -296,7 +336,7 @@ impl MenuCreateInstanceChoosing {
                 widget::text(tr(
                     &self.ui_lang,
                     "Pick a version from the sidebar, give it a name, then hit Create.",
-                    "اختر إصدارًا من الشريط الجانبي، أعطه اسمًا، ثم اضغط إنشاء.",
+                    "اختر إصدارًا من الشريط الجانبي، واكتب اسمًا للنسخة، ثم اضغط «إنشاء».",
                 ))
                 .size(13)
                 .style(tsubtitle)
@@ -312,16 +352,7 @@ impl MenuCreateInstanceChoosing {
                     })
                     .size(16)
                     .shaping(widget::text::Shaping::Advanced),
-                    match self.kind {
-                        InstanceKind::Server => widget::text_input(
-                            &format!("{} server", self.selected_version.name),
-                            &self.instance_name
-                        ),
-                        InstanceKind::Client =>
-                            widget::text_input(&self.selected_version.name, &self.instance_name),
-                    }
-                    .padding([8, 12])
-                    .on_input(|n| CreateInstanceMessage::NameInput(n).into())
+                    name_input,
                 ]
                 .spacing(12)
                 .align_y(Alignment::Center),
@@ -331,7 +362,7 @@ impl MenuCreateInstanceChoosing {
                     row![
                         widget::Space::with_width(2),
                         widget::checkbox(
-                            tr(&self.ui_lang, "Download assets?", "تنزيل الأصول؟"),
+                            tr(&self.ui_lang, "Download assets?", "تنزيل موارد اللعبة (الأصوات)؟"),
                             self.download_assets,
                         )
                         .text_size(14)
@@ -344,7 +375,7 @@ impl MenuCreateInstanceChoosing {
                     widget::text(tr(
                         &self.ui_lang,
                         "If disabled, creating instance will be MUCH faster\nbut no sound or music will play",
-                        "إن عُطّل، سيكون إنشاء النسخة أسرع بكثير\nلكن لن يعمل الصوت أو الموسيقى",
+                        "عند تعطيله، يكون إنشاء النسخة أسرع بكثير\nلكن بدون أصوات أو موسيقى داخل اللعبة",
                     ))
                     .size(12)
                     .shaping(widget::text::Shaping::Advanced),
@@ -355,7 +386,7 @@ impl MenuCreateInstanceChoosing {
                 widget::text(tr(
                     &self.ui_lang,
                     "To sideload your own custom JARs, create an instance with a similar version, then go to \"Edit->Custom Jar File\"",
-                    "لإضافة JAR مخصصة، أنشئ نسخة بإصدار مشابه ثم اذهب إلى «تعديل ← ملف JAR مخصص»",
+                    "لإضافة ملفات JAR مخصّصة، أنشئ نسخة بإصدار مشابه ثم انتقل إلى «تعديل ← ملف JAR مخصص»",
                 ))
                 .size(12)
                 .style(|t: &LauncherTheme| t.style_text(Color::Mid))
@@ -372,7 +403,7 @@ impl MenuCreateInstanceChoosing {
                     widget::text(tr(
                         &self.ui_lang,
                         "Minecraft 1.20.5 and above dropped support for 32-bit systems.",
-                        "ماين كرافت 1.20.5 وما فوق أوقفت دعم أنظمة 32-بت.",
+                        "أوقفت ماين كرافت 1.20.5 والإصدارات الأحدث دعم أنظمة 32-بت.",
                     ))
                     .size(20)
                     .shaping(widget::text::Shaping::Advanced),
@@ -390,7 +421,7 @@ impl MenuCreateInstanceChoosing {
             .push(widget::vertical_space())
             .push(row![
                 widget::horizontal_space(),
-                get_create_button(already_exists, &self.ui_lang),
+                get_create_button(create_block, &self.ui_lang),
             ])
             .spacing(14),
         )
@@ -423,7 +454,7 @@ impl MenuCreateInstanceChoosing {
             let is_checked = selected_categories.contains(kind);
             let mut label = match kind {
                 ListEntryKind::Release => tr(lang, "Release", "إصدار").to_owned(),
-                ListEntryKind::Snapshot => tr(lang, "Snapshot", "لقطة").to_owned(),
+                ListEntryKind::Snapshot => tr(lang, "Snapshot", "تجريبي (Snapshot)").to_owned(),
                 ListEntryKind::Preclassic => tr(lang, "Pre-classic", "قبل الكلاسيك").to_owned(),
                 ListEntryKind::Classic => tr(lang, "Classic", "كلاسيك").to_owned(),
                 ListEntryKind::Indev => "Indev".to_owned(),
@@ -484,17 +515,48 @@ impl MenuCreateInstanceChoosing {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CreateBlockReason {
+    Ready,
+    LoadingVersion,
+    InvalidName,
+    AlreadyExists,
+}
+
 fn get_create_button(
-    already_exists: bool,
+    reason: CreateBlockReason,
     lang: &str,
 ) -> widget::Tooltip<'static, Message, LauncherTheme> {
     let create_button = button_with_icon(icons::new(), tr(lang, "Create", "إنشاء"), 15)
         .padding([10, 22])
         .style(LauncherTheme::style_button_primary)
-        .on_press_maybe((!already_exists).then_some(CreateInstanceMessage::Start.into()));
+        .on_press_maybe((reason == CreateBlockReason::Ready).then_some(CreateInstanceMessage::Start.into()));
 
-    if already_exists {
-        tooltip(
+    match reason {
+        CreateBlockReason::Ready => tooltip(create_button, shortcut_ctrl("Enter"), Position::Bottom),
+        CreateBlockReason::LoadingVersion => tooltip(
+            create_button,
+            widget::text(tr(
+                lang,
+                "Waiting for Minecraft versions to load...",
+                "بانتظار تحميل قائمة إصدارات ماين كرافت...",
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+            Position::FollowCursor,
+        ),
+        CreateBlockReason::InvalidName => tooltip(
+            create_button,
+            widget::text(tr(
+                lang,
+                "Invalid instance name — please choose another name.",
+                "اسم النسخة غير صالح — يرجى اختيار اسم آخر.",
+            ))
+            .size(12)
+            .shaping(widget::text::Shaping::Advanced),
+            Position::FollowCursor,
+        ),
+        CreateBlockReason::AlreadyExists => tooltip(
             create_button,
             widget::text(tr(
                 lang,
@@ -504,8 +566,6 @@ fn get_create_button(
             .size(12)
             .shaping(widget::text::Shaping::Advanced),
             Position::FollowCursor,
-        )
-    } else {
-        tooltip(create_button, shortcut_ctrl("Enter"), Position::Bottom)
+        ),
     }
 }

@@ -11,23 +11,23 @@ pub fn changelog(config: &LauncherConfig) -> Element<'static> {
 
     let items: &[&str] = if lang == "ar" {
         &[
-            "شاشة بداية متحركة عند تشغيل اللانشر مع أنيميشن سلس وتصميم Dragon Aurora",
-            "تنظيم جديد للشريط الجانبي مع إصلاح نظام المجلدات والمجلدات الفرعية وفتح/طي الكل",
-            "ميزة نسخ النسخ مع التخصيص (المودات، الإعدادات، العوالم، الحزم، اللقطات) واللصق داخل أي مجلد",
-            "إصلاح متجر المودات بالكامل: ثبات التمرير عند التحميل، حالة التحميل والتثبيت، وعدم العودة للمودات عند تثبيت المودباكات",
-            "فحص وتحديث تلقائي للمودات لكل نسخة مع زر تحديث فوري لكل مود ومجموعات مودات جاهزة قابلة للتركيب في أي نسخة",
-            "إصلاح مثبّت Forge و NeoForge وإعادة تصميم جميع شاشات التحميل والتثبيت ببطاقات زجاجية واضحة",
-            "تحسين نظام التحديث التلقائي من GitHub مع التحقق من سلامة الملف وإعادة المحاولة وملاحظات الإصدار",
+            "تثبيت وتحديث في ملف واحد (DragonLauncher.exe): يثبّت نفسه ويحدّث نفسه ويجدّد اختصار وأيقونة سطح المكتب تلقائيًا",
+            "إصلاح عرض أحدث إصدارات ماين كرافت فور إطلاقها مع زر تحديث فوري لقائمة الإصدارات",
+            "أيقونات بلوكات ماين كرافت ثلاثية الأبعاد (32 بلوكًا إيزومتريًا) للنسخ في الشريط الجانبي وشاشة اللعب",
+            "مكتبة المودات الشاملة الجديدة: عرض كل المودات المثبتة عبر جميع النسخ، تجميعها في مجلدات، ونقلها لعدة نسخ بضغطة زر",
+            "تطوير متجر المودات: CurseForge افتراضيًا، عرض مخصص (1 أو 2 أو 3 أعمدة) مع صور كبيرة، إصلاح اختفاء الأيقونات أثناء التمرير، وصفحة تفاصيل مود جديدة بالكامل",
+            "تحسين جذري للأداء واستهلاك كرت الشاشة والذاكرة (إيقاف إعادة الرسم الخاملة، كاش صور LRU، وإصلاح الأعطال)",
+            "إصلاح وتطوير شامل للغة العربية واتجاه RTL وتنظيف الواجهة من الخطوط والأزرار المكررة",
         ]
     } else {
         &[
-            "Animated startup splash screen with smooth cubic ease-out progress and Dragon Aurora glow",
-            "Reorganized left sidebar with fixed in-place folder deletion, subfolders, counts, and Expand/Collapse All",
-            "Instance Duplicate / Copy with Customization (Mods, Configs, Worlds, Packs, Screenshots) and Paste into any folder",
-            "Fixed Mod Store: preserved scroll position while downloading, live animated Installing/Installed states, and Modpacks stay in Modpacks",
-            "Automatic per-instance mod update checks with one-click per-mod updates and reusable global Mod Collections",
-            "Fixed Forge & NeoForge installers (async execution, proper Java selection, accurate progress) and unified opaque download cards",
-            "Hardened GitHub auto-updater with download size verification, Retry on error, release notes link, and cross-drive Windows updates",
+            "Unified single-file DragonLauncher.exe: installs itself, auto-updates itself, and refreshes Desktop/Start Menu shortcuts & Explorer icons",
+            "Fixed latest Minecraft versions missing from Create Instance, with a manual Refresh button",
+            "32 crisp 3D isometric Minecraft block icons for instances in the sidebar and Play screen",
+            "New Global Mods Library: view every installed mod across all instances, organize in custom folders, and batch-copy to multiple instances",
+            "Mod Store overhaul: CurseForge default, 1/2/3-column layouts with large icons, fixed icon flicker on deep scroll, and redesigned Mod Details page",
+            "Major GPU, RAM & stability optimization: zero idle GPU redraws, LRU disk/memory image cache, and crash fixes",
+            "Complete Arabic & RTL layout overhaul and UI decluttering across all screens",
         ]
     };
 
@@ -52,14 +52,14 @@ pub fn changelog(config: &LauncherConfig) -> Element<'static> {
         text(tr(
             lang,
             "By AHMADDRAGON — MADE WITH AHMADDRAGON",
-            "بواسطة AHMADDRAGON — MADE WITH AHMADDRAGON",
+            "تطوير AHMADDRAGON — MADE WITH AHMADDRAGON",
         ))
         .size(12)
         .style(tsubtitle)
         .shaping(widget::text::Shaping::Advanced),
-        widget::horizontal_rule(1),
+        widget::horizontal_rule(1).style(crate::menu_renderer::barthin),
         column(rows).spacing(8),
-        widget::horizontal_rule(1),
+        widget::horizontal_rule(1).style(crate::menu_renderer::barthin),
         text(tr(
             lang,
             "Press Continue below to start playing!",

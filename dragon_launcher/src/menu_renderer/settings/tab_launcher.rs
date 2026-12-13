@@ -96,7 +96,7 @@ fn storage_rows(lang: &str) -> (Vec<(&'static str, u64)>, bool) {
         (tr(lang, "Servers", "السيرفرات"), sizes[1]),
         (tr(lang, "Download cache", "ذاكرة التنزيل المؤقتة"), sizes[2]),
         (tr(lang, "Logs", "السجلات"), sizes[3]),
-        (tr(lang, "Java installs", "تثبيتات Java"), sizes[4]),
+        (tr(lang, "Java installs", "إصدارات Java المثبّتة"), sizes[4]),
     ];
     (rows, !has_data)
 }
@@ -106,6 +106,7 @@ impl MenuLauncherSettings {
         let lang = config.c_language();
         let (storage, is_calculating) = storage_rows(lang);
         let storage_total: u64 = storage.iter().map(|(_, bytes)| *bytes).sum();
+        let is_installed = crate::self_install::is_running_from_install_dir();
 
         checkered_list([
             column![row![
@@ -113,7 +114,6 @@ impl MenuLauncherSettings {
                     .size(20)
                     .width(Length::Fill)
                     .shaping(widget::text::Shaping::Advanced),
-                widget::horizontal_space(),
                 button_with_icon(
                     icons::folder_s(14),
                     tr(lang, "Open Launcher Folder", "فتح مجلد اللانشر"),
@@ -123,7 +123,9 @@ impl MenuLauncherSettings {
                 .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
                 .on_press_with(|| Message::CoreOpenPath(LAUNCHER_DIR.clone())),
             ]
+            .spacing(12)
             .align_y(Alignment::Center)],
+            self.opt_installation(lang, is_installed),
             self.opt_caching(config),
             column![
                 widget::text(tr(lang, "Storage", "التخزين"))
@@ -157,7 +159,7 @@ impl MenuLauncherSettings {
                     .into()
                 }))
                 .spacing(4),
-                widget::horizontal_rule(1),
+                widget::horizontal_rule(1).style(crate::menu_renderer::barthin),
                 row![
                     widget::text(tr(lang, "Total", "المجموع"))
                         .size(13)
@@ -179,7 +181,7 @@ impl MenuLauncherSettings {
                 row![
                     button_with_icon(
                         icons::bin_s(12),
-                        tr(lang, "Clean unused assets", "تنظيف الأصول غير المستخدمة"),
+                        tr(lang, "Clean unused assets", "تنظيف الموارد غير المستخدمة"),
                         12,
                     )
                     .padding([7, 14])
@@ -227,7 +229,7 @@ impl MenuLauncherSettings {
                 row![
                     button_with_icon(
                         icons::bin_s(12),
-                        tr(lang, "Clear Java installs", "مسح تثبيتات Java"),
+                        tr(lang, "Clear Java installs", "حذف إصدارات Java المثبّتة"),
                         12,
                     )
                     .padding([7, 14])
@@ -236,7 +238,7 @@ impl MenuLauncherSettings {
                     widget::text(tr(
                         lang,
                         "Might fix some Java problems.\nPerfectly safe, will be redownloaded.",
-                        "قد يصلح بعض مشاكل Java.\nآمن تمامًا، ستُعاد إعادة التنزيل.",
+                        "قد يصلح بعض مشاكل Java.\nآمن تمامًا، سيتم إعادة تنزيلها تلقائيًا عند الحاجة.",
                     ))
                     .shaping(widget::text::Shaping::Advanced)
                     .style(tsubtitle)
@@ -250,8 +252,93 @@ impl MenuLauncherSettings {
         ])
     }
 
+    fn opt_installation<'a>(&'a self, lang: &str, is_installed: bool) -> Column<'a> {
+        let status_text = if is_installed {
+            tr(
+                lang,
+                "Installed in your user app folder. Updates automatically refresh your Desktop & Start Menu icons.",
+                "مثبّت في مجلد التطبيقات الخاص بك. التحديثات تقوم تلقائيًا بتحديث اختصار وأيقونة سطح المكتب وقائمة ابدأ.",
+            )
+        } else {
+            tr(
+                lang,
+                "Running in portable mode. Click below to install this single file and create Desktop & Start Menu shortcuts.",
+                "يعمل حاليًا بوضع محمول. اضغط أدناه لتثبيت اللانشر وإنشاء اختصارات سطح المكتب وقائمة ابدأ وتحديث الأيقونة.",
+            )
+        };
+        let install_btn_label = if is_installed {
+            tr(lang, "Repair / Reinstall App", "إصلاح / إعادة التثبيت")
+        } else {
+            tr(lang, "Install & Create Shortcuts", "تثبيت وإنشاء الاختصارات")
+        };
+
+        column![
+            widget::text(tr(
+                lang,
+                "App Installation & Shortcuts",
+                "تثبيت اللانشر والاختصارات"
+            ))
+            .size(16)
+            .shaping(widget::text::Shaping::Advanced),
+            widget::text(status_text)
+                .size(12)
+                .style(tsubtitle)
+                .shaping(widget::text::Shaping::Advanced),
+            row![
+                button_with_icon(icons::download_s(12), install_btn_label, 12)
+                    .padding([7, 14])
+                    .style(crate::stylesheet::styles::LauncherTheme::style_button_primary)
+                    .on_press(LauncherSettingsMessage::InstallSelf.into()),
+                button_with_icon(
+                    icons::refresh_s(12),
+                    tr(
+                        lang,
+                        "Refresh Desktop Shortcut & Icon",
+                        "تحديث اختصار وأيقونة سطح المكتب"
+                    ),
+                    12,
+                )
+                .padding([7, 14])
+                .style(crate::stylesheet::styles::LauncherTheme::style_button_glass)
+                .on_press(LauncherSettingsMessage::RefreshShortcuts.into()),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .wrap(),
+            widget::checkbox(
+                tr(
+                    lang,
+                    "Start DragonLauncher automatically when your computer starts",
+                    "تشغيل DragonLauncher تلقائيًا عند بدء تشغيل الجهاز",
+                ),
+                self.autostart_enabled,
+            )
+            .text_shaping(widget::text::Shaping::Advanced)
+            .on_toggle(|v| LauncherSettingsMessage::ToggleAutostart(v).into()),
+        ]
+        .push_maybe(
+            self.outmsg
+                .as_ref()
+                .filter(|_| matches!(self.outmsg_at, SettingsOutmsg::Install))
+                .map(|msg| {
+                    widget::text(msg)
+                        .size(12)
+                        .style(|t: &crate::stylesheet::styles::LauncherTheme| widget::text::Style {
+                            color: Some(t.accent_primary()),
+                        })
+                        .shaping(widget::text::Shaping::Advanced)
+                }),
+        )
+        .spacing(8)
+    }
+
     fn opt_caching(&self, config: &LauncherConfig) -> Column<'_> {
         let lang = config.c_language();
+        let tip_pos = if lang == "ar" {
+            widget::tooltip::Position::Left
+        } else {
+            widget::tooltip::Position::Right
+        };
         column![
             widget::checkbox(
                 tr(
@@ -301,11 +388,11 @@ impl MenuLauncherSettings {
                 widget::text(tr(
                     lang,
                     "Caches will be rebuilt once you\nstart downloading content again",
-                    "ستُعاد بناء الذاكرة المؤقتة عند بدء\nتنزيل المحتوى مرة أخرى",
+                    "سيُعاد بناء الذاكرة المؤقتة تلقائيًا عند\nبدء تنزيل المحتوى مجددًا",
                 ))
                 .size(12)
                 .shaping(widget::text::Shaping::Advanced),
-                widget::tooltip::Position::Right,
+                tip_pos,
             ),
         ]
         .spacing(5)

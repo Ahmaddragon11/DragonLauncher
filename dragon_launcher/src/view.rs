@@ -43,13 +43,13 @@ impl Launcher {
                 tr(
                     self.config.c_language(),
                     "Close launcher log",
-                    "إغلاق سجل الانشر",
+                    "إغلاق سجل اللانشر",
                 )
             } else {
                 tr(
                     self.config.c_language(),
                     "Open launcher debug log (troubleshooting)",
-                    "فتح سجل تصحيح الانشر (استكشاف الأخطاء)",
+                    "فتح سجل تصحيح اللانشر (استكشاف الأخطاء)",
                 )
             })
             .size(12)
@@ -65,7 +65,7 @@ impl Launcher {
                         .size(10)
                         .shaping(widget::text::Shaping::Advanced),
                 )
-                .padding(0)
+                .padding([0, 6])
                 .height(DEBUG_LOG_BUTTON_HEIGHT)
                 .style(|n: &LauncherTheme, status| n.style_button(status, StyleButton::FlatDark))
                 .on_press(Message::CoreCopyLog)
@@ -307,7 +307,7 @@ impl Launcher {
                         widget::text(tr(
                             lang,
                             "Restart & Install Now",
-                            "إعادة التشغيل والتثبيت الآن",
+                            "إعادة التشغيل والتثبيت",
                         ))
                         .size(13)
                         .shaping(widget::text::Shaping::Advanced),
@@ -316,7 +316,7 @@ impl Launcher {
                     .align_y(Alignment::Center),
                 )
                 .padding([8, 16])
-                .style(move |t: &LauncherTheme, s| t.style_button_primary_pulse(s, phase))
+                .style(LauncherTheme::style_button_primary)
                 .on_press(Message::UpdateRestartNow);
 
                 let on_exit_btn = widget::button(
@@ -376,20 +376,21 @@ impl Launcher {
                         .width(Length::Fill),
                         row![restart_btn, on_exit_btn, notes_btn, dismiss_btn]
                             .spacing(8)
-                            .align_y(Alignment::Center),
+                            .align_y(Alignment::Center)
+                            .wrap(),
                     ]
                     .spacing(12)
                     .align_y(Alignment::Center),
                 )
                 .padding([12, 16])
                 .width(Length::Fill)
-                .style(move |t: &LauncherTheme| t.style_card_pulse(phase))
+                .style(LauncherTheme::style_card_accent)
                 .into()
             }
             LauncherUpdateState::InstallOnExit(staged) => {
                 let msg = if lang == "ar" {
                     format!(
-                        "التحديث ({}) جاهز — سيتم تثبيته تلقائياً عند إغلاق اللانشر",
+                        "التحديث ({}) جاهز — سيتم تثبيته تلقائيًا عند إغلاق اللانشر",
                         staged.tag
                     )
                 } else {
@@ -403,7 +404,7 @@ impl Launcher {
                         widget::container(
                             row![
                                 icons::checkmark_s(11),
-                                widget::text(tr(lang, "Queued", "مجدول"))
+                                widget::text(tr(lang, "Queued", "جاهز للإغلاق"))
                                     .size(11)
                                     .shaping(widget::text::Shaping::Advanced),
                             ]
@@ -411,7 +412,7 @@ impl Launcher {
                             .align_y(Alignment::Center),
                         )
                         .padding([3, 9])
-                        .style(move |t: &LauncherTheme| t.style_badge_green_pulse(phase)),
+                        .style(LauncherTheme::style_badge_green),
                         widget::text(msg)
                             .size(12)
                             .style(|t: &LauncherTheme| t.style_text(Color::Light))
@@ -539,7 +540,7 @@ impl Launcher {
             State::AccountLogin => view_account_login(self.config.c_language()),
             State::EditMods(menu) => {
                 if let Some(inst) = self.selected_instance.as_ref() {
-                    menu.view(inst, self.tick_timer, &self.images, self.window_state.size.1)
+                    menu.view(inst, self.tick_timer, &self.images, self.window_state.size)
                 } else {
                     widget::Space::new(Length::Fill, Length::Fill).into()
                 }
@@ -602,6 +603,15 @@ impl Launcher {
             }
             State::ModsDownload(menu) => {
                 menu.view(&self.images, self.tick_timer, self.window_state.size.0)
+            }
+            State::ModsLibrary(menu) => {
+                let folders = self
+                    .config
+                    .persistent
+                    .as_ref()
+                    .map(|p| p.mod_library_folders.as_slice())
+                    .unwrap_or(&[]);
+                menu.view(&self.images, folders, self.tick_timer)
             }
             State::ModDescription(menu) => menu.view(&self.images, self.tick_timer),
             State::LauncherSettings(menu) => {

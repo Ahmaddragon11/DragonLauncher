@@ -48,9 +48,18 @@ impl Launcher {
                 return self.account_response_3(data);
             }
             AccountMessage::LogoutCheck => {
+                let is_ar = self.config.c_language() == "ar";
                 self.state = State::ConfirmAction {
-                    msg1: format!("log out of your account: {}", self.accounts.selected),
-                    msg2: "You can always log in later".to_owned(),
+                    msg1: if is_ar {
+                        format!("تسجيل الخروج من الحساب: {}", self.accounts.selected)
+                    } else {
+                        format!("log out of your account: {}", self.accounts.selected)
+                    },
+                    msg2: if is_ar {
+                        "يمكنك تسجيل الدخول مجددًا في أي وقت".to_owned()
+                    } else {
+                        "You can always log in later".to_owned()
+                    },
                     yes: AccountMessage::LogoutConfirm.into(),
                     no: back_to_launch_screen(None),
                 }

@@ -1,6 +1,6 @@
 use crate::{
     config::UiWindowDecorations,
-    message_update::MSG_RESIZE,
+    menu_renderer::tr,
     state::{AutoSaveKind, Launcher, LauncherSettingsMessage, LauncherSettingsTab, Message, State},
 };
 use iced::Task;
@@ -8,6 +8,7 @@ use ql_core::IntoStringError;
 
 impl Launcher {
     pub fn update_launcher_settings(&mut self, msg: LauncherSettingsMessage) -> Task<Message> {
+        let lang = self.config.c_language().to_owned();
         match msg {
             LauncherSettingsMessage::ThemePicked(theme) => {
                 self.config.ui_mode = Some(theme);
@@ -32,7 +33,7 @@ impl Launcher {
             LauncherSettingsMessage::UiScaleApply => {
                 if let State::LauncherSettings(menu) = &self.state {
                     self.config.ui_scale = Some(menu.temp_scale);
-                    self.state = State::GenericMessage(MSG_RESIZE.to_owned());
+                    self.autosave.remove(&AutoSaveKind::LauncherConfig);
                 }
             }
             LauncherSettingsMessage::UiIdleFps(fps) => {
@@ -41,8 +42,18 @@ impl Launcher {
             }
             LauncherSettingsMessage::ClearJavaInstalls => {
                 self.state = State::ConfirmAction {
-                    msg1: "delete auto-installed Java files".to_owned(),
-                    msg2: "They will get reinstalled automatically as needed.\nNote: This does take a while to redownload.".to_owned(),
+                    msg1: tr(
+                        &lang,
+                        "delete auto-installed Java files",
+                        "حذف ملفات Java المثبّتة تلقائيًا",
+                    )
+                    .to_owned(),
+                    msg2: tr(
+                        &lang,
+                        "They will get reinstalled automatically as needed.\nNote: This does take a while to redownload.",
+                        "سيتم إعادة تنزيلها تلقائيًا عند الحاجة.\nملاحظة: قد يستغرق إعادة التنزيل بعض الوقت.",
+                    )
+                    .to_owned(),
                     yes: LauncherSettingsMessage::ClearJavaInstallsConfirm.into(),
                     no: LauncherSettingsMessage::Open(LauncherSettingsTab::Launcher).into(),
                 };
@@ -160,6 +171,65 @@ impl Launcher {
             LauncherSettingsMessage::LanguagePicked(lang) => {
                 self.config.ui.get_or_insert_default().language = Some(lang);
                 self.autosave.remove(&AutoSaveKind::LauncherConfig);
+            }
+            LauncherSettingsMessage::InstallSelf => {
+                return Task::perform(crate::self_install::install_self(true, true), |r| {
+                    LauncherSettingsMessage::InstallSelfDone(r).into()
+                });
+            }
+            LauncherSettingsMessage::InstallSelfDone(res) => match res {
+                Ok(path) => {
+                    if let State::LauncherSettings(menu) = &mut self.state {
+                        menu.outmsg = Some(if lang == "ar" {
+                            format!("تم التثبيت وتحديث الاختصارات ({})", path.display())
+                        } else {
+                            format!("Installed & updated shortcuts ({})", path.display())
+                        });
+                        menu.outmsg_at = crate::state::SettingsOutmsg::Install;
+                    }
+                }
+                Err(err) => self.set_error(err),
+            },
+            LauncherSettingsMessage::RefreshShortcuts => {
+                return Task::perform(
+                    async move {
+                        let exe = std::env::current_exe()
+                            .map_err(|e| format!("Could not resolve executable: {e}"))?;
+                        crate::self_install::refresh_shortcuts(&exe, true, true).await
+                    },
+                    |r| LauncherSettingsMessage::RefreshShortcutsDone(r).into(),
+                );
+            }
+            LauncherSettingsMessage::RefreshShortcutsDone(res) => match res {
+                Ok(()) => {
+                    if let State::LauncherSettings(menu) = &mut self.state {
+                        menu.outmsg = Some(
+                            tr(
+                                &lang,
+                                "Desktop & Start Menu shortcuts and icon refreshed!",
+                                "تم تحديث اختصارات سطح المكتب وقائمة ابدأ والأيقونة!",
+                            )
+                            .to_owned(),
+                        );
+                        menu.outmsg_at = crate::state::SettingsOutmsg::Install;
+                    }
+                }
+                Err(err) => self.set_error(err),
+            },
+            LauncherSettingsMessage::ToggleAutostart(enabled) => {
+                let exe = crate::self_install::install_exe_path()
+                    .filter(|p| p.exists())
+                    .or_else(|| std::env::current_exe().ok());
+                if let Some(exe) = exe {
+                    match crate::self_install::set_autostart(enabled, &exe) {
+                        Ok(()) => {
+                            if let State::LauncherSettings(menu) = &mut self.state {
+                                menu.autostart_enabled = enabled;
+                            }
+                        }
+                        Err(err) => self.set_error(err),
+                    }
+                }
             }
             LauncherSettingsMessage::Rpc(msg) => return self.update_rpc(msg),
         }

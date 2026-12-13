@@ -21,7 +21,7 @@ use iced::{
 use ql_core::{Instance, InstanceKind, Loader, json::InstanceConfigJson};
 use ql_mod_manager::store::QueryType;
 
-pub const MODS_SIDEBAR_WIDTH: u16 = 210;
+pub const MODS_SIDEBAR_WIDTH: u16 = 238;
 
 mod entry;
 
@@ -31,7 +31,7 @@ impl MenuEditMods {
         selected_instance: &'a Instance,
         tick_timer: usize,
         images: &'a ImageState,
-        window_height: f32,
+        window_size: (f32, f32),
     ) -> Element<'a> {
         if let Some(progress) = &self.updates.progress {
             return progress_card(
@@ -54,33 +54,30 @@ impl MenuEditMods {
             .push_maybe(self.ui_state.info_message.as_ref().map(|n| {
                 view_info_message_lang(n, ManageModsMessage::SetInfoMessage(None).into(), &self.ui_lang)
             }))
-            .push_maybe(self.ui_state.info_message.as_ref().map(|_| {
-                widget::horizontal_rule(1)
-                    .style(|t: &LauncherTheme| t.style_rule(Color::SecondDark, 1))
-            }))
             .push(if self.ui_lang == "ar" {
                 row![
                     self.get_mod_list(images),
-                    widget::vertical_rule(1).style(barthin),
                     self.get_sidebar(selected_instance, tick_timer),
                 ]
             } else {
                 row![
                     self.get_sidebar(selected_instance, tick_timer),
-                    widget::vertical_rule(1).style(barthin),
                     self.get_mod_list(images),
                 ]
             });
 
-        self.render_overlays(selected_instance, window_height, menu_main)
+        self.render_overlays(selected_instance, window_size, menu_main)
     }
 
     fn render_overlays<'a>(
         &'a self,
         selected_instance: &'a Instance,
-        window_height: f32,
+        window_size: (f32, f32),
         menu_main: widget::Column<'a, Message, LauncherTheme>,
     ) -> Element<'a> {
+        let (window_width, window_height) = window_size;
+        let is_rtl = self.ui_lang == "ar";
+
         if self.ui_state.drag_and_drop_hovered {
             return widget::stack!(
                 menu_main,
@@ -105,21 +102,10 @@ impl MenuEditMods {
             Some(MenuEditModsModal::Submenu) => {
                 let submenu = column![
                     ctx_button_icon(
-                        icons::refresh_s(CTXI_SIZE),
-                        tr(&self.ui_lang, "Check for updates", "فحص التحديثات"),
-                    )
-                    .on_press(ManageModsMessage::UpdateCheck.into()),
-                    ctx_button_icon(
                         icons::file_info_s(CTXI_SIZE),
                         tr(&self.ui_lang, "Export list as text", "تصدير القائمة كنص"),
                     )
                     .on_press(ExportModsTextMessage::Open.into()),
-                    ctx_button_icon(
-                        icons::file_zip_s(CTXI_SIZE),
-                        tr(&self.ui_lang, "Export QMP Preset", "تصدير بريسيت QMP"),
-                    )
-                    .on_press(EditPresetsMessage::Open.into()),
-                    widget::horizontal_rule(1).style(barthin),
                     ctx_button_icon(
                         icons::download_s(CTXI_SIZE),
                         tr(
@@ -134,7 +120,12 @@ impl MenuEditMods {
                 ]
                 .spacing(4);
 
-                offsetbox(menu_main, submenu, MODS_SIDEBAR_WIDTH + 30, 40, 200).into()
+                let x = if is_rtl {
+                    26.0
+                } else {
+                    f32::from(MODS_SIDEBAR_WIDTH) + 26.0
+                };
+                offsetbox(menu_main, submenu, x, 46, 200).into()
             }
             Some(MenuEditModsModal::RightClick(id, (x, y))) => offsetbox(
                 menu_main,
@@ -162,8 +153,8 @@ impl MenuEditMods {
                         .on_press_with(|| Message::CoreCopyText(id.get_internal_id().to_string())),
                 ]
                 .spacing(2),
-                *x,
-                y.clamp(0.0, (window_height - 130.0).max(0.0)),
+                x.clamp(8.0, (window_width - 172.0).max(8.0)),
+                y.clamp(8.0, (window_height - 140.0).max(8.0)),
                 160,
             )
             .into(),
@@ -208,7 +199,12 @@ impl MenuEditMods {
                 ]
                 .spacing(4);
 
-                offsetbox(menu_main, folder_menu, 84, 40, 180).into()
+                let x = if is_rtl {
+                    (window_width - f32::from(MODS_SIDEBAR_WIDTH) + 12.0).max(8.0)
+                } else {
+                    84.0
+                };
+                offsetbox(menu_main, folder_menu, x, 44, 188).into()
             }
             Some(MenuEditModsModal::AddFile) => {
                 let addfile_msg = |q| Message::ManageMods(ManageModsMessage::AddFile(false, q));
@@ -225,12 +221,17 @@ impl MenuEditMods {
                         .on_press(addfile_msg(QueryType::ResourcePacks)),
                     // HOOK: Datapack
                     // ctx_button_empty("Datapack").on_press(addfile_msg(QueryType::DataPacks)),
-                    ctx_button_empty(tr(&self.ui_lang, "Modpack/QMP", "مودباك/QMP"))
+                    ctx_button_empty(tr(&self.ui_lang, "Modpack/QMP", "حزمة مودات/QMP"))
                         .on_press(addfile_msg(QueryType::ModPacks)),
                 ]
                 .spacing(4);
 
-                offsetbox(menu_main, menu, 30, 70, 150).into()
+                let x = if is_rtl {
+                    (window_width - f32::from(MODS_SIDEBAR_WIDTH) + 12.0).max(8.0)
+                } else {
+                    30.0
+                };
+                offsetbox(menu_main, menu, x, 76, 165).into()
             }
             None => menu_main.into(),
         }
@@ -475,10 +476,15 @@ impl MenuEditMods {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "profile".to_owned());
-            let label_row: Element<'_> = row![icons::play_s(11), widget::text(name).size(12),]
-                .spacing(6)
-                .align_y(Alignment::Center)
-                .into();
+            let label_row: Element<'_> = row![
+                icons::play_s(11),
+                widget::text(name)
+                    .size(12)
+                    .shaping(widget::text::Shaping::Advanced),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .into();
             col = col.push(
                 row![
                     widget::button(label_row)
@@ -661,8 +667,8 @@ impl MenuEditMods {
                     ]
                     .spacing(5),
                     row![
-                        install_ldr("Bukkit").width(97),
-                        install_ldr("Spigot").width(97)
+                        install_ldr("Bukkit").width(Length::Fill),
+                        install_ldr("Spigot").width(Length::Fill)
                     ]
                     .spacing(5),
                     install_ldr("Paper")
@@ -904,47 +910,52 @@ impl MenuEditMods {
                 ))
                 .push(
                     row![
-                        hamburger_dropdown,
-                        widget::button(
-                            row![icons::search_s(12)]
-                                .align_y(Alignment::Center)
-                                .padding(1),
-                        )
-                        .padding([6, 10])
-                        .style(|t: &LauncherTheme, s| t.style_button_pill(s, self.search.is_some()))
-                        .on_press(
-                            if self.search.is_some() {
-                                ManageModsMessage::SetSearch(None).into()
+                        row![
+                            hamburger_dropdown,
+                            widget::button(
+                                row![icons::search_s(12)]
+                                    .align_y(Alignment::Center)
+                                    .padding(1),
+                            )
+                            .padding([6, 10])
+                            .style(|t: &LauncherTheme, s| t.style_button_pill(s, self.search.is_some()))
+                            .on_press(
+                                if self.search.is_some() {
+                                    ManageModsMessage::SetSearch(None).into()
+                                } else {
+                                    Message::Multiple(vec![
+                                        ManageModsMessage::SetSearch(Some(String::new())).into(),
+                                        Message::CoreFocusNext,
+                                    ])
+                                }
+                            ),
+                            subbutton_with_icon(
+                                icons::bin_s(12),
+                                tr(&self.ui_lang, "Delete", "حذف"),
+                            )
+                            .style(if self.selection.selected_mods.is_empty() {
+                                LauncherTheme::style_button_glass
                             } else {
-                                Message::Multiple(vec![
-                                    ManageModsMessage::SetSearch(Some(String::new())).into(),
-                                    Message::CoreFocusNext,
-                                ])
-                            }
-                        ),
-                        subbutton_with_icon(
-                            icons::bin_s(12),
-                            tr(&self.ui_lang, "Delete", "حذف"),
-                        )
-                        .style(if self.selection.selected_mods.is_empty() {
-                            LauncherTheme::style_button_glass
-                        } else {
-                            LauncherTheme::style_button_danger
-                        })
-                        .on_press_maybe(
-                            (!self.selection.selected_mods.is_empty())
-                                .then_some(ManageModsMessage::DeleteSelected.into())
-                        ),
-                        subbutton_with_icon(
-                            icons::deselectall_s(12),
-                            if matches!(self.selection.state, SelectedState::All) {
-                                tr(&self.ui_lang, "Unselect All", "إلغاء تحديد الكل")
-                            } else {
-                                tr(&self.ui_lang, "Select All", "تحديد الكل")
-                            },
-                        )
-                        .style(LauncherTheme::style_button_glass)
-                        .on_press(ManageModsMessage::SelectAll.into()),
+                                LauncherTheme::style_button_danger
+                            })
+                            .on_press_maybe(
+                                (!self.selection.selected_mods.is_empty())
+                                    .then_some(ManageModsMessage::DeleteSelected.into())
+                            ),
+                            subbutton_with_icon(
+                                icons::deselectall_s(12),
+                                if matches!(self.selection.state, SelectedState::All) {
+                                    tr(&self.ui_lang, "Unselect All", "إلغاء تحديد الكل")
+                                } else {
+                                    tr(&self.ui_lang, "Select All", "تحديد الكل")
+                                },
+                            )
+                            .style(LauncherTheme::style_button_glass)
+                            .on_press(ManageModsMessage::SelectAll.into()),
+                        ]
+                        .spacing(6)
+                        .align_y(Alignment::Center)
+                        .wrap(),
                         widget::horizontal_space(),
                         widget::container(
                             widget::text(format!(
@@ -959,8 +970,7 @@ impl MenuEditMods {
                         .style(LauncherTheme::style_badge),
                     ]
                     .spacing(6)
-                    .align_y(Alignment::Center)
-                    .wrap(),
+                    .align_y(Alignment::Center),
                 )
                 .push(self.get_content_filters())
                 .push(

@@ -22,7 +22,7 @@ impl Launcher {
 
         let mut runner = PresenceRunner::new(DISCORD_CLIENT_ID)
             .on_ready(move |f| {
-                let mut p = presence_ready.lock().unwrap();
+                let mut p = presence_ready.lock().unwrap_or_else(|e| e.into_inner());
                 pt!(
                     no_log,
                     "Connected to user: {}; ready for presence",
@@ -31,7 +31,7 @@ impl Launcher {
                 *p = PresenceConnectionState::Connected;
             })
             .on_activity_send(move |f| {
-                let mut p = presence_ac.lock().unwrap();
+                let mut p = presence_ac.lock().unwrap_or_else(|e| e.into_inner());
                 pt!(
                     no_log,
                     "Presence activity received for app: {}",
@@ -41,7 +41,7 @@ impl Launcher {
                 *p = PresenceConnectionState::Active;
             })
             .on_disconnect(move |f| {
-                let mut p = presence_close.lock().unwrap();
+                let mut p = presence_close.lock().unwrap_or_else(|e| e.into_inner());
                 pt!(no_log, "Disconnected from Discord: {f:?}");
                 *p = PresenceConnectionState::Disconnected;
             });
@@ -122,7 +122,10 @@ impl Launcher {
             }
         });
 
-        let mut p = self.discord_connection_state.lock().unwrap();
+        let mut p = self
+            .discord_connection_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         *p = PresenceConnectionState::Uninitialized;
         self.discord_ipc_client = None;
     }

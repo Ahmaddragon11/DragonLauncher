@@ -64,10 +64,7 @@
 1. Download the latest release from the
    [**Releases page**](https://github.com/Ahmaddragon11/DragonLauncher/releases):
    `DragonLauncher-<version>-windows-x64.exe` (or the `.zip`).
-2. Optionally also download `DragonInstaller-<version>-windows-x64.exe` and
-   run it next to the launcher to create a desktop shortcut and/or enable
-   autostart.
-3. Run `DragonLauncher-...exe`. No installation required.
+2. Run `DragonLauncher-...exe` directly — it is a **single unified file** that can run portably or install itself to `%LOCALAPPDATA%\DragonLauncher`, create/refresh Desktop & Start Menu shortcuts and icons, enable autostart, and auto-update itself from **Settings → Launcher**.
 
 On Linux/macOS, build from source (below) — the multi-platform
 [`Release`](.github/workflows/release.yml) workflow also publishes builds
@@ -81,14 +78,12 @@ Requires a stable Rust toolchain (`rustup`).
 cargo build --release
 ```
 
-Binaries land in `target/release/` (`dragon_launcher[.exe]`, plus
-`dragon_installer` — build it explicitly with
-`cargo build --release -p dragon_installer`).
+The unified binary lands in `target/release/dragon_launcher[.exe]`.
 
 Fast Windows build (no LTO, optimized for quick iteration):
 
 ```sh
-cargo build --release -p dragon_launcher -p dragon_installer
+cargo build --release -p dragon_launcher
 ```
 
 ## Usage

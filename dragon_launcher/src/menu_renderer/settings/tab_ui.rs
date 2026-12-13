@@ -12,7 +12,7 @@ use crate::{
     stylesheet::styles::LauncherTheme,
 };
 
-const SETTING_WIDTH: u16 = 180;
+const SETTING_WIDTH: u16 = 235;
 
 impl MenuLauncherSettings {
     pub(super) fn view_ui_tab<'a>(&'a self, config: &'a LauncherConfig) -> Column<'a> {
@@ -131,14 +131,14 @@ impl MenuLauncherSettings {
                         "Antialiasing (UI) - Requires Restart",
                         "تنعيم الحواف (الواجهة) - يتطلب إعادة تشغيل"
                     ),
-                    config.ui_antialiasing.unwrap_or(true)
+                    config.ui_antialiasing.unwrap_or(false)
                 )
                 .text_shaping(widget::text::Shaping::Advanced)
                 .on_toggle(|n| LauncherSettingsMessage::ToggleAntialiasing(n).into()),
                 widget::text(tr(
                     lang,
-                    "Makes text/menus crisper. Also nudges the launcher into using your dedicated GPU for the User Interface",
-                    "يجعل النصوص والقوائم أوضح. ويدفع اللانشر لاستخدام كرت الشاشة المخصص للواجهة أيضًا",
+                    "Makes text/menus crisper, at the cost of higher GPU usage.",
+                    "يجعل النصوص والقوائم أوضح، لكنه يرفع استهلاك كرت الشاشة.",
                 ))
                 .size(12)
                 .style(tsubtitle)

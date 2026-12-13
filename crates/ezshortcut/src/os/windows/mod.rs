@@ -3,7 +3,8 @@ use windows::{
     Win32::{
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IPersistFile},
         UI::Shell::{
-            FOLDERID_Programs, IShellLinkW, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath, ShellLink,
+            FOLDERID_Programs, IShellLinkW, KNOWN_FOLDER_FLAG, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
+            SHChangeNotify, SHGetKnownFolderPath, ShellLink,
         },
     },
     core::{HSTRING, Interface},
@@ -13,6 +14,13 @@ use crate::{Shortcut, os::windows::comguard::ComGuard};
 use std::path::{Path, PathBuf};
 
 mod comguard;
+
+/// Notifies Windows Explorer to refresh cached desktop and Start Menu icons immediately.
+pub fn refresh_icon_cache() {
+    unsafe {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+}
 
 /// Fetches path to the Start Menu entries folder
 #[must_use]
@@ -53,6 +61,11 @@ fn create_inner(shortcut: &Shortcut, path: PathBuf) -> std::io::Result<()> {
     unsafe {
         let shell_link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         shell_link.SetPath(&HSTRING::from(&shortcut.exec))?;
+        if let Some(parent) = Path::new(&shortcut.exec).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = shell_link.SetWorkingDirectory(&HSTRING::from(parent));
+        }
         if !args.is_empty() {
             shell_link.SetArguments(&HSTRING::from(args))?;
         }

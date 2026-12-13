@@ -48,6 +48,15 @@ struct Cli {
         help = "Use the given directory as the launcher directory instead of the default"
     )]
     dir: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "Install DragonLauncher to the local user folder and create Desktop/Start Menu shortcuts"
+    )]
+    install: bool,
+    #[arg(long, hide = true)]
+    refresh_shortcuts: bool,
+    #[arg(long, hide = true)]
+    post_update: bool,
 }
 
 #[derive(Subcommand)]
@@ -151,6 +160,7 @@ Supported loaders: Fabric, Forge, Quilt, NeoForge, Paper, OptiFine
 
 pub static EXPERIMENTAL_SERVERS: LazyLock<RwLock<bool>> = LazyLock::new(|| RwLock::new(false));
 pub static EXPERIMENTAL_MMC_IMPORT: LazyLock<RwLock<bool>> = LazyLock::new(|| RwLock::new(false));
+pub static POST_UPDATE: LazyLock<RwLock<bool>> = LazyLock::new(|| RwLock::new(false));
 
 fn long_about() -> String {
     format!(
@@ -244,6 +254,34 @@ pub fn start_cli(is_dir_err: bool, launcher_dir: &mut Option<PathBuf>) {
     *EXPERIMENTAL_MMC_IMPORT
         .write()
         .unwrap_or_else(|err| err.into_inner()) = cli.enable_mmc_import;
+    *POST_UPDATE.write().unwrap_or_else(|err| err.into_inner()) = cli.post_update;
+
+    if cli.refresh_shortcuts {
+        if let Ok(rt) = tokio::runtime::Runtime::new() {
+            rt.block_on(crate::self_install::sync_existing_shortcuts());
+        }
+        std::process::exit(0);
+    }
+
+    if cli.install {
+        let code = match tokio::runtime::Runtime::new() {
+            Ok(rt) => match rt.block_on(crate::self_install::install_self(true, true)) {
+                Ok(path) => {
+                    println!("DragonLauncher installed at {}", path.display());
+                    0
+                }
+                Err(e) => {
+                    err!("Installation failed: {e}");
+                    1
+                }
+            },
+            Err(e) => {
+                err!("Could not create runtime: {e}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
 
     if let Some(p) = &cli.dir {
         *launcher_dir = Some(p.clone());

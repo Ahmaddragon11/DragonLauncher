@@ -31,6 +31,17 @@ impl Launcher {
             CreateInstanceMessage::ScreenOpen(kind) => {
                 return self.go_to_create_screen(kind);
             }
+            CreateInstanceMessage::RefreshVersions => {
+                let (task, handle) = Task::perform(ql_instances::list_versions_fresh(), |n| {
+                    CreateInstanceMessage::VersionsLoaded(n.strerr()).into()
+                })
+                .abortable();
+                iflet!(self, list, _loading_list_handle; {
+                    *list = Ok(None);
+                    *_loading_list_handle = handle.abort_on_drop();
+                });
+                return task;
+            }
             CreateInstanceMessage::VersionsLoaded(res) => {
                 self.create_instance_finish_loading_versions_list(res);
             }
@@ -43,13 +54,14 @@ impl Launcher {
             }),
             CreateInstanceMessage::SearchSubmit => {
                 iflet!(self, search_box, selected_version, kind, selected_categories, list; {
+                    let query = search_box.trim().to_lowercase();
                     let iter = || list.iter().flatten().flatten()
                         .filter(|n| n.supports_server || !matches!(kind, InstanceKind::Server))
                         .filter(|n| selected_categories.contains(&n.kind))
-                        .filter(|n|
-                            search_box.trim().is_empty()
-                            || n.name.trim().to_lowercase().contains(&search_box.trim().to_lowercase())
-                        );
+                        .filter(|n| {
+                            query.is_empty()
+                                || n.name.trim().to_lowercase().contains(&query)
+                        });
 
                     // Search priority order
                     // - Exact name match
@@ -105,12 +117,21 @@ impl Launcher {
             CreateInstanceMessage::End(Ok(instance)) => {
                 let kind = instance.kind;
                 let is_server = instance.is_server();
+                let is_ar = self.config.c_language() == "ar";
                 self.selected_instance = Some(instance);
+                let msg = if is_ar {
+                    if is_server {
+                        "تم إنشاء السيرفر بنجاح"
+                    } else {
+                        "تم إنشاء النسخة بنجاح"
+                    }
+                } else if is_server {
+                    "Created Server"
+                } else {
+                    "Created Instance"
+                };
                 return Task::batch([
-                    self.go_to_main_menu(Some(InfoMessage::success(format!(
-                        "Created {}",
-                        if is_server { "Server" } else { "Instance" }
-                    )))),
+                    self.go_to_main_menu(Some(InfoMessage::success(msg))),
                     Task::perform(crate::state::get_entries(kind), Message::CoreListLoaded),
                 ]);
             }
@@ -218,10 +239,6 @@ then go to "Mods->Add File""#,
     fn create_instance(&mut self) -> Task<Message> {
         iflet!(self, instance_name, download_assets, selected_version, kind; {
             if selected_version.name.trim().is_empty() {
-                let error = "No Minecraft version selected yet. Wait for the \
-                    version list to load, pick a version, then try again."
-                    .to_owned();
-                self.state = State::Error { error };
                 return Task::none();
             }
 
@@ -235,9 +252,6 @@ then go to "Mods->Add File""#,
             };
 
             if resolved_name.is_empty() {
-                let error = "The instance name you entered is invalid. Please choose a different name."
-                    .to_owned();
-                self.state = State::Error { error };
                 return Task::none();
             }
 
@@ -247,16 +261,6 @@ then go to "Mods->Add File""#,
             };
 
             if already_exists {
-                let kind_name = if matches!(*kind, InstanceKind::Server) {
-                    "server"
-                } else {
-                    "instance"
-                };
-                let error = format!(
-                    "A {kind_name} named \"{resolved_name}\" already exists. \
-                     Choose a different name and try again."
-                );
-                self.state = State::Error { error };
                 return Task::none();
             }
 

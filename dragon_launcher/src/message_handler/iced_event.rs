@@ -357,7 +357,8 @@ impl Launcher {
                 is_loading: false, ..
             })
             | State::CreateShortcut(_)
-            | State::Welcome(_) => {
+            | State::Welcome(_)
+            | State::ModsLibrary(_) => {
                 ret_to_main_screen = true;
             }
             #[cfg(feature = "auto_update")]

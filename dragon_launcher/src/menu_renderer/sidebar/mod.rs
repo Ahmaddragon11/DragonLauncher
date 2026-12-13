@@ -463,13 +463,10 @@ impl Launcher {
                         MainMenuMessage::Modal(None).into(),
                     ])),
                 )
-                .push(widget::Space::with_height(4))
-                .push(widget::horizontal_rule(1))
-                .push(widget::Space::with_height(4))
                 .push(
                     ctx_button_icon(
                         icons::file_gear_s(CTXI_SIZE),
-                        tr(lang, "Duplicate / Options...", "نسخ مع تخصيص..."),
+                        tr(lang, "Duplicate / Options...", "تكرار / خيارات..."),
                     )
                     .on_press(Message::Multiple(vec![
                         MainMenuMessage::Modal(None).into(),
@@ -487,10 +484,7 @@ impl Launcher {
                 .push_maybe(has_clipboard.then(|| {
                     ctx_button_icon(icons::new_s(CTXI_SIZE), tr(lang, "Paste", "لصق"))
                         .on_press(SidebarMessage::PasteInstance(None).into())
-                }))
-                .push(widget::Space::with_height(4))
-                .push(widget::horizontal_rule(1))
-                .push(widget::Space::with_height(4));
+                }));
         } else if let SidebarSelection::Folder(folder_id) = inst {
             let fid = *folder_id;
             items = items
@@ -507,13 +501,13 @@ impl Launcher {
                         tr(lang, "Paste Instance Here", "لصق النسخة هنا"),
                     )
                     .on_press(SidebarMessage::PasteInstance(Some(fid)).into())
-                }))
-                .push(widget::Space::with_height(4))
-                .push(widget::horizontal_rule(1))
-                .push(widget::Space::with_height(4));
+                }));
         }
 
-        items = items.push(new_folder_b).push(
+        if matches!(inst, SidebarSelection::Instance(_, _)) {
+            items = items.push(new_folder_b);
+        }
+        items = items.push(
             ctx_button_icon(icons::edit_s(CTXI_SIZE), tr(lang, "Rename", "إعادة تسمية"))
                 .on_press_with(move || match inst {
                     SidebarSelection::Instance(name, kind) => Message::Multiple(vec![
@@ -535,9 +529,9 @@ impl Launcher {
         if let SidebarSelection::Instance(inst_name, kind) = inst {
             let target = Instance::new(inst_name, *kind);
             items = items
-                .push(widget::Space::with_height(4))
-                .push(widget::horizontal_rule(1))
-                .push(widget::Space::with_height(4))
+                .push(widget::Space::with_height(3))
+                .push(widget::horizontal_rule(1).style(crate::menu_renderer::barthin))
+                .push(widget::Space::with_height(3))
                 .push(
                     ctx_button_icon(icons::bin_s(CTXI_SIZE), tr(lang, "Delete", "حذف")).on_press(
                         Message::Multiple(vec![
@@ -549,9 +543,9 @@ impl Launcher {
                 );
         } else if let SidebarSelection::Folder(id) = inst {
             items = items
-                .push(widget::Space::with_height(4))
-                .push(widget::horizontal_rule(1))
-                .push(widget::Space::with_height(4))
+                .push(widget::Space::with_height(3))
+                .push(widget::horizontal_rule(1).style(crate::menu_renderer::barthin))
+                .push(widget::Space::with_height(3))
                 .push(
                     ctx_button_icon(
                         icons::bin_s(CTXI_SIZE),

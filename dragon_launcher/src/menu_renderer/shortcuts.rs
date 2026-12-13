@@ -99,6 +99,7 @@ impl MenuShortcut {
             widget::container(
                 column![
                     widget::checkbox(action_button_menu, self.add_to_menu)
+                        .text_shaping(widget::text::Shaping::Advanced)
                         .on_toggle(|t| ShortcutMessage::ToggleAddToMenu(t).into())
                         .size(12)
                         .text_size(12),
@@ -106,6 +107,7 @@ impl MenuShortcut {
                         tr(lang, "Add to Desktop", "إضافة إلى سطح المكتب"),
                         self.add_to_desktop
                     )
+                    .text_shaping(widget::text::Shaping::Advanced)
                     .on_toggle(|t| ShortcutMessage::ToggleAddToDesktop(t).into())
                     .size(12)
                     .text_size(12),

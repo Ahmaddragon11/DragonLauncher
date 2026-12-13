@@ -131,9 +131,9 @@ fn log_inner<'a, T: Clone>(
 ) -> (usize, Column<'a>) {
     let len = text.len();
 
-    let start_pos = scroll as usize;
-    let end_pos = (height_limit / (text_size * 1.7)) as usize;
-    let end_pos = std::cmp::min(start_pos + end_pos, len);
+    let start_pos = usize::try_from(scroll).unwrap_or(0);
+    let visible_lines = (height_limit / (text_size * 1.7)).max(0.0) as usize;
+    let end_pos = start_pos.saturating_add(visible_lines).min(len);
 
     let text = if start_pos >= len {
         Vec::new()

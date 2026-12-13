@@ -1,12 +1,13 @@
 use image::{ImageFormat, imageops::FilterType};
-use ql_core::{IntoStringError, RequestError, download};
-use std::io::Cursor;
+use ql_core::{IntoStringError, LAUNCHER_CACHE_DIR, RequestError, download};
+use std::{io::Cursor, path::PathBuf};
 
 #[derive(Clone)]
 pub struct Output {
     pub url: String,
     pub image: Vec<u8>,
     pub is_svg: bool,
+    pub is_icon: bool,
 }
 
 impl std::fmt::Debug for Output {
@@ -15,85 +16,142 @@ impl std::fmt::Debug for Output {
             .field("url", &self.url)
             .field("image", &format_args!("{} bytes", self.image.len()))
             .field("is_svg", &self.is_svg)
+            .field("is_icon", &self.is_icon)
             .finish()
     }
 }
 
-/// Downloads full-scale images.
-///
-/// See [`get_icon`] if you just want icons,
-/// as it scales them down for efficiency.
-pub async fn get(url: String) -> Result<Output, String> {
-    if url.is_empty() {
-        return Err("url is empty".to_owned());
+/// Longest-edge cap (px) for downloaded mod icons.
+/// 96 px keeps 52–72 px cards sharp while cutting RGBA texture memory by ~44%.
+pub const ICON_SIZE: u32 = 96;
+pub const ICON_SIZE_F32: f32 = 96.0;
+
+/// Longest-edge cap (px) for full-scale description/gallery images so 4K
+/// screenshots do not consume 30+ MB of uncompressed RGBA memory each.
+const FULL_IMAGE_MAX_SIZE: u32 = 1024;
+
+fn url_hash_hex(url: &str) -> String {
+    // Stable FNV-1a 64-bit hash for local disk cache filenames.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in url.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-
-    let image = download_icon(&url).await.strerr()?;
-    let is_svg = looks_like_svg(&image, &url);
-
-    Ok(Output { url, image, is_svg })
+    format!("{hash:016x}")
 }
 
-/// Longest-edge cap (px) for downloaded icons.
-///
-/// Icons are rendered at most 32 logical px (store list), 20 px
-/// (description header) and 18 px (installed-mods list), so 128 px
-/// keeps them sharp at 2x HiDPI scaling (32 * 2 = 64 physical px)
-/// with headroom, while still avoiding multi-megapixel decodes /
-/// GPU uploads for the 512px-4K icons some backends serve. The old
-/// 40 px cap was *below* the physical size on any >=125% display,
-/// so the renderer had to upscale it — visibly blurry.
-pub const ICON_SIZE: u32 = 128;
-pub const ICON_SIZE_F32: f32 = 128.0;
+fn icon_cache_path(url: &str) -> PathBuf {
+    LAUNCHER_CACHE_DIR
+        .join("mod_icons")
+        .join(format!("{}.bin", url_hash_hex(url)))
+}
 
-/// Downloads an icon and scales it down to at most
-/// [`ICON_SIZE`] px on its longest edge (aspect ratio preserved).
-pub async fn get_icon(url: String) -> Result<Output, String> {
+/// Downloads full-scale images (capped at 1024px longest edge to keep RAM low).
+///
+/// See [`get_icon`] if you just want icons,
+/// as it scales them down and caches them on disk for efficiency.
+pub async fn get(url: String) -> Result<Output, String> {
     if url.is_empty() {
         return Err("url is empty".to_owned());
     }
 
     let bytes = download_icon(&url).await.strerr()?;
     let is_svg = looks_like_svg(&bytes, &url);
-    let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
 
-    let image = if is_svg || is_gif {
+    let image = if is_svg {
         bytes
     } else {
-        resize_to_icon(&bytes).unwrap_or(bytes)
+        let cloned = bytes.clone();
+        tokio::task::spawn_blocking(move || resize_to_max(&cloned, FULL_IMAGE_MAX_SIZE))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(bytes)
     };
 
-    Ok(Output { url, image, is_svg })
+    Ok(Output {
+        url,
+        image,
+        is_svg,
+        is_icon: false,
+    })
 }
 
-fn resize_to_icon(bytes: &[u8]) -> Option<Vec<u8>> {
+/// Downloads an icon (checking the local disk cache first) and scales it down
+/// to at most [`ICON_SIZE`] px on its longest edge (aspect ratio preserved).
+pub async fn get_icon(url: String) -> Result<Output, String> {
+    if url.is_empty() {
+        return Err("url is empty".to_owned());
+    }
+
+    let cache_path = icon_cache_path(&url);
+    if let Ok(cached) = tokio::fs::read(&cache_path).await
+        && !cached.is_empty()
+    {
+        let is_svg = looks_like_svg(&cached, &url);
+        return Ok(Output {
+            url,
+            image: cached,
+            is_svg,
+            is_icon: true,
+        });
+    }
+
+    let bytes = download_icon(&url).await.strerr()?;
+    let is_svg = looks_like_svg(&bytes, &url);
+
+    let image = if is_svg {
+        bytes
+    } else {
+        let cloned = bytes.clone();
+        tokio::task::spawn_blocking(move || resize_to_max(&cloned, ICON_SIZE))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(bytes)
+    };
+
+    // Persist compact icon to disk cache (best-effort) so scrolling back never re-downloads.
+    if let Some(parent) = cache_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let _ = tokio::fs::write(&cache_path, &image).await;
+
+    Ok(Output {
+        url,
+        image,
+        is_svg,
+        is_icon: true,
+    })
+}
+
+fn resize_to_max(bytes: &[u8], max_edge: u32) -> Option<Vec<u8>> {
     let img = image::load_from_memory(bytes).ok()?;
-    if img.width().max(img.height()) <= ICON_SIZE {
-        // Already small enough: keep the original bytes (no re-encode).
+    if img.width().max(img.height()) <= max_edge {
         return None;
     }
-    // NOTE: non-square icons used to bail out here, shipping the full
-    // multi-megapixel original to the renderer (slow decode/upload,
-    // and poor GPU downscale => pixelated). `resize` preserves the
-    // aspect ratio and fits within the ICON_SIZE x ICON_SIZE box,
-    // so any shape is handled. Lanczos3 (not Triangle) so a large
-    // downscale factor stays sharp instead of aliasing; this runs
-    // once per icon inside the download task, off the UI thread.
-    let resized = img.resize(ICON_SIZE, ICON_SIZE, FilterType::Lanczos3);
-    let mut buf = Vec::with_capacity(ICON_SIZE as usize * ICON_SIZE as usize * 4);
+    let resized = img.resize(max_edge, max_edge, FilterType::Lanczos3);
+    let mut buf = Vec::with_capacity(8 * 1024);
     resized
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
         .ok()?;
+    buf.shrink_to_fit();
     Some(buf)
 }
 
-/// Content-based SVG detection. The old `starts_with(b"<svg")` missed
-/// SVGs served with an XML prolog (`<?xml ...?><svg .../>`), a BOM,
-/// leading whitespace, or a doctype/comment, and a bare `.svg` URL
-/// suffix misclassified raster bytes served from such a URL — both
-/// cases cached an undecodable handle that stayed blank forever.
-/// Raster magic and markup content are authoritative; the URL suffix
-/// (query/fragment stripped, case-insensitive) is only a fallback.
+/// Loads a local image file and downscales it to at most `max_edge` px on its
+/// longest edge so screenshots and world icons never pin 30+ MB RGBA textures.
+pub fn load_local_thumbnail(path: &std::path::Path, max_edge: u32) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    if max_edge > 0 {
+        if let Some(resized) = resize_to_max(&bytes, max_edge) {
+            return Some(resized);
+        }
+    }
+    Some(bytes)
+}
+
+/// Content-based SVG detection.
 fn looks_like_svg(bytes: &[u8], url: &str) -> bool {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         || bytes.starts_with(b"\xff\xd8\xff")
@@ -108,7 +166,6 @@ fn looks_like_svg(bytes: &[u8], url: &str) -> bool {
     let head = String::from_utf8_lossy(&bytes[..head_len]);
     let mut text = head.trim_start_matches('\u{feff}').trim_start();
     if text.starts_with('<') {
-        // Skip any XML prolog / comments / doctype before the root tag.
         loop {
             if let Some(rest) = text.strip_prefix("<?") {
                 match rest.find("?>") {
@@ -139,14 +196,6 @@ async fn download_icon(url: &str) -> Result<Vec<u8>, RequestError> {
     let download_with_agent = download(url).bytes().await;
     Ok(match download_with_agent {
         Ok(n) => n,
-        Err(_) => {
-            // WTF: Some pesky cloud provider might be
-            // blocking the launcher because they think it's a bot.
-            //
-            // I understand people do this to protect
-            // their servers but what this is doing is clearly
-            // not malicious. We're just downloading some images :)
-            download(url).user_agent_spoof().bytes().await?
-        }
+        Err(_) => download(url).user_agent_spoof().bytes().await?,
     })
 }

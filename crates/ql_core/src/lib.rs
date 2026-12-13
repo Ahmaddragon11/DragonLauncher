@@ -61,11 +61,11 @@ pub use progress::{DownloadProgress, GenericProgress, Progress};
 pub use request::download;
 pub use structs::{JavaVersion, Loader};
 
-pub const LAUNCHER_VERSION_NAME: &str = "0.6.0";
+pub const LAUNCHER_VERSION_NAME: &str = "0.7.0";
 
 pub const LAUNCHER_VERSION: semver::Version = semver::Version {
     major: 0,
-    minor: 6,
+    minor: 7,
     patch: 0,
     pre: semver::Prerelease::EMPTY,
     build: semver::BuildMetadata::EMPTY,
@@ -452,6 +452,16 @@ impl ListEntryKind {
 }
 
 impl ListEntryKind {
+    fn is_snapshot_id(id: &str) -> bool {
+        let lower = id.to_ascii_lowercase();
+        lower.contains('w')
+            || lower.contains("-snapshot")
+            || lower.contains("-snap")
+            || lower.contains("-pre")
+            || lower.contains("-rc")
+            || lower.contains("-unobf")
+    }
+
     fn guess(id: &str) -> Self {
         if id.starts_with("b1.") {
             ListEntryKind::Beta
@@ -465,7 +475,7 @@ impl ListEntryKind {
             ListEntryKind::Preclassic
         } else if id.starts_with("c0.") {
             ListEntryKind::Classic
-        } else if id.contains('w') {
+        } else if Self::is_snapshot_id(id) {
             ListEntryKind::Snapshot
         } else {
             ListEntryKind::Release
@@ -490,7 +500,7 @@ impl ListEntryKind {
             ListEntryKind::Preclassic
         } else if id.starts_with("c0.") {
             ListEntryKind::Classic
-        } else if ty == "snapshot" {
+        } else if ty == "snapshot" || Self::is_snapshot_id(id) {
             ListEntryKind::Snapshot
         } else {
             ListEntryKind::Release
