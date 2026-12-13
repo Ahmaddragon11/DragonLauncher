@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use ezshortcut::Shortcut;
 use ql_core::{err, info};
 
+#[cfg(target_os = "windows")]
+use crate::LAUNCHER_ICON;
+
+#[cfg(not(target_os = "windows"))]
 const LAUNCHER_ICON_PNG: &[u8] = include_bytes!("../../assets/icon/dragon_logo.png");
 
 /// Returns the canonical per-user installation directory for DragonLauncher.
