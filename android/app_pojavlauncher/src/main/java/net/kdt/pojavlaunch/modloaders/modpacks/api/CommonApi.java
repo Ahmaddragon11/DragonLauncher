@@ -27,9 +27,14 @@ public class CommonApi implements ModpackApi {
     private final ModpackApi[] mModpackApis;
 
     public CommonApi(String curseforgeApiKey) {
-        mCurseforgeApi = new CurseforgeApi(curseforgeApiKey);
         mModrinthApi = new ModrinthApi();
-        mModpackApis = new ModpackApi[]{mModrinthApi, mCurseforgeApi};
+        if (curseforgeApiKey != null && !curseforgeApiKey.trim().isEmpty() && !"DUMMY".equals(curseforgeApiKey.trim())) {
+            mCurseforgeApi = new CurseforgeApi(curseforgeApiKey);
+            mModpackApis = new ModpackApi[]{mModrinthApi, mCurseforgeApi};
+        } else {
+            mCurseforgeApi = null;
+            mModpackApis = new ModpackApi[]{mModrinthApi};
+        }
     }
 
     @Override
@@ -43,12 +48,7 @@ public class CommonApi implements ModpackApi {
 
         Future<?>[] futures = new Future<?>[mModpackApis.length];
         for(int i = 0; i < mModpackApis.length; i++) {
-            // If there is an array and its length is zero, this means that we've exhausted the results for this
-            // search query and we don't need to actually do the search
             if(results[i] != null && results[i].results.length == 0) continue;
-            // If the previous page result is not null (aka the arrays aren't fresh)
-            // and the previous result is null, it means that na error has occured on the previous
-            // page. We lost contingency anyway, so don't bother requesting.
             if(previousPageResult != null && results[i] == null) continue;
             futures[i] = PojavApplication.sExecutorService.submit(new ApiDownloadTask(i, searchFilters,
                     results[i]));
@@ -69,9 +69,8 @@ public class CommonApi implements ModpackApi {
                 else continue;
                 totalSize += searchResult.totalResultCount;
             }catch (Exception e) {
-                cancelAllFutures(futures);
-                e.printStackTrace();
-                return null;
+                Log.w("CommonApi", "API search task " + i + " failed", e);
+                results[i] = null;
             }
         }
         if(!hasSuccessful) {

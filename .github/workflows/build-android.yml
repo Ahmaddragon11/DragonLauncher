@@ -55,7 +55,7 @@ jobs:
             echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=v0.8.0-mobile" >> "$GITHUB_OUTPUT"
+            echo "tag=v0.9.0-mobile" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -94,33 +94,29 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — Low-End Java Edition)"
+          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — إصلاح شامل وتصميم جديد)"
           make_latest: false
           files: android/out/*
           body: |
-            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — إصدار الأجهزة الضعيفة)
+            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — تحديث وإصلاح شامل)
 
-            لانشر أندرويد خفيف ومميز لتشغيل **ماينكرافت جافا (Minecraft: Java Edition) الحقيقية** على هواتف الأندرويد — مصمم ومُحسّن خصيصاً **للأجهزة الضعيفة والمتوسطة** (2GB–4GB رام) بتصميم **Dragon Aurora Mobile** الفريد ودعم كامل للغة العربية (RTL).
+            تحديث جذري يحل جميع مشاكل التشغيل والمودات والواجهة من الإصدار السابق، ويقدم تجربة لعب مستقرة وسلسة لماينكرافت جافا الحقيقية على هواتف الأندرويد الضعيفة والمتوسطة!
 
             ### 📦 اختر النسخة المناسبة لهاتفك (Signed APKs)
 
             | الملف | لمن هذه النسخة؟ |
             |---|---|
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-universal.apk`** | ⭐ **موصى به** — يعمل على جميع الهواتف (`arm64-v8a` + `armeabi-v7a` + `x86` + `x86_64`) |
-            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة (~19 MB) |
-            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (~17 MB، Android 5.0+ / 2GB RAM) |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة (~18 MB) |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (~16 MB، Android 5.0+ / 2GB RAM) |
 
-            ### ✨ أبرز المميزات
-            - **تشغيل حقيقي لماينكرافت جافا (Real OpenJDK + LWJGL3 + GL4ES + LTW + OpenAL)**: يدعم Vanilla و Fabric و Forge و OptiFine و Quilt.
-            - **مدير جافا تلقائي ذكي (Smart Auto-JRE)**: يحافظ على صغر حجم الـ APK ويقوم بتحميل بيئة الجافا المطابقة لمعالج هاتفك وإصدار ماينكرافت تلقائياً (`JRE 8 / 17 / 21 / 25`).
-            - **محرك التنين للأجهزة الضعيفة (Dragon Boost Engine)**:
-              - **🥔 بطاطا خارق (Potato Ultra)**: دقة 55% (-70% ضغط على كرت الشاشة)، `SerialGC` لتوفير 60–120 MB رام، تقليل دقة الخامات في GL4ES، وتحسين `options.txt` تلقائياً (مدى رؤية 2).
-              - **🚀 أداء عالي (Boost Fast)**: دقة 70%، `G1GC` محسّن، مدى رؤية 4.
-              - **⚖️ متوازن (Balanced)** • **🎛️ مخصص (Custom)** • **حارس الذاكرة** • **وضع منع السخونة** • **شريط الأداء أثناء اللعب (Dragon HUD)**.
-            - **4 قوالب مخصصة لأزرار التحكم + محرر مرئي كامل**: التحكم القياسي، تحكم خفيف للأجهزة الضعيفة، تحكم PvP سريع، وعصا تحكم تناظرية — مع إمكانية تبديل القوالب أثناء اللعب مباشرة.
-            - **تصميم Dragon Aurora Mobile خفيف جداً**: 4 ثيمات (*Dragon Aurora*, *Dragon Ember*, *Jade Dragon*, *Pure OLED Black*) ودعم كامل للغة العربية والإنجليزية.
-
-            > **ملاحظة**: لتحميل ملفات ماينكرافت الرسمية من Mojang يجب تسجيل الدخول بحساب Microsoft يملك Minecraft: Java Edition (أو استخدام الحساب المحلي للنسخ المثبتة مسبقاً).
+            ### 🔧 أهم الإصلاحات والمميزات الجديدة في v0.9.0
+            - **✅ إصلاح تشغيل الفانيلا وجميع مشغلات المودات (Fabric / Forge / OptiFine / Quilt / Modpacks)**: إزالة حظر الحسابات المحلية (`Offline / Local`) مع دعم كامل لحسابات Microsoft، وتوليد UUID محلي قياسي.
+            - **✅ إصلاح مثبّت Forge و OptiFine**: يقوم `JavaGUILauncherActivity` الآن بتحميل بيئة `JRE 17 / JRE 8` تلقائياً عند الحاجة بدلاً من إظهار خطأ عدم وجود الجافا.
+            - **✅ إصلاح استقرار التشغيل والرسوميات (GL4ES + JVM)**: إزالة متغير `LIBGL_FB=3` الذي كان يكسر ماينكرافت 1.15+، استبعاد `libawt_headless.so` الوهمي، إصلاح إعادة ضبط مسار مكتبات Java 8/17/21، ومنع تعارض خيارات GC مع Forge/Fabric، وحل مشكلة سباق فك الملفات عند أول تشغيل.
+            - **🧩 متجر ومدير مودات Modrinth حقيقي**: ابحث وحمّل مودات رفع الفريمات (`Sodium` و `Lithium` و `FerriteCore` و `EntityCulling`) بضغطة واحدة مباشرة إلى مجلد `mods/`، مع استيراد ملفات `.jar` من هاتفك وتفعيل/تعطيل أو حذف المودات المثبتة.
+            - **🎨 إعادة تصميم شاملة وواسعة بـ 4 تبويبات منظمة**:
+              - **اللعب** • **المودات والإصدارات** • **التحكم (4 قوالب جاهزة + محرر مرئي)** • **الأداء والأدوات (ضبط تلقائي + مدير الجافا + 4 ثيمات)** مع واجهات مريحة وغير مكدسة ودعم كامل للعربية (RTL).
 
             *Built with DragonLauncher (GPL-3.0) by AHMADDRAGON. Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
         env:

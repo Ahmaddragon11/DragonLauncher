@@ -60,10 +60,12 @@ public class ApiHandler {
         Log.d("ApiHandler", url);
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/0.9.0 (github.com/Ahmaddragon11/DragonLauncher)");
             addHeaders(conn, headers);
             InputStream inputStream = conn.getInputStream();
             String data = Tools.read(inputStream);
-            Log.d(ApiHandler.class.toString(), data);
             inputStream.close();
             conn.disconnect();
             return data;

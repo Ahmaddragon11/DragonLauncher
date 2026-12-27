@@ -6,6 +6,83 @@
     <string name="dragon_perf_card_title">Low-End Performance Mode</string>
     <string name="dragon_perf_telemetry_fmt">Res %1$d%% • RD %2$d • %3$d MB RAM • -%4$d%% GPU</string>
 
+    <!-- Bottom 4 Navigation Tabs -->
+    <string name="dragon_nav_play">Play</string>
+    <string name="dragon_nav_mods">Mods</string>
+    <string name="dragon_nav_controls">Controls</string>
+    <string name="dragon_nav_boost">Boost</string>
+
+    <!-- Play Tab -->
+    <string name="dragon_section_instance">Selected Version / Instance</string>
+    <string name="dragon_btn_new_version">+ New Version / Loader</string>
+    <string name="dragon_btn_edit_version">Edit Instance</string>
+    <string name="dragon_profile_potato_short">55% Res • 2GB RAM</string>
+    <string name="dragon_profile_perf_short">70% Res • 3-4GB RAM</string>
+    <string name="dragon_profile_bal_short">85% Res • 4GB+ RAM</string>
+    <string name="dragon_profile_custom_short">Manual settings</string>
+
+    <!-- Mods & Loaders Tab -->
+    <string name="dragon_mods_hero_title">Modrinth Store &amp; Mods Manager</string>
+    <string name="dragon_mods_hero_sub">Install FPS mods (Sodium, Lithium, FerriteCore), import .jar files, enable/disable</string>
+    <string name="dragon_section_loaders">Install Mod Loaders (1 Tap)</string>
+    <string name="dragon_loader_fabric_sub">Fastest for weak phones</string>
+    <string name="dragon_loader_forge_sub">Largest mod ecosystem</string>
+    <string name="dragon_loader_optifine_sub">FPS boost &amp; zoom</string>
+    <string name="dragon_loader_quilt_sub">Modern Fabric alternative</string>
+    <string name="dragon_modpacks_title">Browse Modpacks (Modrinth)</string>
+    <string name="dragon_modpacks_sub">Install full ready-to-play modpacks automatically</string>
+    <string name="dragon_run_installer_title">Run External Installer (.jar)</string>
+    <string name="dragon_run_installer_sub">Run Forge / OptiFine / custom Java installer JARs</string>
+
+    <!-- DragonModsFragment -->
+    <string name="dragon_mods_screen_title">Mods Store &amp; Manager</string>
+    <string name="dragon_mods_active_profile_fmt">Active: %1$s (%2$s • %3$s)</string>
+    <string name="dragon_mods_vanilla_hint">Active version is Vanilla. Install Fabric or Forge to load mods.</string>
+    <string name="dragon_mods_tab_store">Modrinth Store</string>
+    <string name="dragon_mods_tab_installed">Installed Mods</string>
+    <string name="dragon_mods_search_hint">Search mods (Sodium, Lithium, JEI…)</string>
+    <string name="dragon_mods_search_btn">Search</string>
+    <string name="dragon_mods_filter_fps">FPS Boost Mods</string>
+    <string name="dragon_mods_filter_popular">Popular Mods</string>
+    <string name="dragon_mods_loading">Loading mods from Modrinth…</string>
+    <string name="dragon_mods_no_results">No mods matched your search. Try another keyword.</string>
+    <string name="dragon_mods_error_fmt">Error: %1$s</string>
+    <string name="dragon_mods_install_btn">Install</string>
+    <string name="dragon_mods_installed_ok">Installed ✓</string>
+    <string name="dragon_mods_installed_toast">Installed mod: %1$s</string>
+    <string name="dragon_mods_import_jar">+ Import .jar Mod from Device</string>
+    <string name="dragon_mods_empty">No mods installed in this profile yet.\nInstall from Modrinth Store or import a .jar file above.</string>
+    <string name="dragon_mods_count_fmt">%1$d mods</string>
+    <string name="dragon_mods_enabled">Enabled</string>
+    <string name="dragon_mods_disabled">Disabled</string>
+    <string name="dragon_mods_enable_btn">Enable</string>
+    <string name="dragon_mods_disable_btn">Disable</string>
+    <string name="dragon_mods_delete_title">Delete mod?</string>
+
+    <!-- Controls Tab -->
+    <string name="dragon_section_ctrl_presets">Touch Control Presets</string>
+    <string name="dragon_ctrl_default_desc">Balanced obsidian-cyan buttons: WASD, Sprint, Sneak, Jump, Attack, Use, Inv, F3/F5</string>
+    <string name="dragon_ctrl_lite_desc">Minimal clean buttons for small screens and maximum visibility on weak phones</string>
+    <string name="dragon_ctrl_pvp_desc">Oversized Attack/Use/Jump, Sprint Lock, fast F5/Tab/Drop/Offhand for PvP</string>
+    <string name="dragon_ctrl_joystick_desc">Smooth analog thumbstick with forward-lock + right-side action cluster</string>
+    <string name="dragon_btn_open_editor">Open Visual Controls Editor</string>
+    <string name="dragon_btn_ctrl_settings">Touch, Mouse &amp; Gyro Settings</string>
+    <string name="dragon_btn_gamepad">Controller / Gamepad Remapper</string>
+
+    <!-- Boost & Tools Tab -->
+    <string name="dragon_section_themes">Launcher Theme</string>
+    <string name="dragon_btn_autotune_now">Auto-Tune for This Phone</string>
+    <string name="dragon_btn_manage_jre">Manage / Download Java (JRE 8/17/21/25)</string>
+    <string name="dragon_btn_adv_boost">Advanced Low-End Boost Settings</string>
+    <string name="dragon_btn_open_mc_folder">Open .minecraft Game Folder</string>
+    <string name="dragon_btn_share_logs">Share Latest Crash / Game Log</string>
+
+    <!-- Login Screen Labels -->
+    <string name="dragon_auth_title">Sign In to DragonLauncher</string>
+    <string name="dragon_auth_subtitle">Choose Microsoft account or instant Offline / Local play</string>
+    <string name="dragon_auth_microsoft">Microsoft Account (Official)</string>
+    <string name="dragon_auth_local">Offline / Local Account (Instant Play)</string>
+
     <!-- Performance Profiles -->
     <string name="dragon_profile_potato">Potato Ultra</string>
     <string name="dragon_profile_potato_desc">Maximum FPS for 2GB RAM &amp; weak GPUs (55% res, SerialGC, RD 2)</string>
@@ -53,10 +130,10 @@
 
     <!-- Themes & Language -->
     <string name="dragon_theme_title">Launcher Theme</string>
-    <string name="dragon_theme_aurora">Dragon Aurora (Obsidian + Cyan)</string>
-    <string name="dragon_theme_ember">Dragon Ember (Charcoal + Flame)</string>
-    <string name="dragon_theme_jade">Jade Dragon (Forest + Emerald)</string>
-    <string name="dragon_theme_oled">Pure OLED Black (Ultra-Lite)</string>
+    <string name="dragon_theme_aurora">Dragon Aurora</string>
+    <string name="dragon_theme_ember">Dragon Ember</string>
+    <string name="dragon_theme_jade">Jade Dragon</string>
+    <string name="dragon_theme_oled">OLED Black</string>
     <string name="dragon_theme_applied_toast">Theme updated!</string>
 
     <string name="dragon_lang_title">Interface Language</string>
@@ -79,13 +156,13 @@
     <string name="dragon_boost_rd_desc">Applied automatically to options.txt when Auto-Optimizer is enabled</string>
     <string name="dragon_boost_patch_options_title">Auto-Optimize options.txt</string>
     <string name="dragon_boost_patch_options_desc">Applies fast graphics, minimal particles, no shadows/clouds before launch (preserves keybinds)</string>
-    <string name="dragon_boost_shrink_title">GL4ES Texture Shrink (VRAM Saver)</string>
+    <string name="dragon_boost_shrink_title">GL4ES Texture Shrink (Old MC 1.7–1.12)</string>
     <string name="dragon_boost_mipmap_title">Disable GL4ES Mipmaps</string>
     <string name="dragon_boost_mipmap_desc">Reduces GPU memory bandwidth and texture upload lag on Mali/Adreno</string>
-    <string name="dragon_boost_skiptex_title">Skip Redundant Texture Copies</string>
-    <string name="dragon_boost_skiptex_desc">Speeds up chunk &amp; UI rendering in GL4ES</string>
+    <string name="dragon_boost_skiptex_title">Skip Redundant Texture Copies (Experimental)</string>
+    <string name="dragon_boost_skiptex_desc">May speed up rendering on some GPUs (disable if textures look wrong)</string>
 
-    <string name="dragon_shrink_off">Off (Original Textures)</string>
+    <string name="dragon_shrink_off">Off (Recommended)</string>
     <string name="dragon_shrink_half">Half Resolution (Saves 75% VRAM)</string>
     <string name="dragon_shrink_quarter">Quarter Resolution (Ultra Potato Mode)</string>
 

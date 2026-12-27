@@ -16,24 +16,30 @@ import java.util.UUID;
 
 public class LauncherProfiles {
     public static MinecraftLauncherProfiles mainProfileJson;
-    private static final File launcherProfilesFile = new File(Tools.GAME_PROFILES_FILE);
+
+    private static File getLauncherProfilesFile() {
+        return new File(Tools.GAME_PROFILES_FILE);
+    }
 
     /** Reload the profile from the file, creating a default one if necessary */
     public static void load(){
+        File launcherProfilesFile = getLauncherProfilesFile();
         if (launcherProfilesFile.exists()) {
             try {
                 mainProfileJson = Tools.GLOBAL_GSON.fromJson(Tools.read(launcherProfilesFile.getAbsolutePath()), MinecraftLauncherProfiles.class);
-            } catch (IOException e) {
-                Log.e(LauncherProfiles.class.toString(), "Failed to load file: ", e);
-                throw new RuntimeException(e);
+            } catch (Exception e) {
+                Log.e(LauncherProfiles.class.toString(), "Failed to load profiles file, recreating default", e);
+                mainProfileJson = null;
             }
         }
 
         // Fill with default
         if (mainProfileJson == null) mainProfileJson = new MinecraftLauncherProfiles();
         if (mainProfileJson.profiles == null) mainProfileJson.profiles = new HashMap<>();
-        if (mainProfileJson.profiles.size() == 0)
+        if (mainProfileJson.profiles.size() == 0) {
             mainProfileJson.profiles.put(UUID.randomUUID().toString(), MinecraftProfile.getDefaultProfile());
+            write();
+        }
 
         // Normalize profile names from mod installers
         if(normalizeProfileIds(mainProfileJson)){
@@ -45,7 +51,7 @@ public class LauncherProfiles {
     /** Apply the current configuration into a file */
     public static void write() {
         try {
-            Tools.write(launcherProfilesFile.getAbsolutePath(), mainProfileJson.toJson());
+            Tools.write(getLauncherProfilesFile().getAbsolutePath(), mainProfileJson.toJson());
         } catch (IOException e) {
             Log.e(LauncherProfiles.class.toString(), "Failed to write profile file", e);
             throw new RuntimeException(e);
@@ -53,10 +59,19 @@ public class LauncherProfiles {
     }
 
     public static @NonNull MinecraftProfile getCurrentProfile() {
-        if(mainProfileJson == null) LauncherProfiles.load();
+        if(mainProfileJson == null || mainProfileJson.profiles == null || mainProfileJson.profiles.isEmpty()) {
+            LauncherProfiles.load();
+        }
         String defaultProfileName = LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, "");
         MinecraftProfile profile = mainProfileJson.profiles.get(defaultProfileName);
-        if(profile == null) throw new RuntimeException("The current profile stopped existing :(");
+        if (profile == null) {
+            // Self-heal if UUID normalization changed the key
+            Map.Entry<String, MinecraftProfile> first = mainProfileJson.profiles.entrySet().iterator().next();
+            LauncherPreferences.DEFAULT_PREF.edit()
+                    .putString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, first.getKey())
+                    .apply();
+            profile = first.getValue();
+        }
         return profile;
     }
 

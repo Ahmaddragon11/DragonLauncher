@@ -2,9 +2,86 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- الهوية ولوحة التحكم -->
     <string name="dragon_subtitle">إصدار الجافا الحقيقي • محرك الأجهزة الضعيفة</string>
-    <string name="dragon_ram_badge_fmt">الرام: %1$d / %2$d ميجا • %3$d أنوية</string>
+    <string name="dragon_ram_badge_fmt">الرام المتاح: %1$d / %2$d ميجا • %3$d أنوية</string>
     <string name="dragon_perf_card_title">وضع أداء الأجهزة الضعيفة</string>
     <string name="dragon_perf_telemetry_fmt">الدقة %1$d%% • مدى %2$d • رام %3$dM • تخفيف كرت -%4$d%%</string>
+
+    <!-- التبويبات الأربعة السفلية -->
+    <string name="dragon_nav_play">اللعب</string>
+    <string name="dragon_nav_mods">المودات</string>
+    <string name="dragon_nav_controls">التحكم</string>
+    <string name="dragon_nav_boost">الأداء</string>
+
+    <!-- تبويب اللعب -->
+    <string name="dragon_section_instance">النسخة / الإصدار النشط</string>
+    <string name="dragon_btn_new_version">+ نسخة / محمّل جديد</string>
+    <string name="dragon_btn_edit_version">تعديل النسخة</string>
+    <string name="dragon_profile_potato_short">دقة 55% • رام 2GB</string>
+    <string name="dragon_profile_perf_short">دقة 70% • رام 3-4GB</string>
+    <string name="dragon_profile_bal_short">دقة 85% • رام 4GB+</string>
+    <string name="dragon_profile_custom_short">إعداداتك اليدوية</string>
+
+    <!-- تبويب المودات والإصدارات -->
+    <string name="dragon_mods_hero_title">متجر ومدير المودات (Modrinth + JAR)</string>
+    <string name="dragon_mods_hero_sub">حمّل مودات الفريمات (Sodium و Lithium و FerriteCore)، استورد ملفات .jar، وفعّلها أو عطّلها</string>
+    <string name="dragon_section_loaders">تثبيت مشغّلات المودات بضغطة واحدة</string>
+    <string name="dragon_loader_fabric_sub">الأسرع للأجهزة الضعيفة</string>
+    <string name="dragon_loader_forge_sub">أكبر مكتبة مودات</string>
+    <string name="dragon_loader_optifine_sub">زيادة الفريمات والزوم</string>
+    <string name="dragon_loader_quilt_sub">بديل خفيف لـ Fabric</string>
+    <string name="dragon_modpacks_title">متجر المودباكات (Modpacks)</string>
+    <string name="dragon_modpacks_sub">تحميل وتثبيت حزم مودات كاملة جاهزة من Modrinth</string>
+    <string name="dragon_run_installer_title">تشغيل مثبّت خارجي (.jar)</string>
+    <string name="dragon_run_installer_sub">تشغيل مثبّتات Forge أو OptiFine أو ملفات JAR</string>
+
+    <!-- شاشة متجر ومدير المودات -->
+    <string name="dragon_mods_screen_title">متجر ومدير المودات</string>
+    <string name="dragon_mods_active_profile_fmt">النسخة النشطة: %1$s (%2$s • %3$s)</string>
+    <string name="dragon_mods_vanilla_hint">النسخة النشطة Vanilla — لتشغيل المودات ثبّت Fabric أو Forge أولاً</string>
+    <string name="dragon_mods_tab_store">متجر Modrinth</string>
+    <string name="dragon_mods_tab_installed">المودات المثبتة</string>
+    <string name="dragon_mods_search_hint">ابحث عن مود (Sodium, Lithium, JEI…)</string>
+    <string name="dragon_mods_search_btn">بحث</string>
+    <string name="dragon_mods_filter_fps">مودات رفع الفريمات</string>
+    <string name="dragon_mods_filter_popular">أشهر المودات</string>
+    <string name="dragon_mods_loading">جاري جلب المودات من Modrinth…</string>
+    <string name="dragon_mods_no_results">لا توجد نتائج مطابقة. جرّب كلمة بحث أخرى.</string>
+    <string name="dragon_mods_error_fmt">حدث خطأ: %1$s</string>
+    <string name="dragon_mods_install_btn">تثبيت</string>
+    <string name="dragon_mods_installed_ok">تم ✓</string>
+    <string name="dragon_mods_installed_toast">تم تثبيت المود بنجاح: %1$s</string>
+    <string name="dragon_mods_import_jar">+ استيراد مود (.jar) من جهازك</string>
+    <string name="dragon_mods_empty">لا توجد مودات مثبتة في هذه النسخة بعد.\nثبّت من متجر Modrinth أو استورد ملف .jar من الأعلى.</string>
+    <string name="dragon_mods_count_fmt">%1$d مود</string>
+    <string name="dragon_mods_enabled">مفعّل</string>
+    <string name="dragon_mods_disabled">معطّل</string>
+    <string name="dragon_mods_enable_btn">تفعيل</string>
+    <string name="dragon_mods_disable_btn">تعطيل</string>
+    <string name="dragon_mods_delete_title">حذف المود؟</string>
+
+    <!-- تبويب التحكم -->
+    <string name="dragon_section_ctrl_presets">قوالب أزرار التحكم الجاهزة</string>
+    <string name="dragon_ctrl_default_desc">أزرار متوازنة بحواف مضيئة: حركة، جري، تسلل، قفز، هجوم، وضع، مخزون، F3 و F5</string>
+    <string name="dragon_ctrl_lite_desc">أزرار أساسية خفيفة للشاشات الصغيرة ورؤية أوضح على الأجهزة الضعيفة</string>
+    <string name="dragon_ctrl_pvp_desc">أزرار قتال كبيرة مع قفل الجري السريع و F5 و Tab و Q و F للـ PvP</string>
+    <string name="dragon_ctrl_joystick_desc">عصا تحكم تناظرية سلسة مع قفل الأمام وأزرار قتال سريعة</string>
+    <string name="dragon_btn_open_editor">فتح محرر الأزرار المرئي (تخصيص كامل)</string>
+    <string name="dragon_btn_ctrl_settings">إعدادات اللمس والماوس والجيروسكوب</string>
+    <string name="dragon_btn_gamepad">إعدادات يد التحكم (Gamepad)</string>
+
+    <!-- تبويب الأداء والأدوات -->
+    <string name="dragon_section_themes">ثيم ومظهر التطبيق</string>
+    <string name="dragon_btn_autotune_now">ضبط تلقائي ذكي لهاتفي</string>
+    <string name="dragon_btn_manage_jre">إدارة / تحميل بيئات الجافا (JRE 8/17/21/25)</string>
+    <string name="dragon_btn_adv_boost">إعدادات التنين المتقدمة للأجهزة الضعيفة</string>
+    <string name="dragon_btn_open_mc_folder">فتح مجلد اللعبة (.minecraft)</string>
+    <string name="dragon_btn_share_logs">مشاركة سجل الأخطاء (latestlog.txt)</string>
+
+    <!-- شاشة تسجيل الدخول -->
+    <string name="dragon_auth_title">تسجيل الدخول إلى DragonLauncher</string>
+    <string name="dragon_auth_subtitle">اختر حساب Microsoft الرسمي أو حساب محلي للعب الفوري</string>
+    <string name="dragon_auth_microsoft">حساب Microsoft الرسمي</string>
+    <string name="dragon_auth_local">حساب محلي / Offline (لعب فوري)</string>
 
     <!-- أوضاع الأداء للأجهزة الضعيفة -->
     <string name="dragon_profile_potato">بطاطا خارق</string>
@@ -53,10 +130,10 @@
 
     <!-- الثيمات واللغة -->
     <string name="dragon_theme_title">ثيم وتصميم اللانشر</string>
-    <string name="dragon_theme_aurora">دراجون أورورا (أوبسيديان وسماوي)</string>
-    <string name="dragon_theme_ember">دراجون إمبر (فحمي وناري)</string>
-    <string name="dragon_theme_jade">تنين اليشم (زمردي داكن)</string>
-    <string name="dragon_theme_oled">أسود OLED خالص (الأخف للبطارية)</string>
+    <string name="dragon_theme_aurora">دراجون أورورا</string>
+    <string name="dragon_theme_ember">دراجون إمبر</string>
+    <string name="dragon_theme_jade">تنين اليشم</string>
+    <string name="dragon_theme_oled">أسود OLED</string>
     <string name="dragon_theme_applied_toast">تم تحديث الثيم بنجاح!</string>
 
     <string name="dragon_lang_title">لغة الواجهة</string>
@@ -79,13 +156,13 @@
     <string name="dragon_boost_rd_desc">يتم تطبيقه تلقائياً على options.txt عند تفعيل المحسن التلقائي</string>
     <string name="dragon_boost_patch_options_title">تحسين options.txt تلقائياً</string>
     <string name="dragon_boost_patch_options_desc">يضبط رسوميات سريعة ويوقف الظلال والسحب قبل التشغيل مع حفظ أزرارك</string>
-    <string name="dragon_boost_shrink_title">ضغط الخامات لتوفير ذاكرة الكرت (GL4ES Shrink)</string>
+    <string name="dragon_boost_shrink_title">ضغط الخامات (للإصدارات القديمة 1.7–1.12 فقط)</string>
     <string name="dragon_boost_mipmap_title">إيقاف Mipmaps في GL4ES</string>
     <string name="dragon_boost_mipmap_desc">يقلل استهلاك ذاكرة الرسوميات والتقطيع على معالجات Mali و Adreno</string>
-    <string name="dragon_boost_skiptex_title">تخطي نسخ الخامات المكررة</string>
-    <string name="dragon_boost_skiptex_desc">يسرّع رسم الشانكات والقوائم داخل GL4ES</string>
+    <string name="dragon_boost_skiptex_title">تخطي نسخ الخامات (تجريبي)</string>
+    <string name="dragon_boost_skiptex_desc">قد يسرّع الرسم على بعض الأجهزة (أوقفه إذا ظهرت مشكلة بالخامات)</string>
 
-    <string name="dragon_shrink_off">إيقاف (خامات أصلية)</string>
+    <string name="dragon_shrink_off">إيقاف (موصى به)</string>
     <string name="dragon_shrink_half">نصف الدقة (يوفر 75% من ذاكرة الكرت)</string>
     <string name="dragon_shrink_quarter">ربع الدقة (وضع البطاطا الأقصى)</string>
 

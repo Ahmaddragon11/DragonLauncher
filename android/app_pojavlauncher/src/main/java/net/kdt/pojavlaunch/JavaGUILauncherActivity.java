@@ -203,19 +203,44 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             finalErrorDialog(getString(R.string.execute_jar_failed_to_read_file));
             return null;
         }
-        String nearestRuntime = MultiRTUtils.getNearestJreName(javaVersion);
-        if(nearestRuntime == null) {
-            finalErrorDialog(getString(R.string.multirt_nocompatiblert, javaVersion));
+        // Caciocavallo supports up to Java 17
+        int targetVersion = Math.min(Math.max(javaVersion, 8), 17);
+        String nearestRuntime = findGuiCompatibleRuntime(targetVersion);
+        if (nearestRuntime == null) {
+            runOnUiThread(() -> Toast.makeText(this,
+                    getString(R.string.dragon_jre_starting_download, targetVersion > 8 ? 17 : 8),
+                    Toast.LENGTH_LONG).show());
+            nearestRuntime = com.ahmaddragon.dragonlauncher.DragonRuntimeDownloader
+                    .downloadAndInstallSync(this, targetVersion > 8 ? 17 : 8);
+        }
+        if (nearestRuntime == null) {
+            finalErrorDialog(getString(R.string.multirt_nocompatiblert, targetVersion));
             return null;
         }
         Runtime selectedRuntime = MultiRTUtils.forceReread(nearestRuntime);
-        int selectedJavaVersion = Math.max(javaVersion, selectedRuntime.javaVersion);
-        // Don't allow versions higher than Java 17 because our caciocavallo implementation does not allow for it
-        if(selectedJavaVersion > 17) {
-            finalErrorDialog(getString(R.string.execute_jar_incompatible_runtime, selectedJavaVersion));
-            return null;
+        if (selectedRuntime.javaVersion > 17) {
+            String jre17 = com.ahmaddragon.dragonlauncher.DragonRuntimeDownloader.downloadAndInstallSync(this, 17);
+            if (jre17 != null) {
+                selectedRuntime = MultiRTUtils.forceReread(jre17);
+            } else {
+                finalErrorDialog(getString(R.string.execute_jar_incompatible_runtime, selectedRuntime.javaVersion));
+                return null;
+            }
         }
         return selectedRuntime;
+    }
+
+    private String findGuiCompatibleRuntime(int minJavaVersion) {
+        List<Runtime> runtimes = MultiRTUtils.getRuntimes();
+        Runtime best = null;
+        for (Runtime rt : runtimes) {
+            if (rt.versionString != null && rt.javaVersion >= minJavaVersion && rt.javaVersion <= 17) {
+                if (best == null || rt.javaVersion < best.javaVersion) {
+                    best = rt;
+                }
+            }
+        }
+        return best != null ? best.name : null;
     }
 
     private File findModPath(List<String> argList) {
@@ -243,8 +268,15 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             }
             Runtime selectedRuntime;
             if(selectedMod == null) {
-                // We were unable to find out the path to the mod. In that case, use the default runtime.
-                selectedRuntime = MultiRTUtils.forceReread(LauncherPreferences.PREF_DEFAULT_RUNTIME);
+                String fallback = findGuiCompatibleRuntime(8);
+                if (fallback == null) {
+                    fallback = com.ahmaddragon.dragonlauncher.DragonRuntimeDownloader.downloadAndInstallSync(this, 17);
+                }
+                if (fallback == null) {
+                    finalErrorDialog(getString(R.string.multirt_nocompatiblert, 17));
+                    return;
+                }
+                selectedRuntime = MultiRTUtils.forceReread(fallback);
             }else {
                 // Autoselect it properly in the other case.
                 selectedRuntime = selectRuntime(selectedMod);

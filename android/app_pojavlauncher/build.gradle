@@ -62,8 +62,8 @@ android {
         applicationId "com.ahmaddragon.dragonlauncher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 8000
-        versionName "0.8.0-mobile"
+        versionCode 9000
+        versionName "0.9.0-mobile"
         multiDexEnabled true
         resValue 'string', 'curseforge_api_key', getCFApiKey()
 
@@ -121,6 +121,7 @@ android {
     packagingOptions {
         jniLibs {
             useLegacyPackaging = true
+            excludes += ['**/libawt_headless.so']
         }
         pickFirst '**/libbytehook.so'
     }

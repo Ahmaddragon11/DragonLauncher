@@ -188,12 +188,9 @@ public final class DragonLowEndEngine {
             if (shrinkMode != null && !"0".equals(shrinkMode)) {
                 envMap.put("LIBGL_SHRINK", shrinkMode);
             }
-            if (profile == DragonPerformanceProfile.POTATO || profile == DragonPerformanceProfile.PERFORMANCE) {
-                envMap.put("LIBGL_NOERROR", "1");
-                envMap.put("LIBGL_NPOT", "1");
-                envMap.put("LIBGL_FB", "3");
-                envMap.put("LIBGL_SILENTSTUB", "1");
-            }
+            // Safe GL4ES low-end performance flags (avoid LIBGL_FB=3 which breaks MC 1.15+ FBOs)
+            envMap.put("LIBGL_NOERROR", "1");
+            envMap.put("LIBGL_SILENTSTUB", "1");
         }
 
         if (prefs.getBoolean(PREF_ANTI_OVERHEAT, false)) {
@@ -209,29 +206,20 @@ public final class DragonLowEndEngine {
 
     /**
      * Appends safe, version-verified JVM GC and JIT flags tuned for low-RAM ARM phones.
-     * Never overrides explicit GC flags already entered by the user.
+     * Inspects BOTH userArgs and version/modloader JVMArgs so we never trigger conflicting GC errors.
      */
-    public static void appendLowEndJvmArgs(List<String> userArgs, int javaMajorVersion, int ramMb) {
+    public static void appendLowEndJvmArgs(List<String> userArgs, List<String> loaderJvmArgs, int javaMajorVersion, int ramMb) {
         SharedPreferences prefs = LauncherPreferences.DEFAULT_PREF;
         if (prefs == null) return;
 
-        boolean userSpecifiedGc = false;
-        boolean userSpecifiedTiered = false;
-        for (String arg : userArgs) {
-            if (arg.startsWith("-XX:+Use") && arg.endsWith("GC")) {
-                userSpecifiedGc = true;
-            }
-            if (arg.contains("TieredCompilation") || arg.contains("TieredStopAtLevel")) {
-                userSpecifiedTiered = true;
-            }
-        }
+        boolean gcAlreadySpecified = hasGcFlag(userArgs) || hasGcFlag(loaderJvmArgs);
+        boolean tieredAlreadySpecified = hasTieredFlag(userArgs) || hasTieredFlag(loaderJvmArgs);
 
         DragonPerformanceProfile profile = getCurrentProfile();
         boolean useSerial = prefs.getBoolean(PREF_USE_SERIAL_GC, profile.useSerialGc) || ramMb <= 640;
 
-        if (!userSpecifiedGc) {
+        if (!gcAlreadySpecified) {
             if (useSerial) {
-                // SerialGC saves ~60-120MB of native/GC thread memory on weak 2GB phones
                 userArgs.add("-XX:+UseSerialGC");
                 Logger.appendToLog("[DragonBoost] JVM GC: SerialGC (ultra-low RAM mode)");
             } else {
@@ -245,17 +233,31 @@ public final class DragonLowEndEngine {
             }
         }
 
-        if (!userSpecifiedTiered && profile == DragonPerformanceProfile.POTATO) {
-            // Level 1 (C1 only) drastically reduces JIT memory & startup lag on 2GB ARM devices
+        if (!tieredAlreadySpecified && profile == DragonPerformanceProfile.POTATO) {
             userArgs.add("-XX:+TieredCompilation");
             userArgs.add("-XX:TieredStopAtLevel=1");
             Logger.appendToLog("[DragonBoost] JVM JIT: C1 Fast Tiered Mode (Potato)");
         }
 
-        // Disable PerfData mmap file overhead on weak storage
         if (!hasArgPrefix(userArgs, "-XX:-UsePerfData") && !hasArgPrefix(userArgs, "-XX:+UsePerfData")) {
             userArgs.add("-XX:-UsePerfData");
         }
+    }
+
+    private static boolean hasGcFlag(List<String> args) {
+        if (args == null) return false;
+        for (String arg : args) {
+            if (arg != null && arg.startsWith("-XX:+Use") && arg.endsWith("GC")) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasTieredFlag(List<String> args) {
+        if (args == null) return false;
+        for (String arg : args) {
+            if (arg != null && (arg.contains("TieredCompilation") || arg.contains("TieredStopAtLevel"))) return true;
+        }
+        return false;
     }
 
     private static boolean hasArgPrefix(List<String> args, String prefix) {

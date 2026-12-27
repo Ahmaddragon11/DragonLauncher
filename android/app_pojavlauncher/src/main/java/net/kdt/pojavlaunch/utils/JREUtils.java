@@ -141,6 +141,7 @@ public class JREUtils {
     }
 
     public static void relocateLibPath(Runtime runtime, String jreHome) {
+        Tools.DIRNAME_HOME_JRE = "lib";
         String JRE_ARCHITECTURE = runtime.arch;
         if (Architecture.archAsInt(JRE_ARCHITECTURE) == ARCH_X86){
             JRE_ARCHITECTURE = "i386/i486/i586";
@@ -321,7 +322,7 @@ public class JREUtils {
         userArgs.add("-XX:ActiveProcessorCount=" + java.lang.Runtime.getRuntime().availableProcessors());
 
         com.ahmaddragon.dragonlauncher.DragonLowEndEngine
-                .appendLowEndJvmArgs(userArgs, runtime.javaVersion, safeRamAllocation);
+                .appendLowEndJvmArgs(userArgs, JVMArgs, runtime.javaVersion, safeRamAllocation);
 
         userArgs.addAll(JVMArgs);
         activity.runOnUiThread(() -> Toast.makeText(activity, activity.getString(R.string.autoram_info_msg, safeRamAllocation), Toast.LENGTH_SHORT).show());

@@ -64,13 +64,17 @@ public class ModrinthApi implements ModpackApi{
         ModItem[] items = new ModItem[responseHits.size()];
         for(int i=0; i<responseHits.size(); ++i){
             JsonObject hit = responseHits.get(i).getAsJsonObject();
+            String iconUrl = (hit.has("icon_url") && !hit.get("icon_url").isJsonNull())
+                    ? hit.get("icon_url").getAsString() : "";
+            String desc = (hit.has("description") && !hit.get("description").isJsonNull())
+                    ? hit.get("description").getAsString() : "";
             items[i] = new ModItem(
                     Constants.SOURCE_MODRINTH,
-                    hit.get("project_type").getAsString().equals("modpack"),
+                    hit.has("project_type") && "modpack".equals(hit.get("project_type").getAsString()),
                     hit.get("project_id").getAsString(),
                     hit.get("title").getAsString(),
-                    hit.get("description").getAsString(),
-                    hit.get("icon_url").getAsString()
+                    desc,
+                    iconUrl
             );
         }
         if(modrinthSearchResult == null) modrinthSearchResult = new ModrinthSearchResult();
@@ -85,29 +89,36 @@ public class ModrinthApi implements ModpackApi{
 
         JsonArray response = mApiHandler.get(String.format("project/%s/version", item.id), JsonArray.class);
         if(response == null) return null;
-        System.out.println(response);
-        String[] names = new String[response.size()];
-        String[] mcNames = new String[response.size()];
-        String[] urls = new String[response.size()];
-        String[] hashes = new String[response.size()];
+        java.util.ArrayList<String> namesList = new java.util.ArrayList<>();
+        java.util.ArrayList<String> mcNamesList = new java.util.ArrayList<>();
+        java.util.ArrayList<String> urlsList = new java.util.ArrayList<>();
+        java.util.ArrayList<String> hashesList = new java.util.ArrayList<>();
 
         for (int i=0; i<response.size(); ++i) {
             JsonObject version = response.get(i).getAsJsonObject();
-            names[i] = version.get("name").getAsString();
-            mcNames[i] = version.get("game_versions").getAsJsonArray().get(0).getAsString();
-            urls[i] = version.get("files").getAsJsonArray().get(0).getAsJsonObject().get("url").getAsString();
-            // Assume there may not be hashes, in case the API changes
-            JsonObject hashesMap = version.getAsJsonArray("files").get(0).getAsJsonObject()
-                    .get("hashes").getAsJsonObject();
-            if(hashesMap == null || hashesMap.get("sha1") == null){
-                hashes[i] = null;
-                continue;
+            JsonArray files = version.getAsJsonArray("files");
+            JsonArray gameVersions = version.getAsJsonArray("game_versions");
+            if (files == null || files.size() == 0 || gameVersions == null || gameVersions.size() == 0) continue;
+            JsonObject firstFile = files.get(0).getAsJsonObject();
+            namesList.add(version.has("name") && !version.get("name").isJsonNull() ? version.get("name").getAsString() : "Release");
+            mcNamesList.add(gameVersions.get(0).getAsString());
+            urlsList.add(firstFile.get("url").getAsString());
+            JsonObject hashesMap = (firstFile.has("hashes") && !firstFile.get("hashes").isJsonNull())
+                    ? firstFile.getAsJsonObject("hashes") : null;
+            if(hashesMap == null || !hashesMap.has("sha1") || hashesMap.get("sha1").isJsonNull()){
+                hashesList.add(null);
+            } else {
+                hashesList.add(hashesMap.get("sha1").getAsString());
             }
-
-            hashes[i] = hashesMap.get("sha1").getAsString();
         }
 
-        return new ModDetail(item, names, mcNames, urls, hashes);
+        return new ModDetail(
+                item,
+                namesList.toArray(new String[0]),
+                mcNamesList.toArray(new String[0]),
+                urlsList.toArray(new String[0]),
+                hashesList.toArray(new String[0])
+        );
     }
 
     @Override

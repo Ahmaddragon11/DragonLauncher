@@ -33,8 +33,8 @@ public class MinecraftProfile {
 
 	public static MinecraftProfile getDefaultProfile(){
 		MinecraftProfile defaultProfile = new MinecraftProfile();
-		defaultProfile.name = "Default";
-		defaultProfile.lastVersionId = "1.7.10";
+		defaultProfile.name = "Dragon 1.16.5 (Fast)";
+		defaultProfile.lastVersionId = "1.16.5";
 		return defaultProfile;
 	}
 

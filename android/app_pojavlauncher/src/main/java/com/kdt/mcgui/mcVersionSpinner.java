@@ -92,6 +92,9 @@ public class mcVersionSpinner extends ExtendedTextView {
     /** Reload profiles from the file, forcing the spinner to consider the new data */
     public void reloadProfiles(){
         mProfileAdapter.reloadProfiles();
+        String current = LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, "");
+        int idx = mProfileAdapter.resolveProfileIndex(current);
+        setProfileSelection(Math.max(0, idx));
     }
 
     /** Initialize various behaviors */
