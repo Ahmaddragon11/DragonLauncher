@@ -121,7 +121,7 @@
     <string name="dragon_jre_status_installed">مثبتة ✓ (اضغط للاختيار)</string>
     <string name="dragon_jre_status_download">اضغط للتحميل (~26 ميجا)</string>
     <string name="dragon_jre_auto_on_play">تحميل تلقائي عند التشغيل</string>
-    <string name="dragon_jre_downloading">جاري تحميل Java %1$d (%.1f / %.1f ميجا)…</string>
+    <string name="dragon_jre_downloading">جاري تحميل Java %1$d (%2$.1f / %3$.1f ميجا)…</string>
     <string name="dragon_jre_installing">جاري تثبيت OpenJDK Java %1$d…</string>
     <string name="dragon_jre_starting_download">بدأ تحميل Java %1$d المتوافقة مع معالج هاتفك…</string>
     <string name="dragon_jre_selected_toast">بيئة الجافا النشطة: %1$s</string>

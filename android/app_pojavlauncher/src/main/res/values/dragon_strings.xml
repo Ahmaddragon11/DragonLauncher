@@ -121,7 +121,7 @@
     <string name="dragon_jre_status_installed">Installed ✓ (Tap to select)</string>
     <string name="dragon_jre_status_download">Tap to download (~26 MB)</string>
     <string name="dragon_jre_auto_on_play">Auto-downloads on Play</string>
-    <string name="dragon_jre_downloading">Downloading Java %1$d (%.1f / %.1f MB)…</string>
+    <string name="dragon_jre_downloading">Downloading Java %1$d (%2$.1f / %3$.1f MB)…</string>
     <string name="dragon_jre_installing">Installing OpenJDK Java %1$d…</string>
     <string name="dragon_jre_starting_download">Downloading OpenJDK Java %1$d for your CPU…</string>
     <string name="dragon_jre_selected_toast">Active Java runtime: %1$s</string>

@@ -62,8 +62,8 @@ android {
         applicationId "com.ahmaddragon.dragonlauncher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 9000
-        versionName "0.9.0-mobile"
+        versionCode 9001
+        versionName "0.9.1-mobile"
         multiDexEnabled true
         resValue 'string', 'curseforge_api_key', getCFApiKey()
 

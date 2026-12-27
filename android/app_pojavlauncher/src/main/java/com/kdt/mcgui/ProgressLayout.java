@@ -149,7 +149,14 @@ public class ProgressLayout extends ConstraintLayout implements View.OnClickList
         public void onProgressUpdated(int progress, int resid, Object... va) {
             post(()-> {
                 textView.setProgress(progress);
-                if(resid != -1) textView.setText(getContext().getString(resid, va));
+                if(resid != -1) {
+                    try {
+                        textView.setText(getContext().getString(resid, va));
+                    } catch (java.util.IllegalFormatException e) {
+                        Log.w("ProgressLayout", "Format error in string resId=" + resid, e);
+                        textView.setText(getContext().getString(resid));
+                    }
+                }
                 else if(va.length > 0 && va[0] != null)textView.setText((String)va[0]);
                 else textView.setText("");
             });
