@@ -1,19 +1,27 @@
-name: Build Android (DragonLauncher Mobile)
+name: Build & Release Android (DragonLauncher Mobile)
+
+permissions:
+  contents: write
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/build-android.yml"
+    tags:
+      - "v*-mobile"
   pull_request:
     paths:
       - "android/**"
+      - ".github/workflows/build-android.yml"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional tag to publish a GitHub Release (e.g. v0.8.0-mobile)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build-android:
-    name: Build DragonLauncher Mobile APKs
+    name: Build & Publish DragonLauncher Mobile APKs
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -25,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install Android NDK 25.2.9519653
+      - name: Install Android NDK 25.2.9519653 & SDK 34
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" "build-tools;34.0.0" "platforms;android-34"
 
       - name: Ensure LTW renderer AAR
@@ -35,23 +43,85 @@ jobs:
               -o android/app_pojavlauncher/libs/ltw-release.aar
           fi
 
-      - name: Build Universal & Per-ABI APKs
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v*-mobile ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.release_tag }}" ]]; then
+            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v0.8.0-mobile" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build & Verify Universal, ARM64-Lite, and ARM32-Legacy APKs
         working-directory: android
         run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
           chmod +x ./gradlew
           bash scripts/languagelist_updater.sh
           mkdir -p out
+
           ./gradlew :jre_lwjgl3glfw:jar :arc_dns_injector:jar :forge_installer:jar :app_pojavlauncher:assembleRelease --no-daemon
-          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-universal.apk
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk "out/DragonLauncher-Mobile-${TAG}-universal.apk"
 
           ./gradlew :app_pojavlauncher:assembleRelease -PdragonAbiFilter=arm64-v8a --no-daemon
-          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-arm64-lite.apk
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk "out/DragonLauncher-Mobile-${TAG}-arm64-lite.apk"
 
           ./gradlew :app_pojavlauncher:assembleRelease -PdragonAbiFilter=armeabi-v7a --no-daemon
-          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-arm32-legacy.apk
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk "out/DragonLauncher-Mobile-${TAG}-arm32-legacy.apk"
+
+          for apk in out/*.apk; do
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
+          done
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh out/
 
       - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dragon-launcher-android-apks
-          path: android/out/*.apk
+          path: android/out/*
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — Low-End Java Edition)"
+          make_latest: false
+          files: android/out/*
+          body: |
+            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — إصدار الأجهزة الضعيفة)
+
+            لانشر أندرويد خفيف ومميز لتشغيل **ماينكرافت جافا (Minecraft: Java Edition) الحقيقية** على هواتف الأندرويد — مصمم ومُحسّن خصيصاً **للأجهزة الضعيفة والمتوسطة** (2GB–4GB رام) بتصميم **Dragon Aurora Mobile** الفريد ودعم كامل للغة العربية (RTL).
+
+            ### 📦 اختر النسخة المناسبة لهاتفك (Signed APKs)
+
+            | الملف | لمن هذه النسخة؟ |
+            |---|---|
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-universal.apk`** | ⭐ **موصى به** — يعمل على جميع الهواتف (`arm64-v8a` + `armeabi-v7a` + `x86` + `x86_64`) |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة (~19 MB) |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (~17 MB، Android 5.0+ / 2GB RAM) |
+
+            ### ✨ أبرز المميزات
+            - **تشغيل حقيقي لماينكرافت جافا (Real OpenJDK + LWJGL3 + GL4ES + LTW + OpenAL)**: يدعم Vanilla و Fabric و Forge و OptiFine و Quilt.
+            - **مدير جافا تلقائي ذكي (Smart Auto-JRE)**: يحافظ على صغر حجم الـ APK ويقوم بتحميل بيئة الجافا المطابقة لمعالج هاتفك وإصدار ماينكرافت تلقائياً (`JRE 8 / 17 / 21 / 25`).
+            - **محرك التنين للأجهزة الضعيفة (Dragon Boost Engine)**:
+              - **🥔 بطاطا خارق (Potato Ultra)**: دقة 55% (-70% ضغط على كرت الشاشة)، `SerialGC` لتوفير 60–120 MB رام، تقليل دقة الخامات في GL4ES، وتحسين `options.txt` تلقائياً (مدى رؤية 2).
+              - **🚀 أداء عالي (Boost Fast)**: دقة 70%، `G1GC` محسّن، مدى رؤية 4.
+              - **⚖️ متوازن (Balanced)** • **🎛️ مخصص (Custom)** • **حارس الذاكرة** • **وضع منع السخونة** • **شريط الأداء أثناء اللعب (Dragon HUD)**.
+            - **4 قوالب مخصصة لأزرار التحكم + محرر مرئي كامل**: التحكم القياسي، تحكم خفيف للأجهزة الضعيفة، تحكم PvP سريع، وعصا تحكم تناظرية — مع إمكانية تبديل القوالب أثناء اللعب مباشرة.
+            - **تصميم Dragon Aurora Mobile خفيف جداً**: 4 ثيمات (*Dragon Aurora*, *Dragon Ember*, *Jade Dragon*, *Pure OLED Black*) ودعم كامل للغة العربية والإنجليزية.
+
+            > **ملاحظة**: لتحميل ملفات ماينكرافت الرسمية من Mojang يجب تسجيل الدخول بحساب Microsoft يملك Minecraft: Java Edition (أو استخدام الحساب المحلي للنسخ المثبتة مسبقاً).
+
+            *Built with DragonLauncher (GPL-3.0) by AHMADDRAGON. Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
