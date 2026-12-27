@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- الهوية ولوحة التحكم -->
+    <string name="dragon_subtitle">إصدار الجافا الحقيقي • محرك الأجهزة الضعيفة</string>
+    <string name="dragon_ram_badge_fmt">الرام: %1$d / %2$d ميجا • %3$d أنوية</string>
+    <string name="dragon_perf_card_title">وضع أداء الأجهزة الضعيفة</string>
+    <string name="dragon_perf_telemetry_fmt">الدقة %1$d%% • مدى %2$d • رام %3$dM • تخفيف كرت -%4$d%%</string>
+
+    <!-- أوضاع الأداء للأجهزة الضعيفة -->
+    <string name="dragon_profile_potato">بطاطا خارق</string>
+    <string name="dragon_profile_potato_desc">أعلى فريمات لهواتف 2GB رام (دقة 55%، SerialGC، مدى 2)</string>
+    <string name="dragon_profile_performance">أداء عالي</string>
+    <string name="dragon_profile_performance_desc">سريع وسلس لهواتف 3-4GB رام (دقة 70%، G1GC محسن، مدى 4)</string>
+    <string name="dragon_profile_balanced">متوازن</string>
+    <string name="dragon_profile_balanced_desc">جودة جميلة وفريمات ثابتة لهواتف 4GB+ (دقة 85%، مدى 6)</string>
+    <string name="dragon_profile_custom">مخصص</string>
+    <string name="dragon_profile_custom_desc">تحكم يدوي كامل دون تعديل ملف options.txt أو الرام</string>
+    <string name="dragon_profile_applied_toast">تم تفعيل وضع التنين: %1$s</string>
+    <string name="dragon_auto_tuned_toast">تم ضبط الجهاز تلقائياً على: %1$s</string>
+
+    <!-- بطاقات الصفحة الرئيسية -->
+    <string name="dragon_tile_boost_title">تسريع التنين</string>
+    <string name="dragon_tile_boost_sub">إعدادات الأجهزة الضعيفة</string>
+    <string name="dragon_tile_presets_title">قوالب التحكم</string>
+    <string name="dragon_tile_editor_title">تعديل الأزرار</string>
+    <string name="dragon_tile_editor_sub">تحريك وتكبير وتخصيص</string>
+    <string name="dragon_tile_jre_title">بيئات الجافا</string>
+    <string name="dragon_tile_jar_title">تثبيت مود / JAR</string>
+    <string name="dragon_tile_jar_sub">Forge و OptiFine و Fabric</string>
+    <string name="dragon_tile_files_title">الملفات والسجل</string>
+    <string name="dragon_tile_files_sub">ضغطة: ملفات • مطولة: سجل</string>
+
+    <!-- قوالب أزرار التحكم -->
+    <string name="dragon_ctrl_preset_title">قالب أزرار التحكم باللمس</string>
+    <string name="dragon_ctrl_picker_title">اختر تخطيط أزرار التنين</string>
+    <string name="dragon_ctrl_default">التحكم القياسي (متوازن)</string>
+    <string name="dragon_ctrl_lite">تحكم خفيف للأجهزة الضعيفة</string>
+    <string name="dragon_ctrl_pvp">تحكم PvP سريع (احترافي)</string>
+    <string name="dragon_ctrl_joystick">عصا تحكم تناظرية (Joystick)</string>
+    <string name="dragon_ctrl_applied_toast">تم تفعيل تخطيط الأزرار: %1$s</string>
+
+    <!-- مدير بيئات الجافا الذكي -->
+    <string name="dragon_jre_manager_title">مدير الجافا (JRE 8 / 17 / 21)</string>
+    <string name="dragon_jre_status_installed">مثبتة ✓ (اضغط للاختيار)</string>
+    <string name="dragon_jre_status_download">اضغط للتحميل (~26 ميجا)</string>
+    <string name="dragon_jre_auto_on_play">تحميل تلقائي عند التشغيل</string>
+    <string name="dragon_jre_downloading">جاري تحميل Java %1$d (%.1f / %.1f ميجا)…</string>
+    <string name="dragon_jre_installing">جاري تثبيت OpenJDK Java %1$d…</string>
+    <string name="dragon_jre_starting_download">بدأ تحميل Java %1$d المتوافقة مع معالج هاتفك…</string>
+    <string name="dragon_jre_selected_toast">بيئة الجافا النشطة: %1$s</string>
+    <string name="dragon_jre_ready_toast">تم تثبيت Java %1$d بنجاح وهي جاهزة لتشغيل ماينكرافت!</string>
+    <string name="dragon_jre_failed_toast">فشل تحميل Java %1$d. تأكد من اتصالك بالإنترنت.</string>
+
+    <!-- الثيمات واللغة -->
+    <string name="dragon_theme_title">ثيم وتصميم اللانشر</string>
+    <string name="dragon_theme_aurora">دراجون أورورا (أوبسيديان وسماوي)</string>
+    <string name="dragon_theme_ember">دراجون إمبر (فحمي وناري)</string>
+    <string name="dragon_theme_jade">تنين اليشم (زمردي داكن)</string>
+    <string name="dragon_theme_oled">أسود OLED خالص (الأخف للبطارية)</string>
+    <string name="dragon_theme_applied_toast">تم تحديث الثيم بنجاح!</string>
+
+    <string name="dragon_lang_title">لغة الواجهة</string>
+    <string name="dragon_lang_system">حسب لغة الهاتف</string>
+    <string name="dragon_lang_restarted_toast">تم تغيير اللغة — جاري تحديث الواجهة…</string>
+
+    <!-- شاشة إعدادات تسريع الأجهزة الضعيفة -->
+    <string name="dragon_boost_pref_title">إعدادات التنين للأجهزة الضعيفة</string>
+    <string name="dragon_boost_pref_summary">أوضاع الفريمات، الدقة، GL4ES Turbo، الرام، الثيمات والأزرار</string>
+    <string name="dragon_boost_cat_profile">وضع الأداء ومواصفات الهاتف</string>
+    <string name="dragon_boost_device_title">مواصفات جهازك المكتشفة</string>
+    <string name="dragon_boost_device_summary_fmt">إجمالي الرام: %1$d ميجا • المتاح: %2$d ميجا • %3$d أنوية • الموصى به: %4$s</string>
+    <string name="dragon_boost_profile_title">وضع الأداء</string>
+    <string name="dragon_boost_autotune_title">ضبط تلقائي ذكي لهاتفك</string>
+    <string name="dragon_boost_autotune_desc">فحص الرام والمعالج وتطبيق أفضل إعدادات آمنة لأعلى فريمات</string>
+
+    <string name="dragon_boost_cat_graphics">محرك الرسوميات للأجهزة الضعيفة (GL4ES)</string>
+    <string name="dragon_boost_resolution_desc">تقليل دقة العرض يقلل الضغط على كرت الشاشة بنسبة كبيرة (55%-70% ممتاز للأجهزة الضعيفة)</string>
+    <string name="dragon_boost_rd_title">مدى الرؤية المستهدف (Render Distance)</string>
+    <string name="dragon_boost_rd_desc">يتم تطبيقه تلقائياً على options.txt عند تفعيل المحسن التلقائي</string>
+    <string name="dragon_boost_patch_options_title">تحسين options.txt تلقائياً</string>
+    <string name="dragon_boost_patch_options_desc">يضبط رسوميات سريعة ويوقف الظلال والسحب قبل التشغيل مع حفظ أزرارك</string>
+    <string name="dragon_boost_shrink_title">ضغط الخامات لتوفير ذاكرة الكرت (GL4ES Shrink)</string>
+    <string name="dragon_boost_mipmap_title">إيقاف Mipmaps في GL4ES</string>
+    <string name="dragon_boost_mipmap_desc">يقلل استهلاك ذاكرة الرسوميات والتقطيع على معالجات Mali و Adreno</string>
+    <string name="dragon_boost_skiptex_title">تخطي نسخ الخامات المكررة</string>
+    <string name="dragon_boost_skiptex_desc">يسرّع رسم الشانكات والقوائم داخل GL4ES</string>
+
+    <string name="dragon_shrink_off">إيقاف (خامات أصلية)</string>
+    <string name="dragon_shrink_half">نصف الدقة (يوفر 75% من ذاكرة الكرت)</string>
+    <string name="dragon_shrink_quarter">ربع الدقة (وضع البطاطا الأقصى)</string>
+
+    <string name="dragon_boost_cat_memory">حارس الرام والذاكرة والحرارة</string>
+    <string name="dragon_boost_memguard_title">حارس الذاكرة (منع الإغلاق المفاجئ)</string>
+    <string name="dragon_boost_memguard_desc">يضبط حد الرام بأمان حتى لا يغلق نظام أندرويد اللعبة بسبب قلة الذاكرة</string>
+    <string name="dragon_boost_serialgc_title">جامع ذاكرة خفيف جداً (SerialGC)</string>
+    <string name="dragon_boost_serialgc_desc">يوفر 60–120 ميجا رام على هواتف 2GB و 3GB بدلاً من GC متعدد الخيوط</string>
+    <string name="dragon_boost_thermal_title">وضع منع السخونة</string>
+    <string name="dragon_boost_thermal_desc">يتجنب قفل الأنوية الكبيرة لمنع ارتفاع الحرارة وهبوط الفريمات</string>
+    <string name="dragon_boost_hud_title">شريط الأداء أثناء اللعب (Dragon HUD)</string>
+    <string name="dragon_boost_hud_desc">يعرض الرام المتاح والدقة والمحرك بشكل خفيف جداً دون استهلاك المعالج</string>
+
+    <string name="dragon_boost_cat_personalization">التصميم والأزرار والجافا</string>
+
+    <!-- قائمة اللعب السريعة -->
+    <string name="dragon_ingame_switch_controls">تبديل قالب أزرار التحكم</string>
+    <string name="dragon_ingame_toggle_hud">إظهار / إخفاء شريط الأداء</string>
+    <string name="dragon_ingame_clean_ram">تنظيف سريع للرام</string>
+    <string name="dragon_hud_on">تم إظهار شريط أداء التنين</string>
+    <string name="dragon_hud_off">تم إخفاء شريط أداء التنين</string>
+    <string name="dragon_ram_cleaned_toast">تم تنظيف الذاكرة! المتاح: %1$s</string>
+</resources>

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- DragonLauncher Mobile Brand & Dashboard -->
+    <string name="dragon_subtitle">JAVA EDITION • LOW-END ENGINE</string>
+    <string name="dragon_ram_badge_fmt">RAM: %1$d / %2$d MB • %3$d Cores</string>
+    <string name="dragon_perf_card_title">Low-End Performance Mode</string>
+    <string name="dragon_perf_telemetry_fmt">Res %1$d%% • RD %2$d • %3$d MB RAM • -%4$d%% GPU</string>
+
+    <!-- Performance Profiles -->
+    <string name="dragon_profile_potato">Potato Ultra</string>
+    <string name="dragon_profile_potato_desc">Maximum FPS for 2GB RAM &amp; weak GPUs (55% res, SerialGC, RD 2)</string>
+    <string name="dragon_profile_performance">Boost Fast</string>
+    <string name="dragon_profile_performance_desc">Fast &amp; smooth for 3-4GB RAM phones (70% res, tuned G1GC, RD 4)</string>
+    <string name="dragon_profile_balanced">Balanced</string>
+    <string name="dragon_profile_balanced_desc">Clean visuals &amp; steady FPS for 4GB+ phones (85% res, RD 6)</string>
+    <string name="dragon_profile_custom">Custom</string>
+    <string name="dragon_profile_custom_desc">Keep your manual video, RAM, and options.txt settings untouched</string>
+    <string name="dragon_profile_applied_toast">Dragon Mode: %1$s applied!</string>
+    <string name="dragon_auto_tuned_toast">Auto-tuned for your phone: %1$s</string>
+
+    <!-- Dashboard Action Tiles -->
+    <string name="dragon_tile_boost_title">Dragon Boost</string>
+    <string name="dragon_tile_boost_sub">Weak-phone FPS &amp; RAM</string>
+    <string name="dragon_tile_presets_title">Control Presets</string>
+    <string name="dragon_tile_editor_title">Controls Editor</string>
+    <string name="dragon_tile_editor_sub">Drag, resize &amp; bind keys</string>
+    <string name="dragon_tile_jre_title">Java Runtimes</string>
+    <string name="dragon_tile_jar_title">Install Mod / JAR</string>
+    <string name="dragon_tile_jar_sub">Forge, OptiFine, Fabric</string>
+    <string name="dragon_tile_files_title">Files &amp; Logs</string>
+    <string name="dragon_tile_files_sub">Tap: Folder • Hold: Logs</string>
+
+    <!-- Control Presets -->
+    <string name="dragon_ctrl_preset_title">Touch Control Preset</string>
+    <string name="dragon_ctrl_picker_title">Choose Dragon Control Layout</string>
+    <string name="dragon_ctrl_default">Dragon Default (Balanced)</string>
+    <string name="dragon_ctrl_lite">Weak-Phone Lite (Minimal)</string>
+    <string name="dragon_ctrl_pvp">Dragon PvP Pro (Fast)</string>
+    <string name="dragon_ctrl_joystick">Analog Joystick Pro</string>
+    <string name="dragon_ctrl_applied_toast">Controls switched to: %1$s</string>
+
+    <!-- Multi-JRE Auto Downloader -->
+    <string name="dragon_jre_manager_title">Java Runtime Manager (JRE 8/17/21)</string>
+    <string name="dragon_jre_status_installed">Installed ✓ (Tap to select)</string>
+    <string name="dragon_jre_status_download">Tap to download (~26 MB)</string>
+    <string name="dragon_jre_auto_on_play">Auto-downloads on Play</string>
+    <string name="dragon_jre_downloading">Downloading Java %1$d (%.1f / %.1f MB)…</string>
+    <string name="dragon_jre_installing">Installing OpenJDK Java %1$d…</string>
+    <string name="dragon_jre_starting_download">Downloading OpenJDK Java %1$d for your CPU…</string>
+    <string name="dragon_jre_selected_toast">Active Java runtime: %1$s</string>
+    <string name="dragon_jre_ready_toast">Java %1$d installed and ready to run Minecraft!</string>
+    <string name="dragon_jre_failed_toast">Failed to download Java %1$d. Check internet connection.</string>
+
+    <!-- Themes & Language -->
+    <string name="dragon_theme_title">Launcher Theme</string>
+    <string name="dragon_theme_aurora">Dragon Aurora (Obsidian + Cyan)</string>
+    <string name="dragon_theme_ember">Dragon Ember (Charcoal + Flame)</string>
+    <string name="dragon_theme_jade">Jade Dragon (Forest + Emerald)</string>
+    <string name="dragon_theme_oled">Pure OLED Black (Ultra-Lite)</string>
+    <string name="dragon_theme_applied_toast">Theme updated!</string>
+
+    <string name="dragon_lang_title">Interface Language</string>
+    <string name="dragon_lang_system">Follow Device Language</string>
+    <string name="dragon_lang_restarted_toast">Language updated — restarting interface…</string>
+
+    <!-- Dragon Boost Settings Screen -->
+    <string name="dragon_boost_pref_title">Dragon Boost (Low-End Devices)</string>
+    <string name="dragon_boost_pref_summary">FPS profiles, Resolution, GL4ES Turbo, SerialGC, Themes &amp; Controls</string>
+    <string name="dragon_boost_cat_profile">Performance Profile &amp; Hardware</string>
+    <string name="dragon_boost_device_title">Detected Hardware</string>
+    <string name="dragon_boost_device_summary_fmt">Total RAM: %1$d MB • Free: %2$d MB • %3$d CPU Cores • Recommended: %4$s</string>
+    <string name="dragon_boost_profile_title">Performance Mode</string>
+    <string name="dragon_boost_autotune_title">Auto-Tune for This Phone</string>
+    <string name="dragon_boost_autotune_desc">Scan RAM &amp; CPU and apply the safest high-FPS setup automatically</string>
+
+    <string name="dragon_boost_cat_graphics">Low-End GPU &amp; GL4ES Engine</string>
+    <string name="dragon_boost_resolution_desc">Lower resolution cuts GPU fill-rate dramatically (55–70% recommended for weak phones)</string>
+    <string name="dragon_boost_rd_title">Target Render Distance</string>
+    <string name="dragon_boost_rd_desc">Applied automatically to options.txt when Auto-Optimizer is enabled</string>
+    <string name="dragon_boost_patch_options_title">Auto-Optimize options.txt</string>
+    <string name="dragon_boost_patch_options_desc">Applies fast graphics, minimal particles, no shadows/clouds before launch (preserves keybinds)</string>
+    <string name="dragon_boost_shrink_title">GL4ES Texture Shrink (VRAM Saver)</string>
+    <string name="dragon_boost_mipmap_title">Disable GL4ES Mipmaps</string>
+    <string name="dragon_boost_mipmap_desc">Reduces GPU memory bandwidth and texture upload lag on Mali/Adreno</string>
+    <string name="dragon_boost_skiptex_title">Skip Redundant Texture Copies</string>
+    <string name="dragon_boost_skiptex_desc">Speeds up chunk &amp; UI rendering in GL4ES</string>
+
+    <string name="dragon_shrink_off">Off (Original Textures)</string>
+    <string name="dragon_shrink_half">Half Resolution (Saves 75% VRAM)</string>
+    <string name="dragon_shrink_quarter">Quarter Resolution (Ultra Potato Mode)</string>
+
+    <string name="dragon_boost_cat_memory">RAM Guard, GC &amp; Thermal</string>
+    <string name="dragon_boost_memguard_title">Memory Guard (Anti-Crash)</string>
+    <string name="dragon_boost_memguard_desc">Prevents Android from killing Minecraft when free RAM is low</string>
+    <string name="dragon_boost_serialgc_title">Ultra-Low RAM GC (SerialGC)</string>
+    <string name="dragon_boost_serialgc_desc">Saves 60–120 MB of RAM on 2GB/3GB phones instead of multi-threaded GC</string>
+    <string name="dragon_boost_thermal_title">Anti-Overheat Mode</string>
+    <string name="dragon_boost_thermal_desc">Avoids locking big CPU cores so weak phones stay cool and avoid throttling</string>
+    <string name="dragon_boost_hud_title">In-Game Performance HUD</string>
+    <string name="dragon_boost_hud_desc">Shows lightweight live Free RAM, resolution %, and renderer pill</string>
+
+    <string name="dragon_boost_cat_personalization">Design, Controls &amp; Java</string>
+
+    <!-- In-Game Dragon Menu Items -->
+    <string name="dragon_ingame_switch_controls">Switch Control Preset</string>
+    <string name="dragon_ingame_toggle_hud">Toggle Dragon HUD</string>
+    <string name="dragon_ingame_clean_ram">Quick RAM Clean</string>
+    <string name="dragon_hud_on">Dragon HUD enabled</string>
+    <string name="dragon_hud_off">Dragon HUD hidden</string>
+    <string name="dragon_ram_cleaned_toast">Memory trimmed! Free: %1$s</string>
+</resources>

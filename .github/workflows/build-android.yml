@@ -1,0 +1,57 @@
+name: Build Android (DragonLauncher Mobile)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build DragonLauncher Mobile APKs
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android NDK 25.2.9519653
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" "build-tools;34.0.0" "platforms;android-34"
+
+      - name: Ensure LTW renderer AAR
+        run: |
+          if [ ! -s android/app_pojavlauncher/libs/ltw-release.aar ]; then
+            curl -sL "https://github.com/PojavLauncherTeam/LTW/releases/download/7703f1c/ltw-release.aar" \
+              -o android/app_pojavlauncher/libs/ltw-release.aar
+          fi
+
+      - name: Build Universal & Per-ABI APKs
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          bash scripts/languagelist_updater.sh
+          mkdir -p out
+          ./gradlew :jre_lwjgl3glfw:jar :arc_dns_injector:jar :forge_installer:jar :app_pojavlauncher:assembleRelease --no-daemon
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-universal.apk
+
+          ./gradlew :app_pojavlauncher:assembleRelease -PdragonAbiFilter=arm64-v8a --no-daemon
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-arm64-lite.apk
+
+          ./gradlew :app_pojavlauncher:assembleRelease -PdragonAbiFilter=armeabi-v7a --no-daemon
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk out/DragonLauncher-Mobile-arm32-legacy.apk
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragon-launcher-android-apks
+          path: android/out/*.apk

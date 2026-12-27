@@ -1,0 +1,25 @@
+import java.io.IOException
+
+plugins {
+    id 'com.android.application' version '8.7.2' apply false
+    id 'com.android.library' version '8.7.2' apply false
+}
+
+String getGitHash(String project) {
+    try {
+        def command = Runtime.getRuntime().exec(["git", "rev-list", "-1", "HEAD", "--", "android/" + project] as String[])
+        def returnCode = command.waitFor()
+        if (returnCode == 0) {
+            String gitCommitHash = command.inputStream.text.trim()
+            if (gitCommitHash != null && !gitCommitHash.isEmpty()) {
+                return gitCommitHash
+            }
+        }
+    } catch (Exception ignored) {
+    }
+    return "dragon-mobile-0.8.0-" + project
+}
+
+Boolean gitUsed() {
+    return true
+}

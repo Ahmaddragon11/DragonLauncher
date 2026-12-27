@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="renderer">
+        <item name="1">@string/mcl_setting_renderer_gles2_4</item>
+        <item name="2">@string/mcl_setting_renderer_vulkan_zink</item>
+        <item name="3">@string/mcl_setting_renderer_ltw</item>
+    </string-array>
+
+    <string-array name="menu_customcontrol">
+        <item name="0">@string/customctrl_addbutton</item>
+        <item name="1">@string/customctrl_addbutton_drawer</item>
+        <item name="2">@string/customctrl_addbutton_joystick</item>
+        <item name="3">@string/global_load</item>
+        <item name="4">@string/global_save</item>
+        <item name="5">@string/customctrl_selectdefault</item>
+        <item name="6">@string/customctrl_editor_exit</item>
+    </string-array>
+
+    <string-array name="menu_customcontrol_customactivity">
+        <item name="0">@string/customctrl_addbutton</item>
+        <item name="1">@string/customctrl_addbutton_drawer</item>
+        <item name="2">@string/customctrl_addbutton_joystick</item>
+        <item name="3">@string/global_load</item>
+        <item name="4">@string/global_save</item>
+        <item name="5">@string/customctrl_selectdefault</item>
+        <item name="6">@string/customctrl_export</item>
+    </string-array>
+
+    <string-array name="menu_ingame">
+        <item>@string/control_forceclose</item>
+        <item>@string/control_viewout</item>
+        <item>@string/control_customkey</item>
+        <item>@string/quick_setting_title</item>
+        <item>@string/mcl_option_customcontrol</item>
+        <item>@string/dragon_ingame_switch_controls</item>
+        <item>@string/dragon_ingame_toggle_hud</item>
+        <item>@string/dragon_ingame_clean_ram</item>
+    </string-array>
+
+    <string-array name="renderer_values">
+        <item>opengles2</item>
+        <item>vulkan_zink</item>
+        <item>opengles3_ltw</item>
+    </string-array>
+
+    <string-array name="download_source_names">
+        <item>@string/global_default</item>
+        <item>BMCLAPI</item>
+    </string-array>
+    <string-array name="download_source_values">
+        <item>default</item>
+        <item>bmclapi</item>
+    </string-array>
+
+    <!-- DragonLauncher Mobile Arrays -->
+    <string-array name="dragon_perf_profile_names">
+        <item>@string/dragon_profile_potato</item>
+        <item>@string/dragon_profile_performance</item>
+        <item>@string/dragon_profile_balanced</item>
+        <item>@string/dragon_profile_custom</item>
+    </string-array>
+    <string-array name="dragon_perf_profile_values">
+        <item>potato</item>
+        <item>performance</item>
+        <item>balanced</item>
+        <item>custom</item>
+    </string-array>
+
+    <string-array name="dragon_gl_shrink_names">
+        <item>@string/dragon_shrink_off</item>
+        <item>@string/dragon_shrink_half</item>
+        <item>@string/dragon_shrink_quarter</item>
+    </string-array>
+    <string-array name="dragon_gl_shrink_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+
+    <string-array name="dragon_theme_names">
+        <item>@string/dragon_theme_aurora</item>
+        <item>@string/dragon_theme_ember</item>
+        <item>@string/dragon_theme_jade</item>
+        <item>@string/dragon_theme_oled</item>
+    </string-array>
+    <string-array name="dragon_theme_values">
+        <item>aurora</item>
+        <item>ember</item>
+        <item>jade</item>
+        <item>oled</item>
+    </string-array>
+
+    <string-array name="dragon_language_names">
+        <item>@string/dragon_lang_system</item>
+        <item>العربية (Arabic)</item>
+        <item>English</item>
+    </string-array>
+    <string-array name="dragon_language_values">
+        <item>system</item>
+        <item>ar</item>
+        <item>en</item>
+    </string-array>
+</resources>
