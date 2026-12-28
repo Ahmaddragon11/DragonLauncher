@@ -443,19 +443,23 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
                             String mcVer = com.ahmaddragon.dragonlauncher.DragonInstanceManager.detectMcVersion(mBootVersionRaw);
                             String loader = com.ahmaddragon.dragonlauncher.DragonInstanceManager.detectLoader(mBootVersionRaw);
                             if ("vanilla".equals(loader)) loader = "fabric";
-                            File modsDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.getContentDir(minecraftProfile, com.ahmaddragon.dragonlauncher.ModStoreRepository.TYPE_MOD);
+                            net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile prof =
+                                    minecraftProfile != null ? minecraftProfile : LauncherProfiles.getCurrentProfile();
+                            if (prof == null) return;
+                            File modsDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.getContentDir(
+                                    prof, com.ahmaddragon.dragonlauncher.ModStoreRepository.TYPE_MOD);
                             java.util.List<String> installed = com.ahmaddragon.dragonlauncher.ModDependencyResolver
                                     .installMissingByModIds(targets, mcVer, loader, modsDir);
                             runOnUiThread(() -> {
+                                if (isDestroyed()) return;
                                 Toast.makeText(MainActivity.this, BiDiUtils.isolate(getString(
                                         R.string.dragon_crash_deps_fixed_restarting, installed.size())),
                                         Toast.LENGTH_LONG).show();
-                                Intent restart = new Intent(MainActivity.this, MainActivity.class);
-                                restart.putExtras(getIntent());
-                                restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                                startActivity(restart);
+                                Intent launcher = new Intent(MainActivity.this, LauncherActivity.class);
+                                launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                                startActivity(launcher);
                                 finish();
-                                android.os.Process.killProcess(android.os.Process.myPid());
+                                mBootHandler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 450L);
                             });
                         });
                     });
@@ -626,11 +630,13 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         super.onResume();
         if (PREF_ENABLE_GYRO) mGyroControl.enable();
         if (mDragonHud != null) mDragonHud.start();
+        com.ahmaddragon.dragonlauncher.DragonPlaytimeTracker.startSession(minecraftProfile);
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 1);
     }
 
     @Override
     protected void onPause() {
+        com.ahmaddragon.dragonlauncher.DragonPlaytimeTracker.stopSession();
         mGyroControl.disable();
         if (mDragonHud != null) mDragonHud.stop();
         if (CallbackBridge.isGrabbing()) {

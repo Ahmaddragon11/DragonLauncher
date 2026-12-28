@@ -38,9 +38,11 @@ public final class DragonCrashDoctor {
     public static final int CAUSE_JRE_MISMATCH = 2;
     public static final int CAUSE_MOD_CONFLICT = 3;
     public static final int CAUSE_OPENGL = 4;
+    public static final int CAUSE_JVM_ARGS = 5;
+    public static final int CAUSE_NATIVE_CRASH = 6;
 
     private static final Pattern MOD_ID_PATTERN = Pattern.compile(
-            "(?:Mod\\s+'([^']+)'|mod\\s+([a-z0-9_\\-]+)\\s+requires|Incompatible\\s+mods\\s+found.*?([a-zA-Z0-9_\\-]+)|Failure message:\\s*([^\\n]+))",
+            "(?:Mod\\s+'([^']+)'|Mod ID:\\s*'([^']+)'|mod\\s+([a-z0-9_\\-]+)\\s+requires|Incompatible\\s+mods\\s+found.*?([a-zA-Z0-9_\\-]+)|Failure message:\\s*([^\\n]+))",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -93,7 +95,7 @@ public final class DragonCrashDoctor {
 
     @NonNull
     public static Diagnosis diagnose(@NonNull Context ctx, int exitCode, boolean isSignal) {
-        String tail = readLastLogLines(40);
+        String tail = readLastLogLines(45);
         String lower = tail.toLowerCase(Locale.US);
 
         // 1. OutOfMemoryError / Signal 9 (Android LMK OOM Kill)
@@ -113,7 +115,22 @@ public final class DragonCrashDoctor {
             );
         }
 
-        // 2. Java / JRE version mismatch (UnsupportedClassVersionError / class file version)
+        // 2. Bad / incompatible JVM flags or heap reservation failure
+        if (lower.contains("could not create the java virtual machine")
+                || lower.contains("unrecognized vm option")
+                || lower.contains("error occurred during initialization of vm")
+                || lower.contains("could not reserve enough space")) {
+            return new Diagnosis(
+                    CAUSE_JVM_ARGS,
+                    ctx.getString(R.string.dragon_crash_jvm_title),
+                    BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_jvm_desc, exitCode)),
+                    null,
+                    tail,
+                    true
+            );
+        }
+
+        // 3. Java / JRE version mismatch (UnsupportedClassVersionError / class file version)
         if (lower.contains("unsupportedclassversionerror")
                 || lower.contains("class file version")
                 || lower.contains("has been compiled by a more recent version of the java runtime")
@@ -128,9 +145,10 @@ public final class DragonCrashDoctor {
             );
         }
 
-        // 3. Mod conflict / missing dependency / Mixin crash
+        // 4. Mod conflict / missing dependency / Mixin crash
         if (lower.contains("incompatible mods found")
                 || lower.contains("modresolutionexception")
+                || lower.contains("could not find required mod")
                 || lower.contains("mixinapplyerror")
                 || lower.contains("mixintransformererror")
                 || lower.contains("modloadingexception")
@@ -150,7 +168,7 @@ public final class DragonCrashDoctor {
             );
         }
 
-        // 4. OpenGL / Renderer crash
+        // 5. OpenGL / Renderer crash
         if (lower.contains("glfw error")
                 || lower.contains("gl_invalid")
                 || lower.contains("egl_bad_")
@@ -160,6 +178,18 @@ public final class DragonCrashDoctor {
                     CAUSE_OPENGL,
                     ctx.getString(R.string.dragon_crash_gl_title),
                     BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_gl_desc, exitCode)),
+                    null,
+                    tail,
+                    true
+            );
+        }
+
+        // 6. Native driver / SIGSEGV crash (commonly triggered by Zink/LTW on old GPUs)
+        if (lower.contains("sigsegv") || lower.contains("fatal signal 11") || (isSignal && exitCode == 11)) {
+            return new Diagnosis(
+                    CAUSE_NATIVE_CRASH,
+                    ctx.getString(R.string.dragon_crash_native_title),
+                    BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_native_desc, exitCode)),
                     null,
                     tail,
                     true
@@ -197,13 +227,12 @@ public final class DragonCrashDoctor {
     }
 
     private static final Pattern INSTALL_DEP_PATTERN = Pattern.compile(
-            "(?:Install\\s+([a-z0-9_\\-]+)|requires\\s+[^\\n]*?\\bof\\s+([a-z0-9_\\-]+)|Missing\\s+or\\s+unsupported\\s+mandatory\\s+dependencies:[^\\n]*?([a-z0-9_\\-]+))",
+            "(?:Install\\s+([a-z0-9_\\-]+)|Could not find required mod:\\s*([a-z0-9_\\-]+)|Mod ID:\\s*'([a-z0-9_\\-]+)'|requires\\s+[^\\n]*?\\bof\\s+([a-z0-9_\\-]+)|Missing\\s+or\\s+unsupported\\s+mandatory\\s+dependencies:[^\\n]*?([a-z0-9_\\-]+))",
             Pattern.CASE_INSENSITIVE
     );
 
     /**
-     * Parses missing library/mod IDs from Fabric/Quilt/Forge resolution errors
-     * (e.g. "- Install fabric-api, version 0.90.0 or later.").
+     * Parses missing library/mod IDs from Fabric/Quilt/Forge resolution errors.
      */
     @NonNull
     public static List<String> extractMissingModIds(@NonNull String logText) {
@@ -215,6 +244,7 @@ public final class DragonCrashDoctor {
                 if (raw == null || raw.trim().isEmpty()) continue;
                 String id = raw.trim().toLowerCase(Locale.US);
                 if (id.equals("minecraft") || id.equals("java") || id.equals("fabricloader")
+                        || id.equals("quilt_loader") || id.equals("forge") || id.equals("neoforge")
                         || id.equals("any") || id.equals("version") || id.equals("the")
                         || id.length() < 3) {
                     continue;
@@ -243,6 +273,25 @@ public final class DragonCrashDoctor {
                 Toast.makeText(ctx, BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_fixed_oom, BiDiUtils.formatMb(lowerRam))), Toast.LENGTH_LONG).show();
                 return true;
             }
+            case CAUSE_JVM_ARGS: {
+                int safeRam = DragonLowEndEngine.computeSafeRamMb(ctx, DragonPerformanceProfile.POTATO);
+                LauncherPreferences.DEFAULT_PREF.edit()
+                        .putString("javaArgs", "")
+                        .putInt("allocation", safeRam)
+                        .putBoolean(DragonLowEndEngine.PREF_USE_SERIAL_GC, true)
+                        .commit();
+                LauncherPreferences.loadPreferences(ctx);
+                try {
+                    LauncherProfiles.load();
+                    MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
+                    if (prof != null) {
+                        prof.javaArgs = "";
+                        LauncherProfiles.write();
+                    }
+                } catch (Throwable ignored) {}
+                Toast.makeText(ctx, BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_fixed_jvm, BiDiUtils.formatMb(safeRam))), Toast.LENGTH_LONG).show();
+                return true;
+            }
             case CAUSE_JRE_MISMATCH: {
                 LauncherProfiles.load();
                 MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
@@ -251,7 +300,6 @@ public final class DragonCrashDoctor {
                 if (res.compatibleInstalled) {
                     Toast.makeText(ctx, BiDiUtils.isolate(ctx.getString(R.string.dragon_crash_fixed_jre, BiDiUtils.ltr(res.getDisplayLabel()))), Toast.LENGTH_LONG).show();
                 } else {
-                    // Clear forced profile javaDir so NewJREUtil downloads the right JRE on next launch
                     if (prof != null) {
                         prof.javaDir = null;
                         LauncherProfiles.write();
@@ -260,11 +308,13 @@ public final class DragonCrashDoctor {
                 }
                 return true;
             }
-            case CAUSE_OPENGL: {
+            case CAUSE_OPENGL:
+            case CAUSE_NATIVE_CRASH: {
                 LauncherPreferences.DEFAULT_PREF.edit()
                         .putString("renderer", "opengles2")
                         .putString(DragonLowEndEngine.PREF_GL_SHRINK, "0")
                         .putBoolean(DragonLowEndEngine.PREF_GL_SKIP_TEX_COPIES, false)
+                        .putBoolean("alternate_surface", true)
                         .commit();
                 LauncherPreferences.loadPreferences(ctx);
                 Toast.makeText(ctx, R.string.dragon_crash_fixed_gl, Toast.LENGTH_LONG).show();
@@ -282,12 +332,40 @@ public final class DragonCrashDoctor {
                 String report = "DragonLauncher Crash Report (Exit " + exitCode + ")\n"
                         + "Diagnosis: " + diagnosis.title + "\n"
                         + "Details: " + diagnosis.explanation + "\n"
-                        + "---- Last 40 Lines ----\n"
+                        + "---- Diagnostics ----\n"
+                        + DragonDiagnostics.buildCompactSummary(ctx) + "\n"
+                        + "---- Last 45 Lines ----\n"
                         + diagnosis.tailSnippet;
                 cm.setPrimaryClip(ClipData.newPlainText("DragonCrashReport", report));
                 Toast.makeText(ctx, R.string.dragon_crash_copied_toast, Toast.LENGTH_SHORT).show();
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void installMissingDepsAndRestart(@NonNull Activity activity, @NonNull List<String> missingIds) {
+        Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
+                R.string.dragon_crash_installing_deps_now, BiDiUtils.ltr(String.join(", ", missingIds)))),
+                Toast.LENGTH_LONG).show();
+        net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+            LauncherProfiles.load();
+            MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
+            if (prof == null) {
+                activity.runOnUiThread(() -> Toast.makeText(activity, R.string.dragon_mods_no_profile, Toast.LENGTH_SHORT).show());
+                return;
+            }
+            String mcVer = DragonInstanceManager.detectMcVersion(prof.lastVersionId);
+            String loader = DragonInstanceManager.detectLoader(prof.lastVersionId);
+            if ("vanilla".equals(loader)) loader = "fabric";
+            File modsDir = DragonInstanceManager.getContentDir(prof, ModStoreRepository.TYPE_MOD);
+            List<String> installed = ModDependencyResolver.installMissingByModIds(missingIds, mcVer, loader, modsDir);
+            activity.runOnUiThread(() -> {
+                if (activity.isDestroyed()) return;
+                Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
+                        R.string.dragon_crash_deps_fixed_restarting, installed.size())),
+                        Toast.LENGTH_LONG).show();
+                DragonUpdater.restartAppCleanly(activity);
+            });
+        });
     }
 
     /**
@@ -307,30 +385,8 @@ public final class DragonCrashDoctor {
 
         List<String> missingIds = (diag.causeType == CAUSE_MOD_CONFLICT) ? extractMissingModIds(diag.tailSnippet) : new ArrayList<>();
         if (!missingIds.isEmpty()) {
-            b.setPositiveButton(R.string.dragon_crash_install_deps_restart_btn, (d, w) -> {
-                Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
-                        R.string.dragon_crash_installing_deps_now, BiDiUtils.ltr(String.join(", ", missingIds)))),
-                        Toast.LENGTH_LONG).show();
-                net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
-                    LauncherProfiles.load();
-                    MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
-                    String mcVer = DragonInstanceManager.detectMcVersion(prof.lastVersionId);
-                    String loader = DragonInstanceManager.detectLoader(prof.lastVersionId);
-                    File modsDir = DragonInstanceManager.getContentDir(prof, ModStoreRepository.TYPE_MOD);
-                    List<String> installed = ModDependencyResolver.installMissingByModIds(missingIds, mcVer, loader, modsDir);
-                    activity.runOnUiThread(() -> {
-                        Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
-                                R.string.dragon_crash_deps_fixed_restarting, installed.size())),
-                                Toast.LENGTH_LONG).show();
-                        android.content.Intent launch = activity.getPackageManager()
-                                .getLaunchIntentForPackage(activity.getPackageName());
-                        if (launch != null) {
-                            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                            activity.startActivity(launch);
-                        }
-                    });
-                });
-            });
+            b.setPositiveButton(R.string.dragon_crash_install_deps_restart_btn,
+                    (d, w) -> installMissingDepsAndRestart(activity, missingIds));
         } else if (diag.canAutoFix) {
             b.setPositiveButton(R.string.dragon_crash_autofix_btn, (d, w) -> applyAutoFix(activity, diag));
         } else {
@@ -350,11 +406,16 @@ public final class DragonCrashDoctor {
     @NonNull
     public static LifecycleAwareAlertDialog.DialogCreator createLifecycleDialog(@NonNull Activity activity, int exitCode) {
         Diagnosis diag = diagnose(activity, exitCode, false);
+        List<String> missingIds = (diag.causeType == CAUSE_MOD_CONFLICT) ? extractMissingModIds(diag.tailSnippet) : new ArrayList<>();
         return (dialog, builder) -> {
             builder.setTitle(BiDiUtils.isolate(diag.title))
                     .setMessage(diag.explanation)
                     .setNeutralButton(R.string.dragon_crash_copy_btn, (d, w) -> copyReportToClipboard(activity, diag, exitCode));
-            if (diag.canAutoFix) {
+            if (!missingIds.isEmpty()) {
+                builder.setPositiveButton(R.string.dragon_crash_install_deps_restart_btn,
+                        (d, w) -> installMissingDepsAndRestart(activity, missingIds));
+                builder.setNegativeButton(R.string.main_share_logs, (d, w) -> Tools.shareLog(activity));
+            } else if (diag.canAutoFix) {
                 builder.setPositiveButton(R.string.dragon_crash_autofix_btn, (d, w) -> applyAutoFix(activity, diag));
                 builder.setNegativeButton(R.string.main_share_logs, (d, w) -> Tools.shareLog(activity));
             } else {

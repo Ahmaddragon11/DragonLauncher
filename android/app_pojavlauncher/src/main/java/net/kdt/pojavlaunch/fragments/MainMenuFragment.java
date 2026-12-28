@@ -760,7 +760,12 @@ public class MainMenuFragment extends Fragment
         mBadgeLoader.setText(BiDiUtils.ltr(loader));
         mBadgeVer.setText(BiDiUtils.ltr(mcVer));
 
-        mLaunchSpecLoader.setText(BiDiUtils.isolate(getString(R.string.dragon_launch_loader_fmt, BiDiUtils.ltr(loader + " " + mcVer))));
+        long playedSec = com.ahmaddragon.dragonlauncher.DragonPlaytimeTracker.getTotalSeconds(prof);
+        String loaderSpec = loader + " " + mcVer;
+        if (playedSec >= 60L) {
+            loaderSpec += " • " + com.ahmaddragon.dragonlauncher.DragonPlaytimeTracker.formatPlaytime(playedSec);
+        }
+        mLaunchSpecLoader.setText(BiDiUtils.isolate(getString(R.string.dragon_launch_loader_fmt, BiDiUtils.ltr(loaderSpec))));
 
         // Show 1-click Boot Boost Pack CTA for Fabric/Forge/Quilt instances
         if (mBtnBootBoostPack != null) {

@@ -83,7 +83,9 @@ public final class DragonBootBoostPack {
         // Build target mod slugs tailored to loader & MC version
         List<String> slugs = new ArrayList<>();
         slugs.add("modernfix");
-        slugs.add("lazydfu");
+        if (isVersionBefore1194(mcVer)) {
+            slugs.add("lazydfu");
+        }
         slugs.add("ferrite-core");
         if ("fabric".equals(loader) || "quilt".equals(loader)) {
             slugs.add("lithium");
@@ -92,6 +94,8 @@ public final class DragonBootBoostPack {
             slugs.add("embeddium");
             slugs.add("canary");
         }
+        slugs.add("entityculling");
+        slugs.add("dynamic-fps");
 
         // Build lightweight progress dialog
         int pad = DragonUiUtils.dp(activity, 18f);
@@ -135,6 +139,9 @@ public final class DragonBootBoostPack {
                         progressBar.setProgress(step);
                     }
                 });
+                if (isModPrefixAlreadyInstalled(modsDir, slug)) {
+                    continue;
+                }
                 try {
                     if (downloadCompatibleMod(slug, loader, mcVer, modsDir)) {
                         installed++;
@@ -158,6 +165,32 @@ public final class DragonBootBoostPack {
                 if (onComplete != null) onComplete.run();
             });
         });
+    }
+
+    private static boolean isVersionBefore1194(@Nullable String mcVer) {
+        if (mcVer == null || mcVer.isEmpty()) return true;
+        try {
+            String[] parts = mcVer.split("\\.");
+            int minor = parts.length >= 2 ? Integer.parseInt(parts[1]) : 16;
+            int patch = parts.length >= 3 ? Integer.parseInt(parts[2]) : 0;
+            return minor < 19 || (minor == 19 && patch < 4);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isModPrefixAlreadyInstalled(@NonNull File modsDir, @NonNull String slug) {
+        File[] files = modsDir.listFiles();
+        if (files == null) return false;
+        String token = slug.toLowerCase(Locale.US).replace("-", "").replace("_", "");
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName().toLowerCase(Locale.US);
+            if (!n.endsWith(".jar") && !n.endsWith(".jar.disabled")) continue;
+            String norm = n.replace("-", "").replace("_", "");
+            if (norm.contains(token)) return true;
+        }
+        return false;
     }
 
     private static boolean downloadCompatibleMod(@NonNull String slug, @NonNull String loader,
@@ -198,7 +231,7 @@ public final class DragonBootBoostPack {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(12000);
-        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.1.0");
+        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/" + net.kdt.pojavlaunch.BuildConfig.VERSION_NAME);
         try {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
@@ -218,7 +251,7 @@ public final class DragonBootBoostPack {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(12000);
         conn.setReadTimeout(25000);
-        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.1.0");
+        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/" + net.kdt.pojavlaunch.BuildConfig.VERSION_NAME);
         File tmp = new File(dest.getParentFile(), dest.getName() + ".part");
         try {
             int code = conn.getResponseCode();

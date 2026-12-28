@@ -22,6 +22,7 @@ public class DragonPackageReplacedReceiver extends BroadcastReceiver {
             prefs.edit()
                     .putString(PREF_JUST_UPDATED_VERSION, net.kdt.pojavlaunch.BuildConfig.VERSION_NAME)
                     .apply();
+            DragonStorageCleaner.purgeOldUpdateApks(context.getApplicationContext(), null);
         } catch (Throwable ignored) {}
     }
 }

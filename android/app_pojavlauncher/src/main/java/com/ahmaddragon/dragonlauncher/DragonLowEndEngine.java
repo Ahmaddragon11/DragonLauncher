@@ -343,7 +343,10 @@ public final class DragonLowEndEngine {
 
         DragonPerformanceProfile profile = getCurrentProfile();
         boolean isLowEndMode = profile == DragonPerformanceProfile.POTATO || profile == DragonPerformanceProfile.PERFORMANCE;
-        boolean useSerial = prefs.getBoolean(PREF_USE_SERIAL_GC, profile.useSerialGc) || ramMb <= 640 || isLowEndMode;
+        // Respect explicit user choice in Settings; only force SerialGC as an OOM safeguard <= 448MB
+        boolean useSerial = prefs.contains(PREF_USE_SERIAL_GC)
+                ? (prefs.getBoolean(PREF_USE_SERIAL_GC, profile.useSerialGc) || ramMb <= 448)
+                : (profile.useSerialGc || ramMb <= 640 || isLowEndMode);
 
         if (!gcAlreadySpecified) {
             if (useSerial) {
@@ -352,12 +355,18 @@ public final class DragonLowEndEngine {
             } else {
                 userArgs.add("-XX:+UseG1GC");
                 userArgs.add("-XX:+UnlockExperimentalVMOptions");
+                userArgs.add("-XX:+ParallelRefProcEnabled");
                 userArgs.add("-XX:G1NewSizePercent=20");
                 userArgs.add("-XX:G1ReservePercent=15");
                 userArgs.add("-XX:MaxGCPauseMillis=45");
                 userArgs.add("-XX:G1HeapRegionSize=" + (ramMb >= 768 ? "16M" : "8M"));
                 Logger.appendToLog("[DragonBoost] JVM GC: Tuned Low-Pause G1GC");
             }
+        }
+
+        // Release soft-referenced caches much faster on constrained mobile RAM (default is 1000ms/MB!)
+        if (!hasArgPrefix(userArgs, "-XX:SoftRefLRUPolicyMSPerMB")) {
+            userArgs.add("-XX:SoftRefLRUPolicyMSPerMB=" + (isLowEndMode ? "50" : "250"));
         }
 
         // Fast-Boot C1-only JIT for POTATO & PERFORMANCE modes — eliminates 10+ minute C2 thrashing on 2GB ARM CPUs
@@ -481,7 +490,12 @@ public final class DragonLowEndEngine {
         map.put("particles", String.valueOf(profile.particles));
         map.put("fancyGraphics", "false");
         map.put("graphicsMode", "0");
-        map.put("renderClouds", "\"" + profile.clouds + "\"");
+        String existingClouds = map.get("renderClouds");
+        if (existingClouds != null && existingClouds.startsWith("\"")) {
+            map.put("renderClouds", "\"" + profile.clouds + "\"");
+        } else {
+            map.put("renderClouds", profile.clouds);
+        }
         map.put("clouds", "false".equals(profile.clouds) ? "false" : "true");
         map.put("entityShadows", String.valueOf(profile.entityShadows));
         map.put("mipmapLevels", String.valueOf(profile.mipmapLevels));

@@ -277,6 +277,16 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
         });
         DragonUiUtils.applyPressScale(mHeaderBackBtn);
         DragonUiUtils.applyTabularNumbers(mTelemetryPill);
+        if (mTelemetryPill != null) {
+            mTelemetryPill.setClickable(true);
+            mTelemetryPill.setFocusable(true);
+            mTelemetryPill.setOnClickListener(v -> {
+                DragonUiUtils.hapticTap(v);
+                selectRailTab(3);
+            });
+            DragonUiUtils.applyPressScale(mTelemetryPill);
+        }
+        com.ahmaddragon.dragonlauncher.DragonUpdater.checkSilentlyOnStartup(this);
     }
 
     public void selectRailTab(int index) {

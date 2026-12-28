@@ -329,6 +329,19 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.dragon_boost_hud_desc),
                 prefs().getBoolean(DragonLowEndEngine.PREF_SHOW_HUD, true),
                 checked -> prefs().edit().putBoolean(DragonLowEndEngine.PREF_SHOW_HUD, checked).apply(), p);
+        addCardDivider(memCard, p);
+
+        addActionRow(memCard, R.drawable.ic_dragon_refresh,
+                getString(R.string.dragon_perf_reset_title),
+                getString(R.string.dragon_perf_reset_desc),
+                () -> {
+                    DragonLowEndEngine.DeviceInfo dev = DragonLowEndEngine.analyzeDevice(requireContext());
+                    DragonLowEndEngine.applyProfile(requireContext(), dev.recommendedProfile);
+                    Toast.makeText(requireContext(), BiDiUtils.isolate(getString(
+                            R.string.dragon_perf_reset_toast, dev.recommendedProfile.getDisplayName(requireContext()))),
+                            Toast.LENGTH_LONG).show();
+                    renderAll();
+                }, p);
     }
 
     // ==================== CATEGORY 2: VIDEO & RENDERER ====================
@@ -613,6 +626,92 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.dragon_btn_share_logs),
                 BiDiUtils.ltr("latestlog.txt"),
                 () -> shareLog(requireContext()), p);
+
+        // Storage & Safe Cache Manager Card (async scan + 1-tap safe clean)
+        LinearLayout storageCard = addCard(p);
+        TextView stTitle = new TextView(requireContext());
+        stTitle.setText(R.string.dragon_storage_card_title);
+        stTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        stTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        stTitle.setTextColor(p.textPrimary);
+        stTitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        stTitle.setPadding(0, DragonUiUtils.dp(requireContext(), 4f), 0, 0);
+
+        TextView stSummary = new TextView(requireContext());
+        stSummary.setText(R.string.dragon_storage_scanning);
+        stSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        stSummary.setTextColor(p.textSecondary);
+        stSummary.setLineSpacing(0f, 1.2f);
+        stSummary.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        DragonUiUtils.applyTabularNumbers(stSummary);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = DragonUiUtils.dp(requireContext(), 4f);
+        stSummary.setLayoutParams(slp);
+
+        TextView stInstances = new TextView(requireContext());
+        stInstances.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        stInstances.setTextColor(p.accent);
+        stInstances.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        DragonUiUtils.applyTabularNumbers(stInstances);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ilp.topMargin = DragonUiUtils.dp(requireContext(), 2f);
+        ilp.bottomMargin = DragonUiUtils.dp(requireContext(), 8f);
+        stInstances.setLayoutParams(ilp);
+
+        final Runnable scanAsync = () -> {
+            if (!isAdded() || getContext() == null) return;
+            final android.content.Context appCtx = requireContext().getApplicationContext();
+            net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                DragonStorageCleaner.StorageReport r = DragonStorageCleaner.scan(appCtx);
+                Tools.runOnUiThread(() -> {
+                    if (!isAdded() || getContext() == null) return;
+                    stSummary.setText(BiDiUtils.isolate(getString(
+                            R.string.dragon_storage_summary_fmt,
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.getCleanableBytes())),
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.iconCacheBytes)),
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.shaderCacheBytes)),
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.logsBytes)),
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.oldApksBytes))
+                    )));
+                    stInstances.setText(BiDiUtils.isolate(getString(
+                            R.string.dragon_storage_instances_fmt,
+                            BiDiUtils.ltr(DragonStorageCleaner.formatSize(r.instancesTotalBytes))
+                    )));
+                });
+            });
+        };
+
+        View cleanBtn = buildCompactActionButton(
+                R.drawable.ic_dragon_clean,
+                getString(R.string.dragon_storage_clean_btn),
+                false,
+                p.accent,
+                () -> {
+                    final android.content.Context appCtx = requireContext().getApplicationContext();
+                    net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                        long freed = DragonStorageCleaner.cleanSafeCaches(appCtx);
+                        Tools.runOnUiThread(() -> {
+                            if (!isAdded() || getContext() == null) return;
+                            Toast.makeText(requireContext(), BiDiUtils.isolate(getString(
+                                    R.string.dragon_storage_cleaned_toast,
+                                    BiDiUtils.ltr(DragonStorageCleaner.formatSize(freed)))),
+                                    Toast.LENGTH_LONG).show();
+                            scanAsync.run();
+                        });
+                    });
+                }, p);
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, DragonUiUtils.dp(requireContext(), 40f));
+        cblp.bottomMargin = DragonUiUtils.dp(requireContext(), 4f);
+        cleanBtn.setLayoutParams(cblp);
+
+        storageCard.addView(stTitle);
+        storageCard.addView(stSummary);
+        storageCard.addView(stInstances);
+        storageCard.addView(cleanBtn);
+        scanAsync.run();
     }
 
     private void addThemeSwatchTile(GridLayout grid, String themeId, String displayName,
@@ -944,6 +1043,53 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
         updateCard.addView(updTitle);
         updateCard.addView(updDesc);
         updateCard.addView(checkBtn);
+        addCardDivider(updateCard, p);
+        addSwitchRow(updateCard,
+                getString(R.string.dragon_update_auto_check_title),
+                getString(R.string.dragon_update_auto_check_desc),
+                prefs().getBoolean(DragonUpdater.PREF_AUTO_CHECK_UPDATES, true),
+                checked -> prefs().edit().putBoolean(DragonUpdater.PREF_AUTO_CHECK_UPDATES, checked).apply(),
+                p);
+
+        // 4. Device Diagnostics & Support Report Card
+        LinearLayout diagCard = addCard(p);
+        TextView diagTitle = new TextView(requireContext());
+        diagTitle.setText(R.string.dragon_diag_card_title);
+        diagTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        diagTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        diagTitle.setTextColor(p.textPrimary);
+        diagTitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        diagTitle.setPadding(0, DragonUiUtils.dp(requireContext(), 4f), 0, 0);
+
+        TextView diagSummary = new TextView(requireContext());
+        diagSummary.setText(BiDiUtils.ltr(DragonDiagnostics.buildCompactSummary(requireContext())));
+        diagSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        diagSummary.setTextColor(p.textSecondary);
+        diagSummary.setLineSpacing(0f, 1.2f);
+        diagSummary.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        DragonUiUtils.applyTabularNumbers(diagSummary);
+        LinearLayout.LayoutParams dslp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dslp.topMargin = DragonUiUtils.dp(requireContext(), 4f);
+        dslp.bottomMargin = DragonUiUtils.dp(requireContext(), 8f);
+        diagSummary.setLayoutParams(dslp);
+
+        View copyDiagBtn = buildCompactActionButton(
+                R.drawable.ic_dragon_copy,
+                getString(R.string.dragon_diag_copy_btn),
+                false,
+                p.textPrimary,
+                () -> DragonDiagnostics.copyReportToClipboard(requireContext()),
+                p
+        );
+        LinearLayout.LayoutParams dblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, DragonUiUtils.dp(requireContext(), 40f));
+        dblp.bottomMargin = DragonUiUtils.dp(requireContext(), 4f);
+        copyDiagBtn.setLayoutParams(dblp);
+
+        diagCard.addView(diagTitle);
+        diagCard.addView(diagSummary);
+        diagCard.addView(copyDiagBtn);
     }
 
     private View buildCompactActionButton(@DrawableRes int iconRes, String label, boolean primaryFilled,
@@ -1247,10 +1393,14 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
             }
         }
         final int checked = currentIdx;
+        final String[] safeNames = new String[names.length];
+        for (int i = 0; i < names.length; i++) {
+            safeNames[i] = BiDiUtils.isolate(names[i]);
+        }
         addActionRow(card, R.drawable.ic_dragon_sliders, title, currentLabel, () -> {
             new AlertDialog.Builder(requireContext())
                     .setTitle(BiDiUtils.isolate(title))
-                    .setSingleChoiceItems(names, checked, (dlg, which) -> {
+                    .setSingleChoiceItems(safeNames, checked, (dlg, which) -> {
                         if (which >= 0 && which < values.length) {
                             onSelected.accept(values[which]);
                             renderAll();

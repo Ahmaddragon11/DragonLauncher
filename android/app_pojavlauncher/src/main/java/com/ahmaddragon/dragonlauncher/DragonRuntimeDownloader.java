@@ -204,7 +204,7 @@ public final class DragonRuntimeDownloader {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(60000);
-            conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/0.8.0 (Android)");
+            conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/" + net.kdt.pojavlaunch.BuildConfig.VERSION_NAME + " (Android)");
             int status = conn.getResponseCode();
             if (status == HttpURLConnection.HTTP_MOVED_TEMP
                     || status == HttpURLConnection.HTTP_MOVED_PERM

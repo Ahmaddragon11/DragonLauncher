@@ -400,4 +400,49 @@
     <string name="dragon_crash_install_deps_restart_btn">تثبيت المكتبات الناقصة تلقائياً وإعادة التشغيل</string>
     <string name="dragon_crash_installing_deps_now">جاري تثبيت المكتبات الناقصة (%1$s)…</string>
     <string name="dragon_crash_deps_fixed_restarting">تم تثبيت %1$d مكتبة! جاري إعادة تشغيل اللعبة…</string>
+
+    <!-- ============ v5.0 Pro Polish & Utilities Strings ============ -->
+    <!-- طبيب الأعطال الإضافي -->
+    <string name="dragon_crash_jvm_title">خطأ في إعدادات الجافا أو حجز الرام</string>
+    <string name="dragon_crash_jvm_desc">فشل تشغيل JVM بسبب أمر JVM غير مدعوم أو حد رام مرتفع جداً (رمز الخروج %1$d). اضغط «إصلاح تلقائي» لإعادة تعيين أوامر JVM وتحديد رام آمن.</string>
+    <string name="dragon_crash_fixed_jvm">تمت إعادة تعيين أوامر JVM وضبط الرام بأمان على %1$s!</string>
+    <string name="dragon_crash_native_title">انهيار عارض الرسوميات الأصلي (SIGSEGV)</string>
+    <string name="dragon_crash_native_desc">تعطّل محرك الرسوميات على معالج الرسوميات لديك (رمز الإشارة %1$d). اضغط «إصلاح تلقائي» للعودة إلى GL4ES الأكثر استقراراً.</string>
+
+    <!-- مدير التخزين والتنظيف الآمن -->
+    <string name="dragon_storage_card_title">إدارة التخزين والكاش الآمن</string>
+    <string name="dragon_storage_scanning">جاري فحص المساحة المستخدمة…</string>
+    <string name="dragon_storage_summary_fmt">قابل للتنظيف: %1$s (أيقونات %2$s • شيدرز %3$s • سجلات %4$s • تحديثات %5$s)</string>
+    <string name="dragon_storage_instances_fmt">إجمالي حجم النسخ المعزولة: %1$s</string>
+    <string name="dragon_storage_clean_btn">تنظيف الكاش الآمن الآن</string>
+    <string name="dragon_storage_cleaned_toast">تم تنظيف الكاش وتحرير %1$s بأمان دون المساس بالعوالم أو المودات!</string>
+
+    <!-- تشخيص الجهاز والدعم -->
+    <string name="dragon_diag_card_title">تشخيص الجهاز والتوافق</string>
+    <string name="dragon_diag_copy_btn">نسخ تقرير المواصفات للدعم</string>
+    <string name="dragon_diag_copied_toast">تم نسخ تقرير مواصفات الجهاز إلى الحافظة ✓</string>
+
+    <!-- إعدادات التحديث التلقائي -->
+    <string name="dragon_update_auto_check_title">التحقق التلقائي من التحديثات عند التشغيل</string>
+    <string name="dragon_update_auto_check_desc">يفحص إصدارات GitHub بالخلفية مرة كل 12 ساعة دون إبطاء التطبيق</string>
+    <string name="dragon_update_verifying_sha">جاري التحقق من سلامة الملف (SHA-256)…</string>
+    <string name="dragon_update_sha_mismatch">فشل التحقق الأمني من ملف APK! تم حذف الملف — أعد المحاولة.</string>
+    <string name="dragon_update_silent_found">يتوفر تحديث جديد %1$s! افتح الإعدادات ← حول التطبيق للتثبيت.</string>
+
+    <!-- إعادة ضبط الأداء -->
+    <string name="dragon_perf_reset_title">إعادة ضبط إعدادات الأداء للافتراضي</string>
+    <string name="dragon_perf_reset_desc">يعيد تطبيق الوضع الأنسب تلقائياً لمواصفات جهازك الحالية</string>
+    <string name="dragon_perf_reset_toast">تمت إعادة ضبط الأداء إلى الوضع الموصى به: %1$s</string>
+
+    <!-- مضاعفة وحذف النسخة -->
+    <string name="dragon_profile_dup_title">مضاعفة النسخة</string>
+    <string name="dragon_profile_dup_settings_only">نسخ الإعدادات فقط</string>
+    <string name="dragon_profile_dup_with_mods">نسخ الإعدادات + المودات والإضافات</string>
+    <string name="dragon_profile_del_title">حذف النسخة</string>
+    <string name="dragon_profile_del_msg">هل تريد إزالة البروفايل من القائمة فقط أم حذف ملفاته المعزولة أيضاً لتوفير المساحة؟</string>
+    <string name="dragon_profile_del_entry_only">البروفايل فقط</string>
+    <string name="dragon_profile_del_with_files">البروفايل وملفاته</string>
+    <string name="dragon_profile_del_freed_toast">تم حذف النسخة وتحرير %1$s!</string>
+    <string name="dragon_playtime_fmt">لعب: %1$s</string>
+    <string name="dragon_mods_no_profile">لا توجد نسخة نشطة حالياً</string>
 </resources>

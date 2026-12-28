@@ -97,14 +97,17 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         });
 
         mDeleteButton.setOnClickListener(v -> {
-            if(LauncherProfiles.mainProfileJson.profiles.size() > 1){
-                ProfileIconCache.dropIcon(mProfileKey);
-                LauncherProfiles.mainProfileJson.profiles.remove(mProfileKey);
-                LauncherProfiles.write();
-                ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, DELETED_PROFILE);
+            if (LauncherProfiles.mainProfileJson.profiles.size() <= 1) {
+                Tools.removeCurrentFragment(requireActivity());
+                return;
             }
-
-            Tools.removeCurrentFragment(requireActivity());
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.dragon_profile_del_title)
+                    .setMessage(R.string.dragon_profile_del_msg)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNeutralButton(R.string.dragon_profile_del_entry_only, (d, w) -> deleteCurrentProfile(false))
+                    .setPositiveButton(R.string.dragon_profile_del_with_files, (d, w) -> deleteCurrentProfile(true))
+                    .show();
         });
 
 
@@ -145,11 +148,17 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             }
             importLegacyBtn.setOnClickListener(v -> {
                 com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
-                int copied = com.ahmaddragon.dragonlauncher.DragonInstanceManager.importLegacyMods(mTempProfile);
-                android.widget.Toast.makeText(requireContext(),
-                        com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
-                                getString(R.string.dragon_profile_import_legacy_done_toast, copied)),
-                        android.widget.Toast.LENGTH_LONG).show();
+                final MinecraftProfile target = mTempProfile;
+                net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                    int copied = com.ahmaddragon.dragonlauncher.DragonInstanceManager.importLegacyMods(target);
+                    Tools.runOnUiThread(() -> {
+                        if (!isAdded()) return;
+                        android.widget.Toast.makeText(requireContext(),
+                                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                                        getString(R.string.dragon_profile_import_legacy_done_toast, copied)),
+                                android.widget.Toast.LENGTH_LONG).show();
+                    });
+                });
             });
         }
 
@@ -162,7 +171,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             dupBtn.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeRippleCard(requireContext(), p.surface2, p.hairline, 11f));
             dupBtn.setOnClickListener(v -> {
                 com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
-                duplicateCurrentProfile();
+                promptDuplicateCurrentProfile();
             });
         }
         if (cleanBtn != null) {
@@ -174,58 +183,141 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         }
     }
 
-    private void duplicateCurrentProfile() {
+    private void deleteCurrentProfile(boolean deleteFiles) {
+        final String keyToDelete = mProfileKey;
+        final MinecraftProfile profToDelete = LauncherProfiles.mainProfileJson.profiles.get(keyToDelete);
+        final java.io.File isolatedDir = (deleteFiles && profToDelete != null)
+                ? com.ahmaddragon.dragonlauncher.DragonInstanceManager.resolveInstanceDir(profToDelete)
+                : null;
+        final java.io.File sharedRoot = Tools.DIR_GAME_NEW != null ? new java.io.File(Tools.DIR_GAME_NEW) : null;
+
+        ProfileIconCache.dropIcon(keyToDelete);
+        LauncherProfiles.mainProfileJson.profiles.remove(keyToDelete);
+        LauncherProfiles.write();
+        ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, DELETED_PROFILE);
+
+        if (isolatedDir != null && (sharedRoot == null || !isolatedDir.equals(sharedRoot))
+                && isolatedDir.getAbsolutePath().contains("/" + com.ahmaddragon.dragonlauncher.DragonInstanceManager.DIR_INSTANCES + "/")) {
+            final Context appCtx = requireContext().getApplicationContext();
+            net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                long freed = com.ahmaddragon.dragonlauncher.DragonStorageCleaner.deleteRecursiveCounting(isolatedDir);
+                Tools.runOnUiThread(() -> android.widget.Toast.makeText(appCtx,
+                        com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(appCtx.getString(
+                                R.string.dragon_profile_del_freed_toast,
+                                com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(
+                                        com.ahmaddragon.dragonlauncher.DragonStorageCleaner.formatSize(freed)))),
+                        android.widget.Toast.LENGTH_LONG).show());
+            });
+        }
+        Tools.removeCurrentFragment(requireActivity());
+    }
+
+    private void promptDuplicateCurrentProfile() {
+        if (mTempProfile == null || getContext() == null) return;
+        String[] choices = new String[]{
+                getString(R.string.dragon_profile_dup_settings_only),
+                getString(R.string.dragon_profile_dup_with_mods)
+        };
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle(R.string.dragon_profile_dup_title)
+                .setItems(choices, (d, which) -> duplicateCurrentProfile(which == 1))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void duplicateCurrentProfile(boolean copyModsAndPacks) {
         if (mTempProfile == null || getContext() == null) return;
         LauncherProfiles.load();
-        MinecraftProfile copy = new MinecraftProfile(mTempProfile);
+        final MinecraftProfile srcProfile = new MinecraftProfile(mTempProfile);
+        final java.io.File srcDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.resolveInstanceDir(srcProfile);
+        final MinecraftProfile copy = new MinecraftProfile(srcProfile);
         String baseName = mDefaultName.getText().toString().trim();
         if (baseName.isEmpty()) baseName = copy.lastVersionId != null ? copy.lastVersionId : "Instance";
         copy.name = baseName + " (Copy)";
         String newKey = LauncherProfiles.getFreeProfileKey();
         copy.instanceId = null;
         copy.gameDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.createNewIsolatedGameDir(newKey, copy.name);
-        copy.instanceId = com.ahmaddragon.dragonlauncher.DragonInstanceManager.sanitizeInstanceId(newKey.substring(0, 8));
+        // Derive instanceId strictly from the generated folder name so ID and path always match
+        String folderName = new java.io.File(copy.gameDir).getName();
+        copy.instanceId = com.ahmaddragon.dragonlauncher.DragonInstanceManager.sanitizeInstanceId(folderName);
+        final java.io.File dstDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.resolveInstanceDir(copy);
+
         LauncherProfiles.mainProfileJson.profiles.put(newKey, copy);
         LauncherProfiles.write();
         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, newKey);
-        android.widget.Toast.makeText(requireContext(),
-                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
-                        getString(R.string.dragon_profile_duplicated_toast, com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(copy.name))),
-                android.widget.Toast.LENGTH_SHORT).show();
+
+        final Context appCtx = requireContext().getApplicationContext();
+        final String copyName = copy.name;
+        if (copyModsAndPacks) {
+            net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                String[] subDirs = new String[]{
+                        com.ahmaddragon.dragonlauncher.DragonInstanceManager.SUBDIR_MODS,
+                        com.ahmaddragon.dragonlauncher.DragonInstanceManager.SUBDIR_SHADERS,
+                        com.ahmaddragon.dragonlauncher.DragonInstanceManager.SUBDIR_RESOURCEPACKS,
+                        com.ahmaddragon.dragonlauncher.DragonInstanceManager.SUBDIR_CONFIG
+                };
+                for (String sub : subDirs) {
+                    copyDirectorySafe(new java.io.File(srcDir, sub), new java.io.File(dstDir, sub));
+                }
+                Tools.runOnUiThread(() -> android.widget.Toast.makeText(appCtx,
+                        com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                                appCtx.getString(R.string.dragon_profile_duplicated_toast,
+                                        com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(copyName))),
+                        android.widget.Toast.LENGTH_SHORT).show());
+            });
+        } else {
+            android.widget.Toast.makeText(requireContext(),
+                    com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                            getString(R.string.dragon_profile_duplicated_toast,
+                                    com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(copyName))),
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void copyDirectorySafe(java.io.File src, java.io.File dst) {
+        if (src == null || !src.isDirectory()) return;
+        if (!dst.exists()) dst.mkdirs();
+        java.io.File[] children = src.listFiles();
+        if (children == null) return;
+        for (java.io.File child : children) {
+            java.io.File target = new java.io.File(dst, child.getName());
+            if (child.isDirectory()) {
+                copyDirectorySafe(child, target);
+            } else if (child.isFile()) {
+                try (java.io.InputStream in = new java.io.FileInputStream(child);
+                     java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                } catch (IOException ignored) {}
+            }
+        }
     }
 
     private void cleanInstanceCache() {
         if (mTempProfile == null || getContext() == null) return;
-        java.io.File gameDir = Tools.getGameDirPath(mTempProfile);
-        long freedBytes = 0L;
-        // Safely delete only regenerable logs, crash reports, and cache folders (NEVER touch saves/ or mods/)
-        String[] safeTargets = new String[]{"logs", "crash-reports", "webcache", "webcache2", ".fabric/remappedJars"};
-        for (String rel : safeTargets) {
-            freedBytes += deleteRecursiveCounting(new java.io.File(gameDir, rel));
-        }
-        if (Tools.DIR_CACHE != null && mTempProfile.lastVersionId != null) {
-            freedBytes += deleteRecursiveCounting(new java.io.File(Tools.DIR_CACHE, "natives/" + mTempProfile.lastVersionId));
-        }
-        String freedLabel = String.format(java.util.Locale.US, "%.1f MB", freedBytes / (1024.0 * 1024.0));
-        android.widget.Toast.makeText(requireContext(),
-                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
-                        getString(R.string.dragon_profile_cache_cleaned_toast, com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(freedLabel))),
-                android.widget.Toast.LENGTH_LONG).show();
-    }
+        final java.io.File gameDir = Tools.getGameDirPath(mTempProfile);
+        final String versionId = mTempProfile.lastVersionId;
+        final Context appCtx = requireContext().getApplicationContext();
 
-    private long deleteRecursiveCounting(java.io.File target) {
-        if (target == null || !target.exists()) return 0L;
-        long total = 0L;
-        if (target.isDirectory()) {
-            java.io.File[] children = target.listFiles();
-            if (children != null) {
-                for (java.io.File c : children) total += deleteRecursiveCounting(c);
+        net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+            long freedBytes = 0L;
+            String[] safeTargets = new String[]{"logs", "crash-reports", "webcache", "webcache2", ".fabric/remappedJars"};
+            for (String rel : safeTargets) {
+                freedBytes += com.ahmaddragon.dragonlauncher.DragonStorageCleaner
+                        .deleteRecursiveCounting(new java.io.File(gameDir, rel));
             }
-        } else {
-            total += target.length();
-        }
-        target.delete();
-        return total;
+            if (Tools.DIR_CACHE != null && versionId != null) {
+                freedBytes += com.ahmaddragon.dragonlauncher.DragonStorageCleaner
+                        .deleteRecursiveCounting(new java.io.File(Tools.DIR_CACHE, "natives/" + versionId));
+            }
+            final String freedLabel = com.ahmaddragon.dragonlauncher.DragonStorageCleaner.formatSize(freedBytes);
+            Tools.runOnUiThread(() -> android.widget.Toast.makeText(appCtx,
+                    com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                            appCtx.getString(R.string.dragon_profile_cache_cleaned_toast,
+                                    com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(freedLabel))),
+                    android.widget.Toast.LENGTH_LONG).show());
+        });
     }
 
     private View.OnClickListener getGameDirListener() {

@@ -55,25 +55,58 @@ import java.util.regex.Pattern;
  */
 public final class DragonUpdater {
     private static final Pattern SEMVER_PATTERN = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+    public static final String PREF_AUTO_CHECK_UPDATES = "dragon_auto_check_updates";
+    private static final String PREF_LAST_AUTO_CHECK_MS = "dragon_last_auto_update_check_ms";
+    private static final long AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L;
 
     public static final class ReleaseInfo {
         @NonNull public final String tagName;
         @NonNull public final String releaseNotes;
         @NonNull public final String apkName;
         @NonNull public final String apkDownloadUrl;
+        @Nullable public final String checksumsUrl;
         public final long apkSizeBytes;
 
         public ReleaseInfo(@NonNull String tagName, @NonNull String releaseNotes,
-                           @NonNull String apkName, @NonNull String apkDownloadUrl, long apkSizeBytes) {
+                           @NonNull String apkName, @NonNull String apkDownloadUrl,
+                           @Nullable String checksumsUrl, long apkSizeBytes) {
             this.tagName = tagName;
             this.releaseNotes = releaseNotes;
             this.apkName = apkName;
             this.apkDownloadUrl = apkDownloadUrl;
+            this.checksumsUrl = checksumsUrl;
             this.apkSizeBytes = apkSizeBytes;
         }
     }
 
     private DragonUpdater() {}
+
+    /**
+     * Silently checks GitHub once every 12 hours on launcher startup (never slows UI or shows errors).
+     */
+    public static void checkSilentlyOnStartup(@NonNull Activity activity) {
+        if (LauncherPreferences.DEFAULT_PREF == null) return;
+        if (!LauncherPreferences.DEFAULT_PREF.getBoolean(PREF_AUTO_CHECK_UPDATES, true)) return;
+        long now = System.currentTimeMillis();
+        long last = LauncherPreferences.DEFAULT_PREF.getLong(PREF_LAST_AUTO_CHECK_MS, 0L);
+        if (now - last < AUTO_CHECK_INTERVAL_MS) return;
+        LauncherPreferences.DEFAULT_PREF.edit().putLong(PREF_LAST_AUTO_CHECK_MS, now).apply();
+
+        sExecutorService.execute(() -> {
+            try {
+                ReleaseInfo latest = fetchLatestMobileRelease();
+                if (latest != null && compareSemVer(latest.tagName, BuildConfig.VERSION_NAME) > 0) {
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isDestroyed() && !activity.isFinishing()) {
+                            Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
+                                    R.string.dragon_update_silent_found, BiDiUtils.ltr(latest.tagName))),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
 
     /**
      * Checks GitHub for the latest Android APK release and presents the interactive update dialog.
@@ -192,6 +225,7 @@ public final class DragonUpdater {
             if (!dlDir.exists()) dlDir.mkdirs();
             File targetApk = new File(dlDir, release.apkName);
             File tmpApk = new File(dlDir, release.apkName + ".part");
+            DragonStorageCleaner.purgeOldUpdateApks(activity.getApplicationContext(), null);
 
             HttpURLConnection conn = null;
             try {
@@ -247,6 +281,27 @@ public final class DragonUpdater {
 
                 if (targetApk.exists()) targetApk.delete();
                 if (!tmpApk.renameTo(targetApk)) throw new IOException("Could not save APK file");
+
+                // Optional cryptographic SHA-256 verification against GitHub release SHA256SUMS.txt
+                if (release.checksumsUrl != null && !release.checksumsUrl.isEmpty()) {
+                    activity.runOnUiThread(() -> {
+                        if (dialog.isShowing() && !activity.isDestroyed()) {
+                            bar.setIndeterminate(true);
+                            statusTv.setText(R.string.dragon_update_verifying_sha);
+                            speedTv.setText("");
+                        }
+                    });
+                    if (!verifySha256IfListed(targetApk, release.apkName, release.checksumsUrl)) {
+                        targetApk.delete();
+                        activity.runOnUiThread(() -> {
+                            if (dialog.isShowing()) dialog.dismiss();
+                            if (!activity.isDestroyed()) {
+                                Toast.makeText(activity, R.string.dragon_update_sha_mismatch, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        return;
+                    }
+                }
 
                 activity.runOnUiThread(() -> {
                     if (dialog.isShowing()) dialog.dismiss();
@@ -384,6 +439,7 @@ public final class DragonUpdater {
         JsonObject bestAsset = null;
         JsonObject universalAsset = null;
         JsonObject anyApkAsset = null;
+        String checksumsUrl = null;
 
         for (JsonElement el : assets) {
             if (!el.isJsonObject()) continue;
@@ -391,12 +447,15 @@ public final class DragonUpdater {
             String name = asset.has("name") && !asset.get("name").isJsonNull()
                     ? asset.get("name").getAsString() : "";
             String lower = name.toLowerCase(Locale.US);
+            if ("sha256sums.txt".equals(lower) && asset.has("browser_download_url") && !asset.get("browser_download_url").isJsonNull()) {
+                checksumsUrl = asset.get("browser_download_url").getAsString();
+                continue;
+            }
             if (!lower.endsWith(".apk")) continue;
 
             if (anyApkAsset == null) anyApkAsset = asset;
-            if (lower.contains(preferredToken)) {
+            if (lower.contains(preferredToken) && bestAsset == null) {
                 bestAsset = asset;
-                break;
             }
             if (lower.contains("universal")) {
                 universalAsset = asset;
@@ -415,7 +474,73 @@ public final class DragonUpdater {
         long size = chosen.has("size") && !chosen.get("size").isJsonNull() ? chosen.get("size").getAsLong() : 0L;
         if (tag.isEmpty() || dlUrl.isEmpty()) return null;
 
-        return new ReleaseInfo(tag, body, apkName, dlUrl, size);
+        return new ReleaseInfo(tag, body, apkName, dlUrl, checksumsUrl, size);
+    }
+
+    private static boolean verifySha256IfListed(@NonNull File apkFile, @NonNull String apkName, @NonNull String checksumsUrl) {
+        try {
+            String sumsText = httpGetPlainText(checksumsUrl);
+            String expected = null;
+            for (String line : sumsText.split("\\r?\\n")) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                String[] parts = trimmed.split("\\s+");
+                if (parts.length >= 2) {
+                    String hash = parts[0].trim().toLowerCase(Locale.US);
+                    String file = parts[parts.length - 1].trim();
+                    if (file.endsWith(apkName) && hash.length() == 64) {
+                        expected = hash;
+                        break;
+                    }
+                }
+            }
+            if (expected == null) return true; // Asset not listed in checksums file
+            String actual = computeSha256Hex(apkFile);
+            return expected.equalsIgnoreCase(actual);
+        } catch (Throwable ignored) {
+            // If SHA256SUMS.txt cannot be reached transiently, don't block valid APK install
+            return true;
+        }
+    }
+
+    @NonNull
+    private static String computeSha256Hex(@NonNull File file) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new BufferedInputStream(new java.io.FileInputStream(file), 32768)) {
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                md.update(buf, 0, n);
+            }
+        }
+        byte[] digest = md.digest();
+        StringBuilder sb = new StringBuilder(digest.length * 2);
+        for (byte b : digest) {
+            sb.append(String.format(Locale.US, "%02x", b & 0xFF));
+        }
+        return sb.toString();
+    }
+
+    @NonNull
+    private static String httpGetPlainText(@NonNull String urlStr) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(10000);
+        conn.setInstanceFollowRedirects(true);
+        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/" + BuildConfig.VERSION_NAME);
+        try {
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                return out.toString(StandardCharsets.UTF_8.name());
+            }
+        } finally {
+            conn.disconnect();
+        }
     }
 
     /**

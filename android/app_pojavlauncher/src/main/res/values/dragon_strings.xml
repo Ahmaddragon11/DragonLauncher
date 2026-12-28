@@ -399,4 +399,43 @@
     <string name="dragon_crash_install_deps_restart_btn">Auto-Install Missing Mods &amp; Restart</string>
     <string name="dragon_crash_installing_deps_now">Installing missing dependencies (%1$s)…</string>
     <string name="dragon_crash_deps_fixed_restarting">Installed %1$d dependencies! Restarting game…</string>
+
+    <!-- ============ v5.0 Pro Polish & Utilities Strings ============ -->
+    <string name="dragon_crash_jvm_title">JVM Option or Memory Error</string>
+    <string name="dragon_crash_jvm_desc">JVM failed to start due to an unsupported flag or excessive RAM limit (exit %1$d). Tap Auto-Fix to clear custom JVM args and apply safe RAM.</string>
+    <string name="dragon_crash_fixed_jvm">Cleared custom JVM args and set safe RAM to %1$s!</string>
+    <string name="dragon_crash_native_title">Native Graphics Driver Crash (SIGSEGV)</string>
+    <string name="dragon_crash_native_desc">The renderer crashed in native graphics driver code (signal %1$d). Tap Auto-Fix to revert to stable GL4ES.</string>
+
+    <string name="dragon_storage_card_title">Storage &amp; Safe Cache Manager</string>
+    <string name="dragon_storage_scanning">Scanning used space…</string>
+    <string name="dragon_storage_summary_fmt">Cleanable: %1$s (Icons %2$s • Shaders %3$s • Logs %4$s • APKs %5$s)</string>
+    <string name="dragon_storage_instances_fmt">Isolated instances total: %1$s</string>
+    <string name="dragon_storage_clean_btn">Clean Safe Caches Now</string>
+    <string name="dragon_storage_cleaned_toast">Cleaned caches and freed %1$s safely without touching worlds or mods!</string>
+
+    <string name="dragon_diag_card_title">Device Diagnostics &amp; Compatibility</string>
+    <string name="dragon_diag_copy_btn">Copy Specs Report for Support</string>
+    <string name="dragon_diag_copied_toast">Device diagnostics report copied to clipboard ✓</string>
+
+    <string name="dragon_update_auto_check_title">Auto-check updates on startup</string>
+    <string name="dragon_update_auto_check_desc">Checks GitHub Releases silently every 12h without slowing startup</string>
+    <string name="dragon_update_verifying_sha">Verifying file integrity (SHA-256)…</string>
+    <string name="dragon_update_sha_mismatch">APK security verification failed! File removed — please retry.</string>
+    <string name="dragon_update_silent_found">Update %1$s available! Open Settings → About to install.</string>
+
+    <string name="dragon_perf_reset_title">Reset performance settings to defaults</string>
+    <string name="dragon_perf_reset_desc">Re-applies the optimal profile recommended for your hardware</string>
+    <string name="dragon_perf_reset_toast">Performance reset to recommended mode: %1$s</string>
+
+    <string name="dragon_profile_dup_title">Duplicate Instance</string>
+    <string name="dragon_profile_dup_settings_only">Copy settings only</string>
+    <string name="dragon_profile_dup_with_mods">Copy settings + mods &amp; packs</string>
+    <string name="dragon_profile_del_title">Delete Instance</string>
+    <string name="dragon_profile_del_msg">Remove only the profile entry, or also delete its isolated files to free space?</string>
+    <string name="dragon_profile_del_entry_only">Profile only</string>
+    <string name="dragon_profile_del_with_files">Profile &amp; files</string>
+    <string name="dragon_profile_del_freed_toast">Deleted instance and freed %1$s!</string>
+    <string name="dragon_playtime_fmt">Played: %1$s</string>
+    <string name="dragon_mods_no_profile">No active instance selected</string>
 </resources>
