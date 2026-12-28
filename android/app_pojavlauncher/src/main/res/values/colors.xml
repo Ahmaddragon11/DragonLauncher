@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DragonLauncher Unified Surface & Elevation Hierarchy -->
+    <color name="surface_0">#070B14</color>
+    <color name="surface_1">#0F1624</color>
+    <color name="surface_2">#172136</color>
+    <color name="surface_hairline">#1FFFFFFF</color>
+    <color name="surface_hairline_soft">#14FFFFFF</color>
+
+    <!-- WCAG AA Text Contrast Tokens (95% / 65% / 45%) -->
+    <color name="text_primary_95">#F2FFFFFF</color>
+    <color name="text_secondary_65">#A6CBD5E1</color>
+    <color name="text_muted_45">#7394A3B8</color>
+
+    <!-- Brand Accents -->
+    <color name="accent_primary">#22D3EE</color>
+    <color name="accent_container">#2622D3EE</color>
+    <color name="dragon_cyan">#22D3EE</color>
+    <color name="dragon_cyan_dark">#0891B2</color>
+    <color name="dragon_amber">#F59E0B</color>
+    <color name="dragon_amber_container">#26F59E0B</color>
+    <color name="dragon_emerald">#10B981</color>
+    <color name="dragon_emerald_container">#2610B981</color>
+    <color name="dragon_purple">#A855F7</color>
+    <color name="dragon_danger">#EF4444</color>
+
+    <!-- Compatibility Aliases for Existing Views -->
+    <color name="control_button_color">#660B0F17</color>
+    <color name="control_button_pressed_color">#B30E7490</color>
+    <color name="minebutton_color">#06B6D4</color>
+    <color name="background_app">#070B14</color>
+    <color name="divider">#1AFFFFFF</color>
+    <color name="background_overlay">#131D30</color>
+    <color name="background_status_bar">#0B111E</color>
+    <color name="background_bottom_bar">#0B111E</color>
+    <color name="primary_text">#F2FFFFFF</color>
+    <color name="secondary_text">#A6CBD5E1</color>
+    <color name="dragon_surface">#0F1624</color>
+    <color name="dragon_surface_elevated">#172136</color>
+    <color name="dragon_stroke">#24FFFFFF</color>
+</resources>

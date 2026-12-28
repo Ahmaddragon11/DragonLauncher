@@ -101,6 +101,7 @@ cargo build --release -p dragon_launcher
 | Platform | Status |
 |---|---|
 | Windows (x86_64) | ✅ CI-built on every push to `main`; releases published automatically |
+| Android (ARM64 / ARM32 / x86 / x86_64) | ✅ **DragonLauncher Mobile** (`android/`) — Real Minecraft Java Edition launcher engineered for weak/low-end phones with auto JRE 8/17/21/25, GL4ES/LTW, custom controls & Arabic RTL |
 | Linux (x86_64 / ARM) | ✅ Build from source; release workflow builds on tags |
 | macOS (x86_64 / ARM) | ✅ Build from source; release workflow builds on tags |
 

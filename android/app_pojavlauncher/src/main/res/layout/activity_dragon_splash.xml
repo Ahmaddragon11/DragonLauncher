@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/splash_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface_0">
+
+    <!-- Soft Radial Glow Behind Hexagonal Logo -->
+    <View
+        android:id="@+id/splash_glow"
+        android:layout_width="220dp"
+        android:layout_height="220dp"
+        android:alpha="0"
+        android:background="@drawable/dragon_splash_glow"
+        app:layout_constraintBottom_toBottomOf="@id/splash_logo"
+        app:layout_constraintEnd_toEndOf="@id/splash_logo"
+        app:layout_constraintStart_toStartOf="@id/splash_logo"
+        app:layout_constraintTop_toTopOf="@id/splash_logo" />
+
+    <!-- Expanding Fading Light Ring -->
+    <View
+        android:id="@+id/splash_ring"
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:alpha="0"
+        android:background="@drawable/dragon_splash_ring"
+        app:layout_constraintBottom_toBottomOf="@id/splash_logo"
+        app:layout_constraintEnd_toEndOf="@id/splash_logo"
+        app:layout_constraintStart_toStartOf="@id/splash_logo"
+        app:layout_constraintTop_toTopOf="@id/splash_logo" />
+
+    <!-- Hexagonal DragonLauncher Logo -->
+    <ImageView
+        android:id="@+id/splash_logo"
+        android:layout_width="78dp"
+        android:layout_height="78dp"
+        android:alpha="0"
+        android:contentDescription="@string/app_short_name"
+        android:scaleX="0.65"
+        android:scaleY="0.65"
+        android:src="@drawable/dragon_logo"
+        app:layout_constraintBottom_toTopOf="@id/splash_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_chainStyle="packed" />
+
+    <TextView
+        android:id="@+id/splash_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:alpha="0"
+        android:letterSpacing="0.03"
+        android:text="DragonLauncher"
+        android:textColor="#F8FAFC"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:translationY="14dp"
+        app:layout_constraintBottom_toTopOf="@id/splash_subtitle"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/splash_logo" />
+
+    <TextView
+        android:id="@+id/splash_subtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:alpha="0"
+        android:text="@string/dragon_subtitle"
+        android:textColor="@color/accent_primary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:translationY="14dp"
+        app:layout_constraintBottom_toTopOf="@id/splash_bar_track"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/splash_title" />
+
+    <!-- Thin 2.5dp Glowing Progress Bar -->
+    <FrameLayout
+        android:id="@+id/splash_bar_track"
+        android:layout_width="210dp"
+        android:layout_height="3dp"
+        android:layout_marginTop="18dp"
+        android:background="#1FFFFFFF"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/splash_subtitle">
+
+        <View
+            android:id="@+id/splash_bar_fill"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/accent_primary"
+            android:pivotX="0"
+            android:scaleX="0" />
+    </FrameLayout>
+
+    <!-- Bottom Subtle Developer Credit -->
+    <TextView
+        android:id="@+id/splash_credit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:alpha="0.55"
+        android:text="@string/dragon_splash_credit"
+        android:textColor="@color/text_secondary_65"
+        android:textDirection="ltr"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

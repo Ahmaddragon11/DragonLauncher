@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@style/Theme.AppCompat.NoActionBar">
+        <item name="windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowBackground">@color/surface_0</item>
+        <item name="android:windowSplashScreenBackground">@color/surface_0</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/dragon_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/surface_0</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">@color/accent_primary</item>
+        <item name="colorPrimaryDark">@color/surface_0</item>
+        <item name="colorAccent">@color/accent_primary</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Material</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColorPrimary">@color/text_primary_95</item>
+        <item name="android:textColorSecondary">@color/text_secondary_65</item>
+        <item name="alertDialogTheme">@style/DragonAlertDialogTheme</item>
+    </style>
+</resources>

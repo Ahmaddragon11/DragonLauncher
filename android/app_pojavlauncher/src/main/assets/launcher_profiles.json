@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "Dragon 1.16.5 (Low-End Fast)": {
+      "name": "Dragon 1.16.5 (Low-End Fast)",
+      "lastVersionId": "1.16.5"
+    },
+    "Dragon 1.20.4 (Modern)": {
+      "name": "Dragon 1.20.4 (Modern)",
+      "lastVersionId": "1.20.4"
+    }
+  },
+  "selectedProfile": "Dragon 1.16.5 (Low-End Fast)"
+}

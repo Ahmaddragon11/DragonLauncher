@@ -1,0 +1,441 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Brand & Dashboard -->
+    <string name="dragon_subtitle">Java Engine for Low-End Devices</string>
+    <string name="dragon_ram_badge_fmt">Free RAM: %1$s • %2$d Cores</string>
+    <string name="dragon_perf_card_title">Low-End Performance Mode</string>
+    <string name="dragon_perf_telemetry_fmt">Res %1$s • RD %2$d • RAM %3$s • GPU %4$s</string>
+    <string name="dragon_perf_summary_short_fmt">Res %1$s • RD %2$d • %3$s</string>
+    <string name="dragon_perf_mode_label">Performance:</string>
+    <string name="dragon_btn_change">Change</string>
+    <string name="dragon_active_badge">✓ Active</string>
+    <string name="dragon_back_label">Back</string>
+
+    <!-- Navigation Rail -->
+    <string name="dragon_nav_play">Play</string>
+    <string name="dragon_nav_mods">Mods</string>
+    <string name="dragon_nav_controls">Controls</string>
+    <string name="dragon_nav_boost">Perf</string>
+    <string name="dragon_nav_settings">Settings</string>
+
+    <!-- Play Tab -->
+    <string name="dragon_section_instance">Active Instance</string>
+    <string name="dragon_btn_new_version">New Instance</string>
+    <string name="dragon_btn_edit_version">Edit Instance</string>
+    <string name="dragon_launch_ready_title">Ready to Launch</string>
+    <string name="dragon_launch_loader_fmt">Loader: %1$s</string>
+    <string name="dragon_launch_jre_fmt">Runtime: %1$s</string>
+    <string name="dragon_launch_jre_missing_fmt">Needs %1$s (Tap to install)</string>
+    <string name="dragon_launch_gpu_fmt">GPU Load: %1$s</string>
+    <string name="dragon_ram_health_safe">RAM Safe (%1$s)</string>
+    <string name="dragon_ram_health_high">RAM High (%1$s)</string>
+    <string name="dragon_ram_health_risk">OOM Risk (%1$s)</string>
+    <string name="dragon_btn_play_main">Play Minecraft</string>
+    <string name="dragon_btn_play_busy">Preparing…</string>
+
+    <!-- 1-Click Boot Boost Pack -->
+    <string name="dragon_boot_pack_btn">1-Tap Boot Boost Pack (ModernFix + Lithium)</string>
+    <string name="dragon_boot_pack_title">Boot &amp; FPS Boost Pack</string>
+    <string name="dragon_boot_pack_installing">Preparing fast-boot mods for %1$s…</string>
+    <string name="dragon_boot_pack_step">Downloading %1$s (%2$d / %3$d)…</string>
+    <string name="dragon_boot_pack_done">Installed %1$d fast-boot mods: %2$s</string>
+    <string name="dragon_boot_pack_none">No additional compatible boost mods found for this version</string>
+    <string name="dragon_boot_pack_need_loader">Boot Boost Pack requires Fabric, Forge, or Quilt</string>
+
+    <!-- Performance Profiles -->
+    <string name="dragon_profile_potato">Potato Ultra</string>
+    <string name="dragon_profile_potato_short">55% Res • For 2GB Phones</string>
+    <string name="dragon_profile_potato_desc">Maximum FPS for 2GB devices (55% res, SerialGC, RD 2)</string>
+    <string name="dragon_profile_performance">High Boost</string>
+    <string name="dragon_profile_perf_short">70% Res • For 3-4GB Phones</string>
+    <string name="dragon_profile_performance_desc">Fast &amp; smooth for 3-4GB devices (70% res, RD 4)</string>
+    <string name="dragon_profile_balanced">Balanced</string>
+    <string name="dragon_profile_bal_short">85% Res • For 4GB+ Phones</string>
+    <string name="dragon_profile_balanced_desc">Clean visuals &amp; steady FPS for 4GB+ devices (85% res, RD 6)</string>
+    <string name="dragon_profile_custom">Custom</string>
+    <string name="dragon_profile_custom_short">Manual settings</string>
+    <string name="dragon_profile_custom_desc">Keep your manual video, RAM, and options.txt settings untouched</string>
+    <string name="dragon_profile_applied_toast">Dragon Mode: %1$s applied!</string>
+    <string name="dragon_auto_tuned_toast">Auto-tuned for your phone: %1$s</string>
+
+    <!-- Mods & Loaders Tab -->
+    <string name="dragon_mods_hero_title">Mods Store &amp; Manager</string>
+    <string name="dragon_mods_hero_sub">Install FPS mods from Modrinth &amp; CurseForge or import local .jar files</string>
+    <string name="dragon_section_loaders">Install Mod Loaders (1 Tap)</string>
+    <string name="dragon_loader_fabric_sub">Fastest for weak phones</string>
+    <string name="dragon_loader_forge_sub">Largest mod library</string>
+    <string name="dragon_loader_optifine_sub">FPS boost &amp; zoom</string>
+    <string name="dragon_loader_quilt_sub">Modern Fabric alternative</string>
+    <string name="dragon_modpacks_title">Modpacks Store (Modpacks)</string>
+    <string name="dragon_modpacks_sub">Download full modpacks from Modrinth &amp; CurseForge</string>
+    <string name="dragon_run_installer_title">Install External JAR</string>
+    <string name="dragon_run_installer_sub">Import a local mod or run a .jar installer</string>
+
+    <!-- Dual-Store Mods Manager -->
+    <string name="dragon_mods_screen_title">Mods Store &amp; Manager</string>
+    <string name="dragon_mods_active_profile_fmt">Active: %1$s (%2$s • %3$s)</string>
+    <string name="dragon_mods_vanilla_hint">Active instance is Vanilla — install Fabric or Forge to run mods</string>
+    <string name="dragon_mods_install_fabric_btn">Install Fabric</string>
+    <string name="dragon_mods_tab_store">Store</string>
+    <string name="dragon_mods_tab_installed">Installed</string>
+    <string name="dragon_mods_source_all">All</string>
+    <string name="dragon_mods_all_versions">All Versions</string>
+    <string name="dragon_mods_search_hint">Search mods…</string>
+    <string name="dragon_mods_search_btn">Search</string>
+    <string name="dragon_mods_filter_fps">FPS Boost</string>
+    <string name="dragon_mods_filter_popular">Popular</string>
+    <string name="dragon_mods_loading">Loading mods…</string>
+    <string name="dragon_mods_no_results">No mods matched. Try another keyword or tap "All Versions".</string>
+    <string name="dragon_mods_error_fmt">Store connection failed: %1$s</string>
+    <string name="dragon_mods_load_more">Load More</string>
+    <string name="dragon_mods_load_more_error">Failed loading next page</string>
+    <string name="dragon_mods_pagination_count">Showing %1$s of %2$s mods</string>
+    <string name="dragon_mods_retry_btn">Retry</string>
+    <string name="dragon_mods_install_btn">Install</string>
+    <string name="dragon_mods_installed_ok">Installed ✓</string>
+    <string name="dragon_mods_installed_toast">Installed mod: %1$s</string>
+    <string name="dragon_mods_installed_with_deps_toast">Installed %1$s + %2$d required dependency</string>
+    <string name="dragon_mods_import_jar">+ Import .jar</string>
+    <string name="dragon_mods_empty">No mods installed in this instance yet.\nInstall from the Store or import a .jar file.</string>
+    <string name="dragon_mods_count_fmt">%1$d mods</string>
+    <string name="dragon_mods_count_inactive_fmt">%1$d inactive mods</string>
+    <string name="dragon_mods_enabled">Enabled</string>
+    <string name="dragon_mods_disabled">Disabled</string>
+    <string name="dragon_mods_enable_btn">Enable</string>
+    <string name="dragon_mods_disable_btn">Disable</string>
+    <string name="dragon_mods_delete_title">Delete mod?</string>
+    <string name="dragon_cf_key_missing_msg">To browse CurseForge directly, add your free CurseForge Core API key in Settings or tap below (Modrinth works immediately without a key).</string>
+    <string name="dragon_cf_enter_key_btn">Enter CurseForge Key</string>
+    <string name="dragon_cf_key_dialog_title">CurseForge API Key</string>
+    <string name="dragon_cf_key_dialog_msg">Paste your CurseForge Core API key to enable direct CurseForge browsing &amp; downloads.</string>
+    <string name="dragon_cf_key_configured">Configured ✓ (Tap to edit)</string>
+    <string name="dragon_cf_key_not_configured">Not set (Tap to add optional key)</string>
+
+    <!-- Controls Tab -->
+    <string name="dragon_section_ctrl_presets">Touch Control Presets</string>
+    <string name="dragon_ctrl_default">Standard Controls</string>
+    <string name="dragon_ctrl_default_desc">Balanced buttons: WASD, Sprint, Sneak, Jump, Attack, Inv, F3 &amp; F5</string>
+    <string name="dragon_ctrl_lite">Lite (Weak Phones)</string>
+    <string name="dragon_ctrl_lite_desc">Minimal clean buttons for small screens and clear visibility</string>
+    <string name="dragon_ctrl_pvp">Fast PvP Controls</string>
+    <string name="dragon_ctrl_pvp_desc">Large combat buttons with Sprint Lock and F5, Tab, Q &amp; F keys</string>
+    <string name="dragon_ctrl_joystick">Analog Joystick</string>
+    <string name="dragon_ctrl_joystick_desc">Smooth analog thumbstick with forward-lock + quick combat cluster</string>
+    <string name="dragon_ctrl_preset_title">Touch Control Preset</string>
+    <string name="dragon_ctrl_picker_title">Choose Dragon Control Layout</string>
+    <string name="dragon_ctrl_applied_toast">Controls switched to: %1$s</string>
+    <string name="dragon_ctrl_selected_summary">Control Actions</string>
+    <string name="dragon_btn_open_editor">Visual Controls Editor</string>
+    <string name="dragon_btn_ctrl_settings">Touch &amp; Mouse Settings</string>
+    <string name="dragon_btn_gamepad">Gamepad Settings</string>
+
+    <!-- Performance & Java -->
+    <string name="dragon_section_themes">Launcher Theme</string>
+    <string name="dragon_btn_autotune_now">Smart Auto-Tune for My Phone</string>
+    <string name="dragon_autotune_rec_fmt">%1$s • %2$d Cores • Recommended: %3$s</string>
+    <string name="dragon_jre_card_title">Java Runtimes (JRE)</string>
+    <string name="dragon_btn_manage_jre">Manage / Download JREs</string>
+    <string name="dragon_btn_adv_boost">Dragon Performance Settings</string>
+    <string name="dragon_btn_open_mc_folder">Open Game Folder (.minecraft)</string>
+    <string name="dragon_btn_share_logs">Share Latest Log (latestlog.txt)</string>
+
+    <!-- Login Screen Labels -->
+    <string name="dragon_auth_title">Sign In to DragonLauncher</string>
+    <string name="dragon_auth_subtitle">Choose Microsoft account or instant Offline / Local play</string>
+    <string name="dragon_auth_microsoft">Microsoft Account (Official)</string>
+    <string name="dragon_auth_local">Offline / Local Account (Instant Play)</string>
+
+    <!-- Dashboard Action Tiles -->
+    <string name="dragon_tile_boost_title">Dragon Boost</string>
+    <string name="dragon_tile_boost_sub">Weak-phone FPS &amp; RAM</string>
+    <string name="dragon_tile_presets_title">Control Presets</string>
+    <string name="dragon_tile_editor_title">Controls Editor</string>
+    <string name="dragon_tile_editor_sub">Drag, resize &amp; bind keys</string>
+    <string name="dragon_tile_jre_title">Java Runtimes</string>
+    <string name="dragon_tile_jar_title">Install Mod / JAR</string>
+    <string name="dragon_tile_jar_sub">Forge, OptiFine, Fabric</string>
+    <string name="dragon_tile_files_title">Files &amp; Logs</string>
+    <string name="dragon_tile_files_sub">Open folder or share logs</string>
+
+    <!-- Multi-JRE Auto Downloader -->
+    <string name="dragon_jre_manager_title">Java Runtime Manager (JRE 8/17/21/25)</string>
+    <string name="dragon_jre_status_installed">Installed ✓ (Tap to select)</string>
+    <string name="dragon_jre_status_download">Tap to download (~26 MB)</string>
+    <string name="dragon_jre_auto_on_play">Auto-downloads on Play</string>
+    <string name="dragon_jre_downloading">Downloading Java %1$d (%2$.1f / %3$.1f MB)…</string>
+    <string name="dragon_jre_installing">Installing OpenJDK Java %1$d…</string>
+    <string name="dragon_jre_starting_download">Downloading OpenJDK Java %1$d for your CPU…</string>
+    <string name="dragon_jre_selected_toast">Active Java runtime: %1$s</string>
+    <string name="dragon_jre_ready_toast">Java %1$d installed and ready to run Minecraft!</string>
+    <string name="dragon_jre_failed_toast">Failed to download Java %1$d. Check internet connection.</string>
+
+    <!-- Themes & Language -->
+    <string name="dragon_theme_title">Appearance &amp; Tools</string>
+    <string name="dragon_theme_aurora">Dragon Aurora</string>
+    <string name="dragon_theme_ember">Dragon Ember</string>
+    <string name="dragon_theme_jade">Dragon Jade</string>
+    <string name="dragon_theme_oled">OLED Black</string>
+    <string name="dragon_theme_applied_toast">Theme updated!</string>
+
+    <string name="dragon_lang_title">Interface Language</string>
+    <string name="dragon_lang_system">Follow Device Language</string>
+    <string name="dragon_lang_restarted_toast">Language updated — refreshing interface…</string>
+
+    <!-- Master-Detail Settings -->
+    <string name="dragon_settings_title">Settings</string>
+    <string name="dragon_settings_cat_perf">Dragon Performance</string>
+    <string name="dragon_settings_cat_video">Video &amp; Graphics</string>
+    <string name="dragon_settings_cat_controls">Touch &amp; Controls</string>
+    <string name="dragon_settings_cat_java">Java Tweaks</string>
+    <string name="dragon_settings_cat_appearance">Appearance &amp; Tools</string>
+    <string name="dragon_settings_cat_misc">Miscellaneous</string>
+    <string name="dragon_settings_cat_about">About &amp; Updates</string>
+
+    <!-- About, Developer & Auto-Updater -->
+    <string name="dragon_about_header_sub">Developer, official links &amp; GitHub auto-updater</string>
+    <string name="dragon_about_mission">Minecraft Java launcher engineered for weak Android phones, focused on maximum FPS, rapid cold boot, and a clean landscape console UI.</string>
+    <string name="dragon_about_dev_label">Official Developer</string>
+    <string name="dragon_about_dev_role">Creator &amp; Lead Developer — Team %1$s</string>
+    <string name="dragon_about_telegram_btn">Contact Developer on Telegram</string>
+    <string name="dragon_about_github_btn">GitHub Repo</string>
+
+    <string name="dragon_update_card_title">Automatic App Updates</string>
+    <string name="dragon_update_card_desc">Installed version: %1$s — check GitHub for the latest mobile release.</string>
+    <string name="dragon_update_check_btn">Check for Updates Now</string>
+    <string name="dragon_update_checking">Checking GitHub for the latest release…</string>
+    <string name="dragon_update_up_to_date_title">Up to Date ✓</string>
+    <string name="dragon_update_up_to_date_msg">You are already running the latest version (%1$s).</string>
+    <string name="dragon_update_available_title">New Update Available!</string>
+    <string name="dragon_update_available_msg">New version: %1$s (Installed: %2$s)\nAPK size: %3$s\n\nWhat\'s New:\n%4$s</string>
+    <string name="dragon_update_default_notes">Performance improvements, faster boot, and stability fixes.</string>
+    <string name="dragon_update_download_btn">Download &amp; Install</string>
+    <string name="dragon_update_downloading_title">Downloading Update…</string>
+    <string name="dragon_update_downloading_init">Preparing download %1$s…</string>
+    <string name="dragon_update_no_apk">No Android APK release found on GitHub yet.</string>
+    <string name="dragon_update_error_fmt">Update failed: %1$s</string>
+    <string name="dragon_update_perm_title">Install Permission Needed</string>
+    <string name="dragon_update_perm_msg">Please enable "Allow from this source" so DragonLauncher can install the downloaded APK update.</string>
+    <string name="dragon_update_perm_open_btn">Grant Permission</string>
+    <string name="dragon_update_install_ready_title">Update Ready</string>
+    <string name="dragon_update_perm_retry_msg">Once permission is enabled, tap below to launch the installer.</string>
+    <string name="dragon_update_install_now_btn">Install Now</string>
+    <string name="dragon_update_restart_title">Restart App</string>
+    <string name="dragon_update_restart_msg">Once installation finishes, restart DragonLauncher to cleanly apply all updates.</string>
+    <string name="dragon_update_completed_msg">DragonLauncher updated to %1$s! Restart now to apply all changes cleanly.</string>
+    <string name="dragon_update_restart_btn">Restart Now to Apply Updates</string>
+
+    <!-- Re-verify Asset Stamps -->
+    <string name="dragon_reverify_assets_title">Re-verify Game Files</string>
+    <string name="dragon_reverify_assets_desc">Clear fast-boot asset verification stamps to run a full SHA-1 check on next launch</string>
+    <string name="dragon_reverify_assets_toast">Cleared %1$d verification stamps — files will be re-checked on next launch</string>
+
+    <!-- Dragon Boost Settings -->
+    <string name="dragon_boost_pref_title">Dragon Performance Settings</string>
+    <string name="dragon_boost_pref_summary">FPS profiles, Resolution, GL4ES, SerialGC &amp; RAM Guard</string>
+    <string name="dragon_boost_cat_profile">Performance Profile &amp; Hardware</string>
+    <string name="dragon_boost_device_title">Detected Hardware</string>
+    <string name="dragon_boost_device_summary_fmt">Total RAM: %1$d MB • Free: %2$d MB • %3$d Cores • Recommended: %4$s</string>
+    <string name="dragon_boost_profile_title">Performance Mode</string>
+    <string name="dragon_boost_autotune_title">Auto-Tune for This Phone</string>
+    <string name="dragon_boost_autotune_desc">Scan RAM &amp; CPU and apply the safest high-FPS setup automatically</string>
+
+    <string name="dragon_boost_cat_graphics">Low-End GPU &amp; GL4ES Engine</string>
+    <string name="dragon_boost_resolution_desc" formatted="false">Lower resolution cuts GPU fill-rate dramatically (55% to 70% ideal for weak phones)</string>
+    <string name="dragon_boost_rd_title">Target Render Distance</string>
+    <string name="dragon_boost_rd_desc">Applied automatically to options.txt when Auto-Optimizer is enabled</string>
+    <string name="dragon_boost_patch_options_title">Auto-Optimize options.txt</string>
+    <string name="dragon_boost_patch_options_desc">Applies fast graphics, minimal particles, no shadows/clouds before launch (preserves keybinds)</string>
+    <string name="dragon_boost_shrink_title">GL4ES Texture Shrink (Old MC 1.7–1.12)</string>
+    <string name="dragon_boost_mipmap_title">Disable GL4ES Mipmaps</string>
+    <string name="dragon_boost_mipmap_desc">Reduces GPU memory bandwidth and texture upload lag on Mali/Adreno</string>
+    <string name="dragon_boost_skiptex_title">Skip Redundant Texture Copies (Experimental)</string>
+    <string name="dragon_boost_skiptex_desc">May speed up rendering on some GPUs (disable if textures look wrong)</string>
+
+    <string name="dragon_shrink_off">Off (Recommended)</string>
+    <string name="dragon_shrink_half">Half Resolution (Saves 75% VRAM)</string>
+    <string name="dragon_shrink_quarter">Quarter Resolution (Ultra Potato Mode)</string>
+
+    <string name="dragon_boost_cat_memory">RAM Guard, GC &amp; Thermal</string>
+    <string name="dragon_boost_memguard_title">Memory Guard (Anti-Crash)</string>
+    <string name="dragon_boost_memguard_desc">Prevents Android from killing Minecraft when free RAM is low</string>
+    <string name="dragon_boost_serialgc_title">Ultra-Low RAM GC (SerialGC)</string>
+    <string name="dragon_boost_serialgc_desc">Saves 60–120 MB of RAM on 2GB/3GB phones instead of multi-threaded GC</string>
+    <string name="dragon_boost_thermal_title">Anti-Overheat Mode</string>
+    <string name="dragon_boost_thermal_desc">Avoids locking big CPU cores so weak phones stay cool and avoid throttling</string>
+    <string name="dragon_boost_hud_title">In-Game Performance HUD</string>
+    <string name="dragon_boost_hud_desc">Shows lightweight live FPS, Free RAM, resolution %, and renderer pill</string>
+    <string name="dragon_boost_cat_personalization">Design, Controls &amp; Java</string>
+
+    <!-- In-Game Live Boot Telemetry Overlay -->
+    <string name="dragon_boot_title">Launching Minecraft…</string>
+    <string name="dragon_boot_stage_init">1. Freeing RAM &amp; preparing environment…</string>
+    <string name="dragon_boot_stage_jre">2. Starting JVM (OpenJDK)…</string>
+    <string name="dragon_boot_stage_jre_fmt">2. Starting JVM (%1$s)…</string>
+    <string name="dragon_boot_stage_gl">3. Initializing GL4ES &amp; shader cache…</string>
+    <string name="dragon_boot_stage_mc">4. Loading mods &amp; resources…</string>
+    <string name="dragon_boot_stage_assets">5. Building world &amp; opening game…</string>
+    <string name="dragon_boot_ram_fmt">Free RAM: %1$s • Res: %2$s</string>
+    <string name="dragon_boot_view_log_btn">Live Log</string>
+    <string name="dragon_boot_hide_btn">Hide Overlay</string>
+    <string name="dragon_boot_cancel_btn">Cancel Launch</string>
+
+    <!-- Smart Crash Doctor -->
+    <string name="dragon_crash_doctor_title">Smart Crash Doctor</string>
+    <string name="dragon_crash_oom_title">Out of Memory (OOM)</string>
+    <string name="dragon_crash_oom_desc">Minecraft ran out of RAM (exit code %1$d). Tap Auto-Fix to apply Potato Ultra + SerialGC and reduce heap safely.</string>
+    <string name="dragon_crash_jre_title">Incompatible Java Runtime</string>
+    <string name="dragon_crash_jre_desc">Selected JRE does not match this Minecraft/mod version (exit code %1$d). Tap Auto-Fix to match the correct JRE automatically.</string>
+    <string name="dragon_crash_mod_title">Mod Conflict or Missing Dependency</string>
+    <string name="dragon_crash_mod_desc">Game crashed due to an incompatible mod or missing dependency like Fabric API (exit code %1$d). Try disabling recent mods.</string>
+    <string name="dragon_crash_mod_named_desc">Detected crash involving mod: %1$s (exit code %2$d). Disable it in Mods Manager or install its dependencies.</string>
+    <string name="dragon_crash_gl_title">OpenGL Renderer Error</string>
+    <string name="dragon_crash_gl_desc">The graphics renderer encountered an error (exit code %1$d). Tap Auto-Fix to reset safely to GL4ES.</string>
+    <string name="dragon_crash_autofix_btn">Auto-Fix</string>
+    <string name="dragon_crash_copy_btn">Copy Report</string>
+    <string name="dragon_crash_copied_toast">Crash report copied to clipboard ✓</string>
+    <string name="dragon_crash_fixed_oom">Lowered RAM to %1$s and enabled Potato Ultra + SerialGC!</string>
+    <string name="dragon_crash_fixed_jre">Switched runtime automatically to %1$s!</string>
+    <string name="dragon_crash_fixed_jre_reset">Compatible Java %1$d will auto-install on next launch!</string>
+    <string name="dragon_crash_fixed_gl">Reset renderer safely to GL4ES!</string>
+
+    <!-- Instance Quick Actions -->
+    <string name="dragon_profile_duplicate_btn">Duplicate Instance</string>
+    <string name="dragon_profile_clean_cache_btn">Clean Instance Cache</string>
+    <string name="dragon_profile_duplicated_toast">Duplicated instance: %1$s</string>
+    <string name="dragon_profile_cache_cleaned_toast">Cleaned cache &amp; freed %1$s without touching worlds!</string>
+
+    <!-- In-Game Dragon Menu Items -->
+    <string name="dragon_ingame_switch_controls">Switch Control Preset</string>
+    <string name="dragon_ingame_toggle_hud">Toggle Dragon HUD</string>
+    <string name="dragon_ingame_clean_ram">Quick RAM Clean</string>
+    <string name="dragon_hud_on">Dragon HUD enabled</string>
+    <string name="dragon_hud_off">Dragon HUD hidden (re-enable from side menu)</string>
+    <string name="dragon_ram_cleaned_toast">Memory trimmed! Free: %1$s</string>
+
+    <!-- ============ v4.0 Master Patch Strings ============ -->
+    <string name="dragon_splash_credit">by AHMAD DRAGON • NeuroCodeX</string>
+
+    <!-- Per-Instance Isolation -->
+    <string name="dragon_profile_share_saves_title">Share worlds (saves) with .minecraft</string>
+    <string name="dragon_profile_share_saves_desc">Mods, shaders, and resource packs always stay isolated per instance</string>
+    <string name="dragon_profile_import_legacy_mods_btn">Import legacy mods into this instance (%1$d)</string>
+    <string name="dragon_profile_import_legacy_done_toast">Imported %1$d legacy mods into this instance</string>
+
+    <!-- Bento Mods Hub -->
+    <string name="dragon_hub_title">Content &amp; Mods Store</string>
+    <string name="dragon_hub_subtitle">Download mods, shaders, and resource packs isolated per instance with auto-dependencies</string>
+    <string name="dragon_hub_open_store_btn">Open Content Store</string>
+    <string name="dragon_hub_shortcut_shaders">Shaders</string>
+    <string name="dragon_hub_shortcut_packs">Resource Packs</string>
+    <string name="dragon_hub_shortcut_jar">Import .jar</string>
+    <string name="dragon_hub_badge_autodeps">Auto Deps</string>
+    <string name="dragon_hub_counts_fmt">%1$s %2$s • %3$d mods • %4$d shaders</string>
+    <string name="dragon_hub_install_pill">Install +</string>
+    <string name="dragon_hub_active_pill">Active ✓</string>
+    <string name="dragon_hub_loader_header">Install Mod Loader (1 Tap)</string>
+    <string name="dragon_loader_fabric_bento">Fastest for low-end</string>
+    <string name="dragon_loader_forge_bento">Largest mod library</string>
+    <string name="dragon_loader_optifine_bento">FPS boost &amp; zoom</string>
+    <string name="dragon_loader_quilt_bento">Modern Fabric alt</string>
+
+    <!-- Unified Content Store -->
+    <string name="dragon_store_target_fmt">Instance: %1$s</string>
+    <string name="dragon_store_pick_instance_title">Select Target Instance</string>
+    <string name="dragon_store_instance_meta_fmt">%1$s %2$s • %3$d mods • %4$d shaders</string>
+    <string name="dragon_store_tab_mods">Mods</string>
+    <string name="dragon_store_tab_shaders">Shaders</string>
+    <string name="dragon_store_tab_resourcepacks">Resource Packs</string>
+    <string name="dragon_store_tab_modpacks">Modpacks</string>
+    <string name="dragon_store_tab_installed_fmt">Installed (%1$d)</string>
+    <string name="dragon_store_search_mods">Search mods…</string>
+    <string name="dragon_store_search_shaders">Search shaders…</string>
+    <string name="dragon_store_search_packs">Search resource packs…</string>
+    <string name="dragon_store_search_modpacks">Search modpacks…</string>
+    <string name="dragon_store_search_installed">Search installed…</string>
+    <string name="dragon_store_filter_btn">Filter/Sort ▼</string>
+    <string name="dragon_store_sort_downloads">Most Downloaded</string>
+    <string name="dragon_store_sort_newest">Newest</string>
+    <string name="dragon_store_sort_fps">FPS Boost</string>
+    <string name="dragon_store_sort_lowend_shaders">Low-End Shaders</string>
+    <string name="dragon_store_toggle_all_ver">Show All Versions</string>
+    <string name="dragon_store_toggle_active_ver">Match Active Version Only</string>
+    <string name="dragon_store_vanilla_guard">This Vanilla instance cannot run mods — install Fabric or Forge</string>
+    <string name="dragon_store_shader_guard">To run shaders on this instance, install Iris + Sodium</string>
+    <string name="dragon_store_shader_guard_forge">To run shaders on this instance, install Oculus + Embeddium</string>
+    <string name="dragon_store_install_iris_btn">Install Iris (1 Tap)</string>
+    <string name="dragon_store_install_oculus_btn">Install Oculus (1 Tap)</string>
+    <string name="dragon_store_heavy_shader_warn">Requires strong GPU</string>
+    <string name="dragon_store_update_badge">Update ↑</string>
+    <string name="dragon_store_installing_deps_fmt">Installing %1$s + %2$d required deps (%3$s)…</string>
+    <string name="dragon_store_installing_item_fmt">Installing %1$s…</string>
+    <string name="dragon_store_modpack_created_toast">Created new isolated modpack instance: %1$s</string>
+    <string name="dragon_store_modpack_progress_fmt">Downloading modpack %1$s…</string>
+    <string name="dragon_store_check_updates_btn">Check Updates</string>
+    <string name="dragon_store_checking_updates">Checking updates…</string>
+    <string name="dragon_store_updates_found_fmt">%1$d updates available!</string>
+    <string name="dragon_store_update_all_btn">Update All (%1$d)</string>
+    <string name="dragon_store_no_updates">All mods up to date ✓</string>
+    <string name="dragon_store_updates_done_toast">Updated %1$d mods!</string>
+    <string name="dragon_store_export_list_btn">Share List</string>
+    <string name="dragon_store_import_btn">+ Import</string>
+    <string name="dragon_store_exported_toast">Copied %1$d mods list to clipboard ✓</string>
+    <string name="dragon_store_deleted_undo">Deleted %1$s</string>
+    <string name="dragon_store_undo_btn">Undo</string>
+    <string name="dragon_store_empty_shaders">No shaderpacks installed in this instance yet.</string>
+    <string name="dragon_store_empty_packs">No resource packs installed in this instance yet.</string>
+
+    <!-- Details Sheet -->
+    <string name="dragon_details_loading">Loading details &amp; versions…</string>
+    <string name="dragon_details_version_label">Select version:</string>
+    <string name="dragon_details_deps_label">Required dependencies (auto-installed):</string>
+    <string name="dragon_details_no_deps">No additional dependencies required</string>
+    <string name="dragon_details_gallery_label">Screenshots:</string>
+    <string name="dragon_details_size_fmt">Size: %1$s</string>
+    <string name="dragon_details_install_now">Install Now</string>
+
+    <!-- Instant Crash Doctor Missing Dependencies -->
+    <string name="dragon_crash_missing_deps_title">Missing Mod Dependencies</string>
+    <string name="dragon_crash_missing_deps_desc">Detected missing/incompatible mods during startup: %1$s\n\nTap below to auto-install the missing dependencies and restart Minecraft.</string>
+    <string name="dragon_crash_install_deps_restart_btn">Auto-Install Missing Mods &amp; Restart</string>
+    <string name="dragon_crash_installing_deps_now">Installing missing dependencies (%1$s)…</string>
+    <string name="dragon_crash_deps_fixed_restarting">Installed %1$d dependencies! Restarting game…</string>
+
+    <!-- ============ v5.0 Pro Polish & Utilities Strings ============ -->
+    <string name="dragon_crash_jvm_title">JVM Option or Memory Error</string>
+    <string name="dragon_crash_jvm_desc">JVM failed to start due to an unsupported flag or excessive RAM limit (exit %1$d). Tap Auto-Fix to clear custom JVM args and apply safe RAM.</string>
+    <string name="dragon_crash_fixed_jvm">Cleared custom JVM args and set safe RAM to %1$s!</string>
+    <string name="dragon_crash_native_title">Native Graphics Driver Crash (SIGSEGV)</string>
+    <string name="dragon_crash_native_desc">The renderer crashed in native graphics driver code (signal %1$d). Tap Auto-Fix to revert to stable GL4ES.</string>
+
+    <string name="dragon_storage_card_title">Storage &amp; Safe Cache Manager</string>
+    <string name="dragon_storage_scanning">Scanning used space…</string>
+    <string name="dragon_storage_summary_fmt">Cleanable: %1$s (Icons %2$s • Shaders %3$s • Logs %4$s • APKs %5$s)</string>
+    <string name="dragon_storage_instances_fmt">Isolated instances total: %1$s</string>
+    <string name="dragon_storage_clean_btn">Clean Safe Caches Now</string>
+    <string name="dragon_storage_cleaned_toast">Cleaned caches and freed %1$s safely without touching worlds or mods!</string>
+
+    <string name="dragon_diag_card_title">Device Diagnostics &amp; Compatibility</string>
+    <string name="dragon_diag_copy_btn">Copy Specs Report for Support</string>
+    <string name="dragon_diag_copied_toast">Device diagnostics report copied to clipboard ✓</string>
+
+    <string name="dragon_update_auto_check_title">Auto-check updates on startup</string>
+    <string name="dragon_update_auto_check_desc">Checks GitHub Releases silently every 12h without slowing startup</string>
+    <string name="dragon_update_verifying_sha">Verifying file integrity (SHA-256)…</string>
+    <string name="dragon_update_sha_mismatch">APK security verification failed! File removed — please retry.</string>
+    <string name="dragon_update_silent_found">Update %1$s available! Open Settings → About to install.</string>
+
+    <string name="dragon_perf_reset_title">Reset performance settings to defaults</string>
+    <string name="dragon_perf_reset_desc">Re-applies the optimal profile recommended for your hardware</string>
+    <string name="dragon_perf_reset_toast">Performance reset to recommended mode: %1$s</string>
+
+    <string name="dragon_profile_dup_title">Duplicate Instance</string>
+    <string name="dragon_profile_dup_settings_only">Copy settings only</string>
+    <string name="dragon_profile_dup_with_mods">Copy settings + mods &amp; packs</string>
+    <string name="dragon_profile_del_title">Delete Instance</string>
+    <string name="dragon_profile_del_msg">Remove only the profile entry, or also delete its isolated files to free space?</string>
+    <string name="dragon_profile_del_entry_only">Profile only</string>
+    <string name="dragon_profile_del_with_files">Profile &amp; files</string>
+    <string name="dragon_profile_del_freed_toast">Deleted instance and freed %1$s!</string>
+    <string name="dragon_playtime_fmt">Played: %1$s</string>
+    <string name="dragon_mods_no_profile">No active instance selected</string>
+</resources>

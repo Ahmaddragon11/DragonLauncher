@@ -60,3 +60,16 @@ docs/book
 #----
 result/
 result
+
+# --------
+# Android (DragonLauncher Mobile)
+# --------
+android/.gradle/
+android/local.properties
+android/out/
+android/**/build/
+android/**/.cxx/
+android/**/*.apk
+android/**/*.aab
+android/**/*.jks
+

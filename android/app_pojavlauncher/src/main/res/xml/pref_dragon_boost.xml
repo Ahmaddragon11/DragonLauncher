@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app2="http://schemas.android.com/apk/res-auto">
+
+    <net.kdt.pojavlaunch.prefs.BackButtonPreference/>
+
+    <PreferenceCategory android:title="@string/dragon_boost_cat_profile">
+        <Preference
+            android:key="dragon_device_summary"
+            android:persistent="false"
+            android:selectable="false"
+            android:title="@string/dragon_boost_device_title"
+            android:summary="..." />
+
+        <androidx.preference.ListPreference
+            android:key="dragon_perf_profile"
+            android:title="@string/dragon_boost_profile_title"
+            android:entries="@array/dragon_perf_profile_names"
+            android:entryValues="@array/dragon_perf_profile_values"
+            android:defaultValue="performance"
+            app2:useSimpleSummaryProvider="true" />
+
+        <Preference
+            android:key="dragon_auto_tune_now"
+            android:persistent="false"
+            android:title="@string/dragon_boost_autotune_title"
+            android:summary="@string/dragon_boost_autotune_desc" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/dragon_boost_cat_graphics">
+        <net.kdt.pojavlaunch.prefs.CustomSeekBarPreference
+            android:key="resolutionRatio"
+            android:title="@string/mcl_setting_title_resolution_scaler"
+            android:summary="@string/dragon_boost_resolution_desc"
+            app2:showSeekBarValue="true"
+            app2:selectable="false"
+            app2:min="25"
+            android:max="100"
+            app2:seekBarIncrement="5" />
+
+        <net.kdt.pojavlaunch.prefs.CustomSeekBarPreference
+            android:key="dragon_render_distance"
+            android:title="@string/dragon_boost_rd_title"
+            android:summary="@string/dragon_boost_rd_desc"
+            app2:showSeekBarValue="true"
+            app2:selectable="false"
+            app2:min="2"
+            android:max="12"
+            app2:seekBarIncrement="1" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_auto_patch_options"
+            android:defaultValue="true"
+            android:title="@string/dragon_boost_patch_options_title"
+            android:summary="@string/dragon_boost_patch_options_desc" />
+
+        <androidx.preference.ListPreference
+            android:key="dragon_gl_shrink"
+            android:title="@string/dragon_boost_shrink_title"
+            android:entries="@array/dragon_gl_shrink_names"
+            android:entryValues="@array/dragon_gl_shrink_values"
+            android:defaultValue="0"
+            app2:useSimpleSummaryProvider="true" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_gl_disable_mipmap"
+            android:defaultValue="true"
+            android:title="@string/dragon_boost_mipmap_title"
+            android:summary="@string/dragon_boost_mipmap_desc" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_gl_skip_tex_copies"
+            android:defaultValue="true"
+            android:title="@string/dragon_boost_skiptex_title"
+            android:summary="@string/dragon_boost_skiptex_desc" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/dragon_boost_cat_memory">
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_memory_guard"
+            android:defaultValue="true"
+            android:title="@string/dragon_boost_memguard_title"
+            android:summary="@string/dragon_boost_memguard_desc" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_use_serial_gc"
+            android:defaultValue="false"
+            android:title="@string/dragon_boost_serialgc_title"
+            android:summary="@string/dragon_boost_serialgc_desc" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_anti_overheat"
+            android:defaultValue="false"
+            android:title="@string/dragon_boost_thermal_title"
+            android:summary="@string/dragon_boost_thermal_desc" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            android:key="dragon_show_hud"
+            android:defaultValue="true"
+            android:title="@string/dragon_boost_hud_title"
+            android:summary="@string/dragon_boost_hud_desc" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/dragon_boost_cat_personalization">
+        <androidx.preference.ListPreference
+            android:key="dragon_theme"
+            android:title="@string/dragon_theme_title"
+            android:entries="@array/dragon_theme_names"
+            android:entryValues="@array/dragon_theme_values"
+            android:defaultValue="aurora"
+            app2:useSimpleSummaryProvider="true" />
+
+        <Preference
+            android:key="dragon_control_preset_picker"
+            android:persistent="false"
+            android:title="@string/dragon_ctrl_preset_title"
+            android:summary="..." />
+
+        <Preference
+            android:key="dragon_quick_jre_manager"
+            android:persistent="false"
+            android:title="@string/dragon_jre_manager_title"
+            android:summary="..." />
+    </PreferenceCategory>
+
+</PreferenceScreen>
