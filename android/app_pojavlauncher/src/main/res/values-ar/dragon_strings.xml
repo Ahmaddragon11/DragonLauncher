@@ -311,4 +311,93 @@
     <string name="dragon_hud_on">تم إظهار شريط أداء التنين</string>
     <string name="dragon_hud_off">تم إخفاء شريط أداء التنين (أظهره من القائمة الجانبية)</string>
     <string name="dragon_ram_cleaned_toast">تم تنظيف الذاكرة! المتاح: %1$s</string>
+
+    <!-- ============ v4.0 Master Patch Strings ============ -->
+    <!-- شاشة البدء السينمائية -->
+    <string name="dragon_splash_credit">by AHMAD DRAGON • NeuroCodeX</string>
+
+    <!-- عزل ملفات النسخ -->
+    <string name="dragon_profile_share_saves_title">مشاركة العوالم (saves) مع .minecraft</string>
+    <string name="dragon_profile_share_saves_desc">المودات والشيدرز وحزم الموارد تبقى معزولة تماماً لكل نسخة</string>
+    <string name="dragon_profile_import_legacy_mods_btn">استيراد المودات القديمة إلى هذه النسخة (%1$d)</string>
+    <string name="dragon_profile_import_legacy_done_toast">تم استيراد %1$d مود قديم إلى هذه النسخة بنجاح</string>
+
+    <!-- بوابة المودات (Bento Hub) -->
+    <string name="dragon_hub_title">متجر المحتوى والمودات</string>
+    <string name="dragon_hub_subtitle">حمّل المودات والشيدرز وحزم الموارد لكل نسخة بشكل معزول مع التبعيات التلقائية</string>
+    <string name="dragon_hub_open_store_btn">فتح متجر المحتوى</string>
+    <string name="dragon_hub_shortcut_shaders">الشيدرز</string>
+    <string name="dragon_hub_shortcut_packs">حزم الموارد</string>
+    <string name="dragon_hub_shortcut_jar">استيراد .jar</string>
+    <string name="dragon_hub_badge_autodeps">تبعيات تلقائية</string>
+    <string name="dragon_hub_counts_fmt">%1$s %2$s • %3$d مود • %4$d شيدر</string>
+    <string name="dragon_hub_install_pill">تثبيت +</string>
+    <string name="dragon_hub_active_pill">نشط ✓</string>
+    <string name="dragon_hub_loader_header">تثبيت مشغّل مودات بضغطة واحدة</string>
+    <string name="dragon_loader_fabric_bento">الأسرع للضعيفة</string>
+    <string name="dragon_loader_forge_bento">أكبر مكتبة مودات</string>
+    <string name="dragon_loader_optifine_bento">فريمات وزوم</string>
+    <string name="dragon_loader_quilt_bento">بديل حديث لـ Fabric</string>
+
+    <!-- متجر المحتوى الموحّد -->
+    <string name="dragon_store_target_fmt">النسخة: %1$s</string>
+    <string name="dragon_store_pick_instance_title">اختر النسخة المستهدفة</string>
+    <string name="dragon_store_instance_meta_fmt">%1$s %2$s • %3$d مود • %4$d شيدر</string>
+    <string name="dragon_store_tab_mods">المودات</string>
+    <string name="dragon_store_tab_shaders">الشيدرز</string>
+    <string name="dragon_store_tab_resourcepacks">حزم الموارد</string>
+    <string name="dragon_store_tab_modpacks">المودباكات</string>
+    <string name="dragon_store_tab_installed_fmt">المثبّت (%1$d)</string>
+    <string name="dragon_store_search_mods">ابحث في المودات…</string>
+    <string name="dragon_store_search_shaders">ابحث في الشيدرز…</string>
+    <string name="dragon_store_search_packs">ابحث في حزم الموارد…</string>
+    <string name="dragon_store_search_modpacks">ابحث في المودباكات…</string>
+    <string name="dragon_store_search_installed">ابحث داخل المثبّت…</string>
+    <string name="dragon_store_filter_btn">فلتر/فرز ▼</string>
+    <string name="dragon_store_sort_downloads">الأكثر تحميلاً</string>
+    <string name="dragon_store_sort_newest">الأحدث</string>
+    <string name="dragon_store_sort_fps">رفع الفريمات</string>
+    <string name="dragon_store_sort_lowend_shaders">شيدرز خفيفة (Low-End)</string>
+    <string name="dragon_store_toggle_all_ver">عرض كل الإصدارات</string>
+    <string name="dragon_store_toggle_active_ver">المتوافقة مع النسخة فقط</string>
+    <string name="dragon_store_vanilla_guard">هذه النسخة Vanilla لا تدعم المودات — ثبّت Fabric أو Forge عليها</string>
+    <string name="dragon_store_shader_guard">لتشغيل الشيدرز على هذه النسخة تحتاج Iris + Sodium</string>
+    <string name="dragon_store_shader_guard_forge">لتشغيل الشيدرز على هذه النسخة تحتاج Oculus + Embeddium</string>
+    <string name="dragon_store_install_iris_btn">تثبيت Iris بضغطة واحدة</string>
+    <string name="dragon_store_install_oculus_btn">تثبيت Oculus بضغطة واحدة</string>
+    <string name="dragon_store_heavy_shader_warn">يتطلب جهازاً قوياً</string>
+    <string name="dragon_store_update_badge">تحديث ↑</string>
+    <string name="dragon_store_installing_deps_fmt">جاري تثبيت %1$s + %2$d مكتبة مطلوبة (%3$s)…</string>
+    <string name="dragon_store_installing_item_fmt">جاري تثبيت %1$s…</string>
+    <string name="dragon_store_modpack_created_toast">تم إنشاء نسخة معزولة جديدة للمودباك: %1$s</string>
+    <string name="dragon_store_modpack_progress_fmt">جاري تنزيل المودباك %1$s…</string>
+    <string name="dragon_store_check_updates_btn">التحقق من التحديثات</string>
+    <string name="dragon_store_checking_updates">جاري فحص التحديثات…</string>
+    <string name="dragon_store_updates_found_fmt">يتوفر %1$d تحديث!</string>
+    <string name="dragon_store_update_all_btn">تحديث الكل (%1$d)</string>
+    <string name="dragon_store_no_updates">جميع المودات محدّثة ✓</string>
+    <string name="dragon_store_updates_done_toast">تم تحديث %1$d مود بنجاح!</string>
+    <string name="dragon_store_export_list_btn">مشاركة القائمة</string>
+    <string name="dragon_store_import_btn">+ استيراد</string>
+    <string name="dragon_store_exported_toast">تم نسخ قائمة المودات (%1$d) إلى الحافظة ✓</string>
+    <string name="dragon_store_deleted_undo">تم حذف %1$s</string>
+    <string name="dragon_store_undo_btn">تراجع</string>
+    <string name="dragon_store_empty_shaders">لا توجد شيدرز مثبّتة في هذه النسخة بعد.</string>
+    <string name="dragon_store_empty_packs">لا توجد حزم موارد مثبّتة في هذه النسخة بعد.</string>
+
+    <!-- نافذة تفاصيل المحتوى -->
+    <string name="dragon_details_loading">جاري تحميل التفاصيل والإصدارات…</string>
+    <string name="dragon_details_version_label">اختر الإصدار:</string>
+    <string name="dragon_details_deps_label">التبعيات المطلوبة (تُثبّت تلقائياً):</string>
+    <string name="dragon_details_no_deps">لا يتطلب مكتبات إضافية</string>
+    <string name="dragon_details_gallery_label">لقطات الشاشة:</string>
+    <string name="dragon_details_size_fmt">الحجم: %1$s</string>
+    <string name="dragon_details_install_now">تثبيت الآن</string>
+
+    <!-- طبيب الأعطال الفوري لنقص التبعيات -->
+    <string name="dragon_crash_missing_deps_title">نقص في مكتبات التشغيل (Mods)</string>
+    <string name="dragon_crash_missing_deps_desc">رُصد خطأ توافق أو مكتبات ناقصة أثناء الإقلاع: %1$s\n\nاضغط أدناه لتثبيت المكتبات المطلوبة تلقائياً وإعادة تشغيل اللعبة فوراً.</string>
+    <string name="dragon_crash_install_deps_restart_btn">تثبيت المكتبات الناقصة تلقائياً وإعادة التشغيل</string>
+    <string name="dragon_crash_installing_deps_now">جاري تثبيت المكتبات الناقصة (%1$s)…</string>
+    <string name="dragon_crash_deps_fixed_restarting">تم تثبيت %1$d مكتبة! جاري إعادة تشغيل اللعبة…</string>
 </resources>

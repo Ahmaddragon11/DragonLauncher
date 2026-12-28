@@ -55,7 +55,7 @@ jobs:
             echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=v1.1.0-mobile" >> "$GITHUB_OUTPUT"
+            echo "tag=v1.2.0-mobile" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -96,13 +96,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — محرك الإقلاع الصاروخي + CurseForge + التحديث التلقائي)"
+          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — عزل النسخ + المتجر الموحّد + التبعيات التلقائية + شاشة البدء)"
           make_latest: false
           files: android/out/*
           body: |
-            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (v2 Surgical Performance & UX Overhaul)
+            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (v4.0 Master Patch)
 
-            تحديث جراحي ضخم يعالج كل أعطال التشغيل والأداء والمظهر المرصودة على الأجهزة الضعيفة (2GB RAM)، ويضيف تسريع الإقلاع الحقيقي، التحميل اللانهائي للمودات، متجر CurseForge، التحديث التلقائي من GitHub، وطبيب الأعطال الذكي!
+            تحديث معماري ضخم يعزل ملفات كل نسخة نهائياً، ويوحّد متجر المحتوى (مودات، شيدرز، حزم موارد، مودباكات)، ويضيف التثبيت التلقائي للتبعيات، وكاشف نقص المكتبات الحيّ، وشاشة البدء السينمائية الخفيفة، وإصلاحاً جذرياً لظهور أزرار التحكم، وبوابة Bento الجديدة للمودات!
 
             ### 📦 اختر النسخة المناسبة لهاتفك (Signed APKs)
 
@@ -112,14 +112,13 @@ jobs:
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة |
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (Android 5.0+ / 2GB RAM) |
 
-            ### 🚀 أبرز التحديثات والإصلاحات في ${{ steps.meta.outputs.tag }}
-            - **🕹️ استرجاع أزرار التحكم داخل اللعبة + عداد FPS حقيقي**: إصلاح ترتيب `SurfaceView` لمنع إخفاء أزرار اللعب، وإعادة تصميم شريط `Dragon HUD` بخلفية عالية التباين (`#B30B0F17`) وعداد **FPS** حي من OpenGL مع إمكانية السحب والإخفاء بالضغط المطوّل.
-            - **⚡ محرك تسريع الإقلاع الصاروخي (القضاء على الشاشة السوداء الطويلة)**: حقن `-XX:TieredStopAtLevel=1` و`-XX:+UseSerialGC` و`-Xms128M`، تخزين بصمة التحقق من الأصول (`version_verified.stamp`)، تفريغ رام اللانشر قبل الإطلاق، كاش شيدرز GL4ES دائم على القرص، **حزمة تسريع الإقلاع بضغطة واحدة (`ModernFix` / `LazyDFU` + `FerriteCore` + `Lithium` + `Sodium`)**، وشاشة إقلاع حيّة بـ 5 مراحل تختفي فور رسم أول إطار.
-            - **🎯 إصلاح انفصال وضع الأداء + Auto-JRE Matcher**: تطبيق وضع `بطاطا خارق` (`55%` / `-70%`) فوراً عبر كل الشاشات وعملية اللعبة `:game`، ومطابقة تلقائية لإصدار الجافا (`<=1.16.5 → JRE 8`، `1.17–1.20.4 → JRE 17`، `>=1.20.5 → JRE 21`).
-            - **🧩 متجر المودات المزدوج (Modrinth + CurseForge + تمرير لا نهائي)**: إزالة حاجز الـ 20 موداً عبر Pagination حقيقية، إضافة `CurseForge` مع شارات `MR`/`CF`، فلترة تلقائية حسب إصدار اللعبة، تثبيت تلقائي للمتطلبات (`Fabric API`)، وزر تفعيل/تعطيل لكل مود مثبّت.
-            - **🔄 قسم حول التطبيق والمطور + التحديث التلقائي من GitHub**: بيانات المطور **AHMAD DRAGON (فريق NeuroCodeX)**، رابط تيليجرام ومستودع GitHub، وتحقق وتحميل وتثبيت تلقائي لملفات `.apk` الجديدة مع طلب إعادة التشغيل.
-            - **🩺 طبيب الأعطال الذكي + مؤشر صحة الرام + إجراءات النسخ**: تشخيص تلقائي لآخر 40 سطراً من السجل مع زر **إصلاح تلقائي**، مؤشر أمان الرام (أخضر/برتقالي/أحمر)، ومضاعفة النسخة وتنظيف الكاش دون المساس بالعوالم.
-            - **📱 وضع ملء الشاشة التفاعلي (Immersive Fullscreen) وإصلاح 18 عيباً بصرياً**: استعادة ~20% من مساحة الشاشة بإخفاء الأشرطة السوداء لأندرويد، توحيد الأرقام الغربية (`0–9`)، وإعادة تصميم شاشة `حدد إصدارات` و**محرر الأزرار المرئي**.
+            ### 🚀 أبرز الترقيات والإصلاحات في ${{ steps.meta.outputs.tag }}
+            - **🗂️ عزل ملفات كل نسخة تلقائياً (`Per-Instance Isolation`)**: مجلد مستقل لكل نسخة (`instances/<id>/`) يضم `mods/` و`shaderpacks/` و`resourcepacks/` و`saves/` و`config/` مع تمرير `--gameDir`، وخيار مشاركة العوالم، واستيراد المودات القديمة من `.minecraft/mods/` دون حذفها.
+            - **🛍️ متجر المحتوى الموحّد (مودات • شيدرز • حزم موارد • مودباكات)**: شريطان أفقيان منظمان مع **مُحدِّد النسخة المستهدفة** في الأعلى، وحارس Vanilla (`تثبيت Fabric`) وحارس الشيدرز (`تثبيت Iris/Oculus بضغطة واحدة`)، وفلتر **شيدرز خفيفة (`Low-End`)**، ونافذة تفاصيل من عمودين (لقطات الشاشة + مُختار الإصدارات + التبعيات + الحجم)، وفحص تحديثات المودات عبر SHA-1 مع **`تحديث الكل`**، وتصدير القائمة، وشريط التراجع عند الحذف.
+            - **🔗 المحرّك التلقائي لتبعيات المودات + كاشف نقص المكتبات الحيّ**: تثبيت عودي للتبعيات الإجبارية من **Modrinth** و**CurseForge**، ومراقبة حيّة لـ `latestlog.txt` كل `400ms` لرصد `Mod resolution failed` وإظهار زر **`تثبيت المكتبات الناقصة تلقائياً وإعادة التشغيل`**.
+            - **✨ شاشة بدء تشغيل سينمائية خفيفة (`~1.2s`)**: أنيميشن Hardware-Accelerated ناعم بـ `AnimatorSet` و`VectorDrawable` دون Lottie وبلا ومضة بيضاء (دعم Android 12+ SplashScreen).
+            - **🕹️ الإصلاح الجذري لاختفاء أزرار التحكم**: فحص صلاحية JSON وتوليد تخطيط افتراضي كامل برمجياً عند التلف أو الفراغ، والتحميل بعد القياس (`post`), وترتيب الطبقات (`bringToFront`), وإصلاح القائمة الجانبية لمحرر الأزرار داخل `ScrollView` مع أيقونة `☰` واضحة.
+            - **🧩 بوابة Bento الجديدة للمودات + شريط تليميتري داكن**: تصميم أفقي ببطاقة Hero عريضة + 4 بطاقات مشغّلات في صف واحد (`Fabric`, `Forge`, `OptiFine`, `Quilt`)، وتحسين شاشة **إنشاء ملف شخصي جديد** بأيقونات واضحة، وتوحيد خلفية شريط التليميتري العالية التباين **`#CC0A0F1A`**.
 
             *Built with DragonLauncher (GPL-3.0) by AHMAD DRAGON (NeuroCodeX). Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
         env:

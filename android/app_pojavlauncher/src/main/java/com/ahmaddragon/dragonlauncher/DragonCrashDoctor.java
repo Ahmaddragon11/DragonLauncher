@@ -196,6 +196,35 @@ public final class DragonCrashDoctor {
         return null;
     }
 
+    private static final Pattern INSTALL_DEP_PATTERN = Pattern.compile(
+            "(?:Install\\s+([a-z0-9_\\-]+)|requires\\s+[^\\n]*?\\bof\\s+([a-z0-9_\\-]+)|Missing\\s+or\\s+unsupported\\s+mandatory\\s+dependencies:[^\\n]*?([a-z0-9_\\-]+))",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    /**
+     * Parses missing library/mod IDs from Fabric/Quilt/Forge resolution errors
+     * (e.g. "- Install fabric-api, version 0.90.0 or later.").
+     */
+    @NonNull
+    public static List<String> extractMissingModIds(@NonNull String logText) {
+        List<String> ids = new ArrayList<>();
+        Matcher m = INSTALL_DEP_PATTERN.matcher(logText);
+        while (m.find()) {
+            for (int g = 1; g <= m.groupCount(); g++) {
+                String raw = m.group(g);
+                if (raw == null || raw.trim().isEmpty()) continue;
+                String id = raw.trim().toLowerCase(Locale.US);
+                if (id.equals("minecraft") || id.equals("java") || id.equals("fabricloader")
+                        || id.equals("any") || id.equals("version") || id.equals("the")
+                        || id.length() < 3) {
+                    continue;
+                }
+                if (!ids.contains(id)) ids.add(id);
+            }
+        }
+        return ids;
+    }
+
     /**
      * Applies automated recovery based on detected crash cause.
      */
@@ -276,7 +305,33 @@ public final class DragonCrashDoctor {
                 })
                 .setNegativeButton(android.R.string.ok, null);
 
-        if (diag.canAutoFix) {
+        List<String> missingIds = (diag.causeType == CAUSE_MOD_CONFLICT) ? extractMissingModIds(diag.tailSnippet) : new ArrayList<>();
+        if (!missingIds.isEmpty()) {
+            b.setPositiveButton(R.string.dragon_crash_install_deps_restart_btn, (d, w) -> {
+                Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
+                        R.string.dragon_crash_installing_deps_now, BiDiUtils.ltr(String.join(", ", missingIds)))),
+                        Toast.LENGTH_LONG).show();
+                net.kdt.pojavlaunch.PojavApplication.sExecutorService.execute(() -> {
+                    LauncherProfiles.load();
+                    MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
+                    String mcVer = DragonInstanceManager.detectMcVersion(prof.lastVersionId);
+                    String loader = DragonInstanceManager.detectLoader(prof.lastVersionId);
+                    File modsDir = DragonInstanceManager.getContentDir(prof, ModStoreRepository.TYPE_MOD);
+                    List<String> installed = ModDependencyResolver.installMissingByModIds(missingIds, mcVer, loader, modsDir);
+                    activity.runOnUiThread(() -> {
+                        Toast.makeText(activity, BiDiUtils.isolate(activity.getString(
+                                R.string.dragon_crash_deps_fixed_restarting, installed.size())),
+                                Toast.LENGTH_LONG).show();
+                        android.content.Intent launch = activity.getPackageManager()
+                                .getLaunchIntentForPackage(activity.getPackageName());
+                        if (launch != null) {
+                            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                            activity.startActivity(launch);
+                        }
+                    });
+                });
+            });
+        } else if (diag.canAutoFix) {
             b.setPositiveButton(R.string.dragon_crash_autofix_btn, (d, w) -> applyAutoFix(activity, diag));
         } else {
             b.setPositiveButton(R.string.main_share_logs, (d, w) -> Tools.shareLog(activity));

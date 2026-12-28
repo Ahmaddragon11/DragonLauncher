@@ -126,6 +126,33 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
         loadValues(LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, ""), view.getContext());
 
+        // Per-Instance Isolation: Shared Saves Switch & Legacy Mods Import
+        androidx.appcompat.widget.SwitchCompat shareSavesSwitch = view.findViewById(R.id.vprof_editor_share_saves_switch);
+        if (shareSavesSwitch != null && mTempProfile != null) {
+            shareSavesSwitch.setChecked(mTempProfile.shareSaves);
+            shareSavesSwitch.setOnCheckedChangeListener((btn, checked) -> {
+                mTempProfile.shareSaves = checked;
+            });
+        }
+        View importLegacyBtn = view.findViewById(R.id.vprof_editor_import_legacy_btn);
+        TextView importLegacyText = view.findViewById(R.id.vprof_editor_import_legacy_text);
+        int legacyCount = com.ahmaddragon.dragonlauncher.DragonInstanceManager.countLegacyMods();
+        if (importLegacyBtn != null && legacyCount > 0) {
+            importLegacyBtn.setVisibility(View.VISIBLE);
+            if (importLegacyText != null) {
+                importLegacyText.setText(com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                        getString(R.string.dragon_profile_import_legacy_mods_btn, legacyCount)));
+            }
+            importLegacyBtn.setOnClickListener(v -> {
+                com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
+                int copied = com.ahmaddragon.dragonlauncher.DragonInstanceManager.importLegacyMods(mTempProfile);
+                android.widget.Toast.makeText(requireContext(),
+                        com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                                getString(R.string.dragon_profile_import_legacy_done_toast, copied)),
+                        android.widget.Toast.LENGTH_LONG).show();
+            });
+        }
+
         // Instance Quick Actions: Duplicate Instance & Clean Instance Cache
         com.ahmaddragon.dragonlauncher.DragonThemeManager.Palette p =
                 com.ahmaddragon.dragonlauncher.DragonThemeManager.getPalette();
@@ -155,6 +182,9 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         if (baseName.isEmpty()) baseName = copy.lastVersionId != null ? copy.lastVersionId : "Instance";
         copy.name = baseName + " (Copy)";
         String newKey = LauncherProfiles.getFreeProfileKey();
+        copy.instanceId = null;
+        copy.gameDir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.createNewIsolatedGameDir(newKey, copy.name);
+        copy.instanceId = com.ahmaddragon.dragonlauncher.DragonInstanceManager.sanitizeInstanceId(newKey.substring(0, 8));
         LauncherProfiles.mainProfileJson.profiles.put(newKey, copy);
         LauncherProfiles.write();
         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, newKey);
@@ -329,6 +359,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
 
         LauncherProfiles.mainProfileJson.profiles.put(mProfileKey, mTempProfile);
+        com.ahmaddragon.dragonlauncher.DragonInstanceManager.ensureProfileIsolated(mProfileKey, mTempProfile);
         LauncherProfiles.write();
         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, mProfileKey);
     }

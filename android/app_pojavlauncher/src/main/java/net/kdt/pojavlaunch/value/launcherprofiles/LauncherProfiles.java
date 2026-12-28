@@ -45,6 +45,12 @@ public class LauncherProfiles {
         if(normalizeProfileIds(mainProfileJson)){
             write();
             load();
+            return;
+        }
+
+        // Enforce per-instance isolation (./instances/<id>/) with mods, shaderpacks, resourcepacks, saves, config
+        if (com.ahmaddragon.dragonlauncher.DragonInstanceManager.ensureAllInstancesIsolated()) {
+            write();
         }
     }
 

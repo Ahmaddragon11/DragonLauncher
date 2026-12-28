@@ -119,7 +119,8 @@ public class ControlLayout extends FrameLayout {
 			if(mModifiable) drawer.areButtonsVisible = true;
 		}
 
-		mLayout.scaledAt = LauncherPreferences.PREF_BUTTONSIZE;
+		mLayout.scaledAt = (LauncherPreferences.PREF_BUTTONSIZE > 1f && !Float.isNaN(LauncherPreferences.PREF_BUTTONSIZE))
+				? LauncherPreferences.PREF_BUTTONSIZE : 100f;
 
 		setModified(sanitizedModified);
 		mButtons = null;
@@ -230,10 +231,6 @@ public class ControlLayout extends FrameLayout {
 		for(ControlInterface button : getButtonChildren()){
 			removeView(button.getControlView());
 		}
-
-		System.gc();
-		//i wanna be sure that all the removed Views will be removed after a reload
-		//because if frames will slowly go down after many control changes it will be warm and bad
 	}
 
 	public void saveLayout(String path) throws Exception {
@@ -248,11 +245,16 @@ public class ControlLayout extends FrameLayout {
 
 	public void ensureControlsVisible() {
 		setVisibility(View.VISIBLE);
+		setAlpha(1.0f);
 		mControlVisible = true;
 		setControlVisible(true);
+		bringToFront();
 	}
 
 	public float getLayoutScale(){
+		if (mLayout == null || mLayout.scaledAt <= 1f || Float.isNaN(mLayout.scaledAt)) {
+			return 100f;
+		}
 		return mLayout.scaledAt;
 	}
 

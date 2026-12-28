@@ -542,7 +542,7 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- =========================================================================
-         TAB 1: MODS HUB — TWO-PANE SPLIT (52% Start Gateways / 48% End Loaders)
+         TAB 1: BRAND-NEW HORIZONTAL BENTO MODS HUB (Row 1: 46% Hero / Row 2: 48% 4-Col Loaders)
          ========================================================================= -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/tab_content_mods"
@@ -554,330 +554,38 @@
         android:paddingBottom="8dp"
         android:visibility="gone">
 
-        <androidx.constraintlayout.widget.Guideline
-            android:id="@+id/mods_split_guide"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.52" />
-
-        <!-- START PANE (52%): 3 Clean Gateway Cards with Trailing Arrow -->
+        <!-- ROW 1 (~46% height): Full-Width Hero Bento Card -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/card_open_mods_manager"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:layout_marginEnd="10dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginBottom="10dp"
             android:background="@drawable/dragon_card_bg"
             android:clickable="true"
             android:focusable="true"
-            android:padding="11dp"
-            app:layout_constraintBottom_toTopOf="@id/btn_browse_modpacks"
-            app:layout_constraintEnd_toStartOf="@id/mods_split_guide"
+            android:padding="13dp"
+            app:layout_constraintBottom_toTopOf="@id/mods_loaders_header"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintVertical_weight="1.22">
+            app:layout_constraintVertical_weight="0.48">
 
-            <ImageView
-                android:id="@+id/icon_mods_hub_store"
-                android:layout_width="21dp"
-                android:layout_height="21dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_mods"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/accent_primary" />
-
-            <TextView
-                android:id="@+id/title_mods_hub_store"
-                android:layout_width="0dp"
+            <androidx.constraintlayout.widget.Guideline
+                android:id="@+id/bento_hero_guide"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/dragon_mods_hero_title"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_primary_95"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                app:layout_constraintBottom_toBottomOf="@id/icon_mods_hub_store"
-                app:layout_constraintEnd_toStartOf="@id/arrow_mods_hub_store"
-                app:layout_constraintStart_toEndOf="@id/icon_mods_hub_store"
-                app:layout_constraintTop_toTopOf="@id/icon_mods_hub_store" />
+                android:orientation="vertical"
+                app:layout_constraintGuide_percent="0.58" />
 
-            <ImageView
-                android:id="@+id/arrow_mods_hub_store"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_chevron_end"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/text_secondary_65" />
-
-            <!-- Separate Modrinth, CurseForge & JAR Badges (No Broken Parens!) -->
+            <!-- START SIDE: Cube Icon + Title + Active Instance Counts Pill + Clean Subtitle + Badges -->
             <LinearLayout
-                android:id="@+id/mods_store_badges_row"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="horizontal"
-                app:layout_constraintEnd_toStartOf="@id/arrow_mods_hub_store"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/icon_mods_hub_store">
-
-                <TextView
-                    android:id="@+id/badge_mods_modrinth"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/dragon_badge_bg"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="Modrinth"
-                    android:textColor="@color/dragon_emerald"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/badge_mods_curseforge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:background="@drawable/dragon_badge_bg"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="CurseForge"
-                    android:textColor="#F97316"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/badge_mods_jar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:background="@drawable/dragon_badge_bg"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="2dp"
-                    android:text="JAR"
-                    android:textColor="@color/accent_primary"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/sub_mods_hub_store"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.15"
-                android:maxLines="2"
-                android:text="@string/dragon_mods_hero_sub"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_secondary_65"
-                android:textSize="11.5sp"
-                app:layout_constraintEnd_toStartOf="@id/arrow_mods_hub_store"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/mods_store_badges_row" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
-
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/btn_browse_modpacks"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_marginEnd="10dp"
-            android:layout_marginBottom="8dp"
-            android:background="@drawable/dragon_card_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:padding="11dp"
-            app:layout_constraintBottom_toTopOf="@id/install_jar_button"
-            app:layout_constraintEnd_toStartOf="@id/mods_split_guide"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/card_open_mods_manager"
-            app:layout_constraintVertical_weight="0.92">
-
-            <ImageView
-                android:id="@+id/icon_modpacks"
-                android:layout_width="21dp"
-                android:layout_height="21dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_package"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/dragon_amber" />
-
-            <TextView
-                android:id="@+id/title_modpacks"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/dragon_modpacks_title"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_primary_95"
-                android:textSize="13.5sp"
-                android:textStyle="bold"
-                app:layout_constraintBottom_toTopOf="@id/sub_modpacks"
-                app:layout_constraintEnd_toStartOf="@id/arrow_modpacks"
-                app:layout_constraintStart_toEndOf="@id/icon_modpacks"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintVertical_chainStyle="packed" />
-
-            <TextView
-                android:id="@+id/sub_modpacks"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="2dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.12"
-                android:maxLines="2"
-                android:text="@string/dragon_modpacks_sub"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_secondary_65"
-                android:textSize="11sp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/arrow_modpacks"
-                app:layout_constraintStart_toEndOf="@id/icon_modpacks"
-                app:layout_constraintTop_toBottomOf="@id/title_modpacks" />
-
-            <ImageView
-                android:id="@+id/arrow_modpacks"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_chevron_end"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/text_secondary_65" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
-
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/install_jar_button"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_marginEnd="10dp"
-            android:background="@drawable/dragon_card_bg"
-            android:clickable="true"
-            android:focusable="true"
-            android:padding="11dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/mods_split_guide"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btn_browse_modpacks"
-            app:layout_constraintVertical_weight="0.92">
-
-            <ImageView
-                android:id="@+id/icon_install_jar"
-                android:layout_width="21dp"
-                android:layout_height="21dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_download"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/dragon_emerald" />
-
-            <TextView
-                android:id="@+id/title_install_jar"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/dragon_run_installer_title"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_primary_95"
-                android:textSize="13.5sp"
-                android:textStyle="bold"
-                app:layout_constraintBottom_toTopOf="@id/sub_install_jar"
-                app:layout_constraintEnd_toStartOf="@id/arrow_install_jar"
-                app:layout_constraintStart_toEndOf="@id/icon_install_jar"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintVertical_chainStyle="packed" />
-
-            <TextView
-                android:id="@+id/sub_install_jar"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginTop="2dp"
-                android:layout_marginEnd="8dp"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.12"
-                android:maxLines="2"
-                android:text="@string/dragon_run_installer_sub"
-                android:textAlignment="viewStart"
-                android:textColor="@color/text_secondary_65"
-                android:textSize="11sp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/arrow_install_jar"
-                app:layout_constraintStart_toEndOf="@id/icon_install_jar"
-                app:layout_constraintTop_toBottomOf="@id/title_install_jar" />
-
-            <ImageView
-                android:id="@+id/arrow_install_jar"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_dragon_chevron_end"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="@color/text_secondary_65" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
-
-        <!-- END PANE (48%): Pixel-Equal 2x2 Modloader Grid — Zero Vertical Clipping! -->
-        <TextView
-            android:id="@+id/mods_loaders_header"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:text="@string/dragon_section_loaders"
-            android:textAlignment="viewStart"
-            android:textColor="@color/text_secondary_65"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/mods_split_guide"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/mods_loaders_grid"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_marginTop="7dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/mods_split_guide"
-            app:layout_constraintTop_toBottomOf="@id/mods_loaders_header">
-
-            <!-- Fabric -->
-            <LinearLayout
-                android:id="@+id/btn_install_fabric"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:layout_marginEnd="6dp"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/dragon_card_bg"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="start|center_vertical"
+                android:layout_marginEnd="12dp"
+                android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:padding="10dp"
-                app:layout_constraintBottom_toTopOf="@id/btn_install_optifine"
-                app:layout_constraintEnd_toStartOf="@id/btn_install_forge"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/bento_hero_guide"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
 
@@ -887,232 +595,475 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
+                    <ImageView
+                        android:id="@+id/icon_mods_hub_store"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dragon_mods"
+                        app:tint="@color/accent_primary" />
+
                     <TextView
-                        android:id="@+id/badge_loader_fabric"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:gravity="center"
-                        android:text="F"
-                        android:textColor="@color/dragon_emerald"
-                        android:textSize="11.5sp"
+                        android:id="@+id/title_mods_hub_store"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dragon_hub_title"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:id="@+id/bento_active_instance_pill"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        android:layout_weight="1"
+                        android:background="@drawable/dragon_badge_bg"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Fabric"
-                        android:textAlignment="viewStart"
-                        android:textColor="@color/dragon_emerald"
-                        android:textSize="14.5sp"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="2dp"
+                        android:textColor="@color/accent_primary"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
                 <TextView
-                    android:id="@+id/sub_loader_fabric"
+                    android:id="@+id/sub_mods_hub_store"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="7dp"
                     android:ellipsize="end"
-                    android:gravity="start"
-                    android:lineSpacingMultiplier="1.12"
+                    android:lineSpacingMultiplier="1.15"
                     android:maxLines="2"
-                    android:text="@string/dragon_loader_fabric_sub"
+                    android:text="@string/dragon_hub_subtitle"
                     android:textAlignment="viewStart"
                     android:textColor="@color/text_secondary_65"
                     android:textSize="11.5sp" />
+
+                <LinearLayout
+                    android:id="@+id/mods_store_badges_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/badge_mods_modrinth"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="2dp"
+                        android:text="Modrinth"
+                        android:textColor="@color/dragon_emerald"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/badge_mods_curseforge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="2dp"
+                        android:text="CurseForge"
+                        android:textColor="#F97316"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/badge_mods_autodeps"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/dragon_hub_badge_autodeps"
+                        android:textColor="@color/accent_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- END SIDE: Primary CTA + 3 Clean Shortcut Buttons -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@id/bento_hero_guide"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <LinearLayout
+                    android:id="@+id/btn_open_content_store"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
+
+                    <ImageView
+                        android:id="@+id/icon_open_content_store"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dragon_mods"
+                        app:tint="#04131C" />
+
+                    <TextView
+                        android:id="@+id/text_open_content_store"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dragon_hub_open_store_btn"
+                        android:textColor="#04131C"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_shortcut_shaders"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/dragon_hub_shortcut_shaders"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_shortcut_packs"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1.15"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/dragon_hub_shortcut_packs"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/install_jar_button"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1.05"
+                        android:clickable="true"
+                        android:ellipsize="end"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingHorizontal="6dp"
+                        android:text="@string/dragon_hub_shortcut_jar"
+                        android:textColor="@color/dragon_emerald"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- ROW 2 (~48% height): Section Title + 4 Equal-Height Loaders in ONE Horizontal Row -->
+        <TextView
+            android:id="@+id/mods_loaders_header"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="@string/dragon_hub_loader_header"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text_secondary_65"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/mods_loaders_row"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/card_open_mods_manager" />
+
+        <LinearLayout
+            android:id="@+id/mods_loaders_row"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/mods_loaders_header"
+            app:layout_constraintVertical_weight="0.48">
+
+            <!-- Fabric -->
+            <LinearLayout
+                android:id="@+id/btn_install_fabric"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/dragon_card_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <TextView
+                    android:id="@+id/badge_loader_fabric"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:text="F"
+                    android:textColor="@color/dragon_emerald"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:maxLines="1"
+                    android:text="Fabric"
+                    android:textColor="@color/dragon_emerald"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/dragon_loader_fabric_bento"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/pill_state_fabric"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/dragon_hub_install_pill"
+                    android:textColor="@color/dragon_emerald"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- Forge -->
             <LinearLayout
                 android:id="@+id/btn_install_forge"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginBottom="8dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
                 android:background="@drawable/dragon_card_bg"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="start|center_vertical"
+                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="10dp"
-                app:layout_constraintBottom_toTopOf="@id/btn_install_quilt"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toEndOf="@id/btn_install_fabric"
-                app:layout_constraintTop_toTopOf="parent">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/badge_loader_forge"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:gravity="center"
-                        android:text="FG"
-                        android:textColor="@color/dragon_amber"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Forge"
-                        android:textAlignment="viewStart"
-                        android:textColor="@color/dragon_amber"
-                        android:textSize="14.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                android:padding="10dp">
 
                 <TextView
-                    android:id="@+id/sub_loader_forge"
-                    android:layout_width="match_parent"
+                    android:id="@+id/badge_loader_forge"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:text="FG"
+                    android:textColor="@color/dragon_amber"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:maxLines="1"
+                    android:text="Forge"
+                    android:textColor="@color/dragon_amber"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
-                    android:gravity="start"
-                    android:lineSpacingMultiplier="1.12"
-                    android:maxLines="2"
-                    android:text="@string/dragon_loader_forge_sub"
-                    android:textAlignment="viewStart"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/dragon_loader_forge_bento"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="11.5sp" />
+                    android:textSize="10.5sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/pill_state_forge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/dragon_hub_install_pill"
+                    android:textColor="@color/dragon_amber"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- OptiFine -->
             <LinearLayout
                 android:id="@+id/btn_install_optifine"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
+                android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
+                android:layout_weight="1"
                 android:background="@drawable/dragon_card_bg"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="start|center_vertical"
+                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="10dp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/btn_install_quilt"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/btn_install_fabric">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/badge_loader_optifine"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:gravity="center"
-                        android:text="OF"
-                        android:textColor="@color/dragon_cyan"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="OptiFine"
-                        android:textAlignment="viewStart"
-                        android:textColor="@color/dragon_cyan"
-                        android:textSize="14.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                android:padding="10dp">
 
                 <TextView
-                    android:id="@+id/sub_loader_optifine"
-                    android:layout_width="match_parent"
+                    android:id="@+id/badge_loader_optifine"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:text="OF"
+                    android:textColor="@color/dragon_cyan"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:maxLines="1"
+                    android:text="OptiFine"
+                    android:textColor="@color/dragon_cyan"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
-                    android:gravity="start"
-                    android:lineSpacingMultiplier="1.12"
-                    android:maxLines="2"
-                    android:text="@string/dragon_loader_optifine_sub"
-                    android:textAlignment="viewStart"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/dragon_loader_optifine_bento"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="11.5sp" />
+                    android:textSize="10.5sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/pill_state_optifine"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/dragon_hub_install_pill"
+                    android:textColor="@color/dragon_cyan"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <!-- Quilt -->
             <LinearLayout
                 android:id="@+id/btn_install_quilt"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
                 android:background="@drawable/dragon_card_bg"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="start|center_vertical"
+                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="10dp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toEndOf="@id/btn_install_optifine"
-                app:layout_constraintTop_toBottomOf="@id/btn_install_forge">
+                android:padding="10dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/badge_loader_quilt"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:text="Q"
+                    android:textColor="@color/dragon_purple"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/badge_loader_quilt"
-                        android:layout_width="26dp"
-                        android:layout_height="26dp"
-                        android:gravity="center"
-                        android:text="Q"
-                        android:textColor="@color/dragon_purple"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Quilt"
-                        android:textAlignment="viewStart"
-                        android:textColor="@color/dragon_purple"
-                        android:textSize="14.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                    android:layout_marginTop="6dp"
+                    android:maxLines="1"
+                    android:text="Quilt"
+                    android:textColor="@color/dragon_purple"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/sub_loader_quilt"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="2dp"
                     android:ellipsize="end"
-                    android:gravity="start"
-                    android:lineSpacingMultiplier="1.12"
-                    android:maxLines="2"
-                    android:text="@string/dragon_loader_quilt_sub"
-                    android:textAlignment="viewStart"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/dragon_loader_quilt_bento"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="11.5sp" />
+                    android:textSize="10.5sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/pill_state_quilt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/dragon_hub_install_pill"
+                    android:textColor="@color/dragon_purple"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
             </LinearLayout>
-        </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- =========================================================================

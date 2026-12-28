@@ -7,9 +7,10 @@
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
     android:background="@drawable/dragon_card_bg"
-    android:padding="10dp">
+    android:clickable="true"
+    android:focusable="true"
+    android:padding="9dp">
 
-    <!-- 44dp x 44dp Rounded Mod Icon on Start (Right in RTL) -->
     <ImageView
         android:id="@+id/mod_store_icon"
         android:layout_width="44dp"
@@ -23,13 +24,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Title + Source Badge (MR Green / CF Orange) -->
     <LinearLayout
         android:id="@+id/mod_store_title_row"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="9dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         app:layout_constraintEnd_toStartOf="@id/mod_store_install_btn"
@@ -40,7 +40,7 @@
             android:id="@+id/mod_store_source_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="5dp"
             android:paddingHorizontal="5dp"
             android:paddingVertical="1dp"
             android:text="MR"
@@ -58,48 +58,68 @@
             android:textAlignment="viewStart"
             android:textColor="@color/text_primary_95"
             android:textDirection="ltr"
-            android:textSize="13sp"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- English Mod Description with Clean LTR Direction -->
     <TextView
         android:id="@+id/mod_store_desc"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="9dp"
         android:layout_marginTop="2dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="6dp"
         android:ellipsize="end"
         android:lineSpacingMultiplier="1.12"
         android:maxLines="2"
         android:textAlignment="viewStart"
         android:textColor="@color/text_secondary_65"
         android:textDirection="ltr"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         app:layout_constraintEnd_toStartOf="@id/mod_store_install_btn"
         app:layout_constraintStart_toEndOf="@id/mod_store_icon"
         app:layout_constraintTop_toBottomOf="@id/mod_store_title_row" />
 
-    <TextView
-        android:id="@+id/mod_store_downloads"
+    <LinearLayout
+        android:id="@+id/mod_store_meta_row"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="9dp"
         android:layout_marginTop="4dp"
-        android:layout_marginEnd="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textAlignment="viewStart"
-        android:textColor="@color/accent_primary"
-        android:textSize="10.5sp"
-        android:textStyle="bold"
+        android:layout_marginEnd="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/mod_store_install_btn"
         app:layout_constraintStart_toEndOf="@id/mod_store_icon"
-        app:layout_constraintTop_toBottomOf="@id/mod_store_desc" />
+        app:layout_constraintTop_toBottomOf="@id/mod_store_desc">
 
-    <!-- Install / Installed Button on End -->
+        <TextView
+            android:id="@+id/mod_store_downloads"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/accent_primary"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/mod_store_heavy_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="1dp"
+            android:text="@string/dragon_store_heavy_shader_warn"
+            android:textColor="@color/dragon_amber"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/mod_store_install_btn"
         android:layout_width="wrap_content"
@@ -107,11 +127,11 @@
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
-        android:minWidth="64dp"
+        android:minWidth="62dp"
         android:paddingHorizontal="10dp"
         android:text="@string/dragon_mods_install_btn"
         android:textColor="#04131C"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

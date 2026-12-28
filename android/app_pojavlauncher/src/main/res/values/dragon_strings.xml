@@ -311,4 +311,92 @@
     <string name="dragon_hud_on">Dragon HUD enabled</string>
     <string name="dragon_hud_off">Dragon HUD hidden (re-enable from side menu)</string>
     <string name="dragon_ram_cleaned_toast">Memory trimmed! Free: %1$s</string>
+
+    <!-- ============ v4.0 Master Patch Strings ============ -->
+    <string name="dragon_splash_credit">by AHMAD DRAGON • NeuroCodeX</string>
+
+    <!-- Per-Instance Isolation -->
+    <string name="dragon_profile_share_saves_title">Share worlds (saves) with .minecraft</string>
+    <string name="dragon_profile_share_saves_desc">Mods, shaders, and resource packs always stay isolated per instance</string>
+    <string name="dragon_profile_import_legacy_mods_btn">Import legacy mods into this instance (%1$d)</string>
+    <string name="dragon_profile_import_legacy_done_toast">Imported %1$d legacy mods into this instance</string>
+
+    <!-- Bento Mods Hub -->
+    <string name="dragon_hub_title">Content &amp; Mods Store</string>
+    <string name="dragon_hub_subtitle">Download mods, shaders, and resource packs isolated per instance with auto-dependencies</string>
+    <string name="dragon_hub_open_store_btn">Open Content Store</string>
+    <string name="dragon_hub_shortcut_shaders">Shaders</string>
+    <string name="dragon_hub_shortcut_packs">Resource Packs</string>
+    <string name="dragon_hub_shortcut_jar">Import .jar</string>
+    <string name="dragon_hub_badge_autodeps">Auto Deps</string>
+    <string name="dragon_hub_counts_fmt">%1$s %2$s • %3$d mods • %4$d shaders</string>
+    <string name="dragon_hub_install_pill">Install +</string>
+    <string name="dragon_hub_active_pill">Active ✓</string>
+    <string name="dragon_hub_loader_header">Install Mod Loader (1 Tap)</string>
+    <string name="dragon_loader_fabric_bento">Fastest for low-end</string>
+    <string name="dragon_loader_forge_bento">Largest mod library</string>
+    <string name="dragon_loader_optifine_bento">FPS boost &amp; zoom</string>
+    <string name="dragon_loader_quilt_bento">Modern Fabric alt</string>
+
+    <!-- Unified Content Store -->
+    <string name="dragon_store_target_fmt">Instance: %1$s</string>
+    <string name="dragon_store_pick_instance_title">Select Target Instance</string>
+    <string name="dragon_store_instance_meta_fmt">%1$s %2$s • %3$d mods • %4$d shaders</string>
+    <string name="dragon_store_tab_mods">Mods</string>
+    <string name="dragon_store_tab_shaders">Shaders</string>
+    <string name="dragon_store_tab_resourcepacks">Resource Packs</string>
+    <string name="dragon_store_tab_modpacks">Modpacks</string>
+    <string name="dragon_store_tab_installed_fmt">Installed (%1$d)</string>
+    <string name="dragon_store_search_mods">Search mods…</string>
+    <string name="dragon_store_search_shaders">Search shaders…</string>
+    <string name="dragon_store_search_packs">Search resource packs…</string>
+    <string name="dragon_store_search_modpacks">Search modpacks…</string>
+    <string name="dragon_store_search_installed">Search installed…</string>
+    <string name="dragon_store_filter_btn">Filter/Sort ▼</string>
+    <string name="dragon_store_sort_downloads">Most Downloaded</string>
+    <string name="dragon_store_sort_newest">Newest</string>
+    <string name="dragon_store_sort_fps">FPS Boost</string>
+    <string name="dragon_store_sort_lowend_shaders">Low-End Shaders</string>
+    <string name="dragon_store_toggle_all_ver">Show All Versions</string>
+    <string name="dragon_store_toggle_active_ver">Match Active Version Only</string>
+    <string name="dragon_store_vanilla_guard">This Vanilla instance cannot run mods — install Fabric or Forge</string>
+    <string name="dragon_store_shader_guard">To run shaders on this instance, install Iris + Sodium</string>
+    <string name="dragon_store_shader_guard_forge">To run shaders on this instance, install Oculus + Embeddium</string>
+    <string name="dragon_store_install_iris_btn">Install Iris (1 Tap)</string>
+    <string name="dragon_store_install_oculus_btn">Install Oculus (1 Tap)</string>
+    <string name="dragon_store_heavy_shader_warn">Requires strong GPU</string>
+    <string name="dragon_store_update_badge">Update ↑</string>
+    <string name="dragon_store_installing_deps_fmt">Installing %1$s + %2$d required deps (%3$s)…</string>
+    <string name="dragon_store_installing_item_fmt">Installing %1$s…</string>
+    <string name="dragon_store_modpack_created_toast">Created new isolated modpack instance: %1$s</string>
+    <string name="dragon_store_modpack_progress_fmt">Downloading modpack %1$s…</string>
+    <string name="dragon_store_check_updates_btn">Check Updates</string>
+    <string name="dragon_store_checking_updates">Checking updates…</string>
+    <string name="dragon_store_updates_found_fmt">%1$d updates available!</string>
+    <string name="dragon_store_update_all_btn">Update All (%1$d)</string>
+    <string name="dragon_store_no_updates">All mods up to date ✓</string>
+    <string name="dragon_store_updates_done_toast">Updated %1$d mods!</string>
+    <string name="dragon_store_export_list_btn">Share List</string>
+    <string name="dragon_store_import_btn">+ Import</string>
+    <string name="dragon_store_exported_toast">Copied %1$d mods list to clipboard ✓</string>
+    <string name="dragon_store_deleted_undo">Deleted %1$s</string>
+    <string name="dragon_store_undo_btn">Undo</string>
+    <string name="dragon_store_empty_shaders">No shaderpacks installed in this instance yet.</string>
+    <string name="dragon_store_empty_packs">No resource packs installed in this instance yet.</string>
+
+    <!-- Details Sheet -->
+    <string name="dragon_details_loading">Loading details &amp; versions…</string>
+    <string name="dragon_details_version_label">Select version:</string>
+    <string name="dragon_details_deps_label">Required dependencies (auto-installed):</string>
+    <string name="dragon_details_no_deps">No additional dependencies required</string>
+    <string name="dragon_details_gallery_label">Screenshots:</string>
+    <string name="dragon_details_size_fmt">Size: %1$s</string>
+    <string name="dragon_details_install_now">Install Now</string>
+
+    <!-- Instant Crash Doctor Missing Dependencies -->
+    <string name="dragon_crash_missing_deps_title">Missing Mod Dependencies</string>
+    <string name="dragon_crash_missing_deps_desc">Detected missing/incompatible mods during startup: %1$s\n\nTap below to auto-install the missing dependencies and restart Minecraft.</string>
+    <string name="dragon_crash_install_deps_restart_btn">Auto-Install Missing Mods &amp; Restart</string>
+    <string name="dragon_crash_installing_deps_now">Installing missing dependencies (%1$s)…</string>
+    <string name="dragon_crash_deps_fixed_restarting">Installed %1$d dependencies! Restarting game…</string>
 </resources>

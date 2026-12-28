@@ -21,6 +21,8 @@ public class MinecraftProfile {
 	public boolean logConfigIsXML;
 	public String pojavRendererName;
 	public String controlFile;
+	public String instanceId;
+	public boolean shareSaves;
 	public MinecraftResolution[] resolution;
 
 
@@ -54,6 +56,8 @@ public class MinecraftProfile {
 		logConfigIsXML = profile.logConfigIsXML;
 		pojavRendererName = profile.pojavRendererName;
 		controlFile = profile.controlFile;
+		instanceId = profile.instanceId;
+		shareSaves = profile.shareSaves;
 		resolution = profile.resolution;
 	}
 }

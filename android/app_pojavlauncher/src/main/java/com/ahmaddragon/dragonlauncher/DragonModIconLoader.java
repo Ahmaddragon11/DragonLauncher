@@ -99,12 +99,46 @@ public final class DragonModIconLoader {
         setFallbackIcon(targetView);
 
         mExecutor.execute(() -> {
-            Bitmap bmp = loadFromDiskOrNetwork(iconUrl);
+            Bitmap bmp = loadFromDiskOrNetwork(iconUrl, MAX_ICON_PX);
             if (bmp == null) return;
             mMemoryCache.put(iconUrl, bmp);
             mMainHandler.post(() -> {
                 Object currentTag = targetView.getTag(TAG_ICON_URL);
                 if (iconUrl.equals(currentTag) && !bmp.isRecycled()) {
+                    targetView.setImageTintList(null);
+                    targetView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    targetView.setPadding(0, 0, 0, 0);
+                    targetView.setImageBitmap(bmp);
+                }
+            });
+        });
+    }
+
+    /**
+     * Loads a screenshot thumbnail capped at 320px wide inside the same bounded LruCache (safe on 2GB RAM).
+     */
+    public void loadScreenshot(@Nullable String url, @NonNull ImageView targetView) {
+        String key = url != null ? ("shot:" + url) : "";
+        targetView.setTag(TAG_ICON_URL, key);
+        if (url == null || url.trim().isEmpty()) {
+            setFallbackIcon(targetView);
+            return;
+        }
+        Bitmap cached = mMemoryCache.get(key);
+        if (cached != null && !cached.isRecycled()) {
+            targetView.setImageTintList(null);
+            targetView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            targetView.setPadding(0, 0, 0, 0);
+            targetView.setImageBitmap(cached);
+            return;
+        }
+        setFallbackIcon(targetView);
+        mExecutor.execute(() -> {
+            Bitmap bmp = loadFromDiskOrNetwork(url, 320);
+            if (bmp == null) return;
+            mMemoryCache.put(key, bmp);
+            mMainHandler.post(() -> {
+                if (key.equals(targetView.getTag(TAG_ICON_URL)) && !bmp.isRecycled()) {
                     targetView.setImageTintList(null);
                     targetView.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     targetView.setPadding(0, 0, 0, 0);
@@ -125,10 +159,10 @@ public final class DragonModIconLoader {
     }
 
     @Nullable
-    private Bitmap loadFromDiskOrNetwork(@NonNull String urlStr) {
-        File cacheFile = new File(mDiskCacheDir, hashKey(urlStr) + ".img");
+    private Bitmap loadFromDiskOrNetwork(@NonNull String urlStr, int maxPx) {
+        File cacheFile = new File(mDiskCacheDir, hashKey(urlStr + "_" + maxPx) + ".img");
         if (cacheFile.exists() && cacheFile.length() > 0) {
-            Bitmap diskBmp = decodeSampledFile(cacheFile);
+            Bitmap diskBmp = decodeSampledFile(cacheFile, maxPx);
             if (diskBmp != null) {
                 cacheFile.setLastModified(System.currentTimeMillis());
                 return diskBmp;
@@ -143,7 +177,7 @@ public final class DragonModIconLoader {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(10000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.0.0");
+            conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.2.0");
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
 
@@ -160,11 +194,11 @@ public final class DragonModIconLoader {
                 }
             }
             byte[] raw = buffer.toByteArray();
-            Bitmap bmp = decodeSampledBytes(raw);
+            Bitmap bmp = decodeSampledBytes(raw, maxPx);
             if (bmp != null) {
                 try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
-                    // Save compactly compressed downsampled PNG/JPEG to keep disk cache tiny
-                    bmp.compress(Bitmap.CompressFormat.PNG, 90, fos);
+                    Bitmap.CompressFormat fmt = maxPx > MAX_ICON_PX ? Bitmap.CompressFormat.JPEG : Bitmap.CompressFormat.PNG;
+                    bmp.compress(fmt, maxPx > MAX_ICON_PX ? 82 : 90, fos);
                 } catch (Throwable ignored) {}
             }
             return bmp;
@@ -176,7 +210,7 @@ public final class DragonModIconLoader {
     }
 
     @Nullable
-    private static Bitmap decodeSampledFile(@NonNull File file) {
+    private static Bitmap decodeSampledFile(@NonNull File file, int maxPx) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -184,17 +218,17 @@ public final class DragonModIconLoader {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight);
+            opts.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxPx);
             opts.inPreferredConfig = Bitmap.Config.RGB_565;
             Bitmap decoded = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
-            return clampBitmapSize(decoded);
+            return clampBitmapSize(decoded, maxPx);
         } catch (Throwable ignored) {
             return null;
         }
     }
 
     @Nullable
-    private static Bitmap decodeSampledBytes(@NonNull byte[] data) {
+    private static Bitmap decodeSampledBytes(@NonNull byte[] data, int maxPx) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -202,30 +236,30 @@ public final class DragonModIconLoader {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
 
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight);
-            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            opts.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxPx);
+            opts.inPreferredConfig = maxPx > MAX_ICON_PX ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
             Bitmap decoded = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
-            return clampBitmapSize(decoded);
+            return clampBitmapSize(decoded, maxPx);
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static int computeInSampleSize(int width, int height) {
+    private static int computeInSampleSize(int width, int height, int maxPx) {
         int inSampleSize = 1;
-        while ((width / inSampleSize) > MAX_ICON_PX * 2 || (height / inSampleSize) > MAX_ICON_PX * 2) {
+        while ((width / inSampleSize) > maxPx * 2 || (height / inSampleSize) > maxPx * 2) {
             inSampleSize *= 2;
         }
         return inSampleSize;
     }
 
     @Nullable
-    private static Bitmap clampBitmapSize(@Nullable Bitmap src) {
+    private static Bitmap clampBitmapSize(@Nullable Bitmap src, int maxPx) {
         if (src == null) return null;
         int w = src.getWidth();
         int h = src.getHeight();
-        if (w <= MAX_ICON_PX && h <= MAX_ICON_PX) return src;
-        float scale = Math.min((float) MAX_ICON_PX / w, (float) MAX_ICON_PX / h);
+        if (w <= maxPx && h <= maxPx) return src;
+        float scale = Math.min((float) maxPx / w, (float) maxPx / h);
         int nw = Math.max(1, Math.round(w * scale));
         int nh = Math.max(1, Math.round(h * scale));
         Bitmap scaled = Bitmap.createScaledBitmap(src, nw, nh, true);
@@ -258,7 +292,7 @@ public final class DragonModIconLoader {
             byte[] digest = md.digest(url.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(32);
             for (int i = 0; i < 16 && i < digest.length; i++) {
-                sb.append(String.format("%02x", digest[i] & 0xFF));
+                sb.append(String.format(java.util.Locale.US, "%02x", digest[i] & 0xFF));
             }
             return sb.toString();
         } catch (Exception e) {

@@ -21,10 +21,9 @@
         <!-- Top Center Menu Pull Trigger -->
         <net.kdt.pojavlaunch.customcontrols.handleview.DrawerPullButton
             android:id="@+id/drawer_button"
-            android:layout_width="44dp"
-            android:layout_height="22dp"
-            android:elevation="14dp"
-            android:padding="5dp"
+            android:layout_width="52dp"
+            android:layout_height="28dp"
+            android:elevation="16dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
@@ -35,10 +34,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginTop="28dp"
+            android:layout_marginTop="34dp"
             android:layout_marginEnd="16dp"
             android:background="@drawable/dragon_card_bg"
-            android:elevation="14dp"
+            android:elevation="16dp"
             android:gravity="center_vertical"
             android:maxWidth="520dp"
             android:orientation="horizontal"
@@ -79,7 +78,7 @@
     <!-- Floating Rounded Dark Dragon Drawer -->
     <LinearLayout
         android:id="@+id/customctrl_drawer_panel"
-        android:layout_width="236dp"
+        android:layout_width="244dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layout_margin="10dp"
@@ -107,17 +106,22 @@
             android:layout_marginBottom="6dp"
             android:background="@color/surface_hairline_soft" />
 
-        <ListView
-            android:id="@+id/customctrl_navigation_view"
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@android:color/transparent"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="4dp"
-            android:listSelector="@android:color/transparent"
+            android:clipToPadding="false"
+            android:fillViewport="false"
             android:overScrollMode="never"
-            android:scrollbars="none" />
+            android:paddingBottom="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/customctrl_navigation_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
     </LinearLayout>
 
 </androidx.drawerlayout.widget.DrawerLayout>

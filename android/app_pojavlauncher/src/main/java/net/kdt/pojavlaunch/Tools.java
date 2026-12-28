@@ -354,13 +354,9 @@ public final class Tools {
     }
 
     public static File getGameDirPath(@NonNull MinecraftProfile minecraftProfile){
-        if(minecraftProfile.gameDir != null){
-            if(minecraftProfile.gameDir.startsWith(Tools.LAUNCHERPROFILES_RTPREFIX))
-                return new File(minecraftProfile.gameDir.replace(Tools.LAUNCHERPROFILES_RTPREFIX,Tools.DIR_GAME_HOME+"/"));
-            else
-                return new File(Tools.DIR_GAME_HOME,minecraftProfile.gameDir);
-        }
-        return new File(Tools.DIR_GAME_NEW);
+        File dir = com.ahmaddragon.dragonlauncher.DragonInstanceManager.resolveInstanceDir(minecraftProfile);
+        com.ahmaddragon.dragonlauncher.DragonInstanceManager.ensureInstanceSubdirs(dir, minecraftProfile.shareSaves);
+        return dir;
     }
 
     public static void buildNotificationChannel(Context context){

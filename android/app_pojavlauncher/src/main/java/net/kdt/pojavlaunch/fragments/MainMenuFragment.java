@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import com.ahmaddragon.dragonlauncher.BiDiUtils;
 import com.ahmaddragon.dragonlauncher.DragonBootBoostPack;
 import com.ahmaddragon.dragonlauncher.DragonControlsManager;
+import com.ahmaddragon.dragonlauncher.DragonInstanceManager;
 import com.ahmaddragon.dragonlauncher.DragonLowEndEngine;
 import com.ahmaddragon.dragonlauncher.DragonModsFragment;
 import com.ahmaddragon.dragonlauncher.DragonPerformanceProfile;
@@ -25,6 +26,7 @@ import com.ahmaddragon.dragonlauncher.DragonSettingsFragment;
 import com.ahmaddragon.dragonlauncher.DragonThemeManager;
 import com.ahmaddragon.dragonlauncher.DragonUiUtils;
 import com.ahmaddragon.dragonlauncher.JreCompatibilityResolver;
+import com.ahmaddragon.dragonlauncher.ModStoreRepository;
 import com.kdt.mcgui.mcVersionSpinner;
 
 import net.kdt.pojavlaunch.CustomControlsActivity;
@@ -42,6 +44,7 @@ import net.kdt.pojavlaunch.progresskeeper.TaskCountListener;
 import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
+import java.io.File;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -76,12 +79,15 @@ public class MainMenuFragment extends Fragment
     private ProgressBar mPlayProgress;
     private mcVersionSpinner mVersionSpinner;
 
-    // Mods Hub Tab
-    private View mModsHeroCard, mCardModpacks, mCardInstallJar;
+    // Bento Mods Hub Tab
+    private View mModsHeroCard, mBtnOpenContentStore, mBtnShortcutShaders, mBtnShortcutPacks, mCardInstallJar;
     private View mCardFabric, mCardForge, mCardOptiFine, mCardQuilt;
-    private TextView mBadgeModrinth, mBadgeCurseForge, mBadgeJar;
+    private ImageView mIconOpenContentStore;
+    private TextView mTextOpenContentStore, mBentoInstancePill;
+    private TextView mBadgeModrinth, mBadgeCurseForge, mBadgeAutoDeps;
     private TextView mBadgeFabric, mBadgeForge, mBadgeOptiFine, mBadgeQuilt;
-    private TextView mSubModsStore, mSubModpacks, mSubInstallJar, mSubLoaderQuilt;
+    private TextView mPillStateFabric, mPillStateForge, mPillStateOptiFine, mPillStateQuilt;
+    private TextView mSubModsStore, mSubLoaderQuilt;
 
     // Controls Tab
     private View mCtrlCardDefault, mCtrlCardLite, mCtrlCardPvp, mCtrlCardJoystick;
@@ -109,6 +115,8 @@ public class MainMenuFragment extends Fragment
     private volatile boolean mHasJre8, mHasJre17, mHasJre21, mHasJre25;
     private volatile JreCompatibilityResolver.ResolutionResult mLastJreResolution;
     private volatile DragonLowEndEngine.DeviceInfo mCachedDeviceInfo;
+    private volatile int mCachedModsCount, mCachedShadersCount;
+    private volatile String mCachedCountsVerId = "";
 
     private final TaskCountListener mPlayTaskListener = taskCount -> Tools.runOnUiThread(() -> {
         if (!isAdded() || mPlayButtonText == null) return;
@@ -208,9 +216,14 @@ public class MainMenuFragment extends Fragment
         mPlayButtonText = v.findViewById(R.id.play_button_text);
         mPlayProgress = v.findViewById(R.id.play_button_progress);
 
-        // Mods
+        // Bento Mods Hub
         mModsHeroCard = v.findViewById(R.id.card_open_mods_manager);
-        mCardModpacks = v.findViewById(R.id.btn_browse_modpacks);
+        mBtnOpenContentStore = v.findViewById(R.id.btn_open_content_store);
+        mIconOpenContentStore = v.findViewById(R.id.icon_open_content_store);
+        mTextOpenContentStore = v.findViewById(R.id.text_open_content_store);
+        mBentoInstancePill = v.findViewById(R.id.bento_active_instance_pill);
+        mBtnShortcutShaders = v.findViewById(R.id.btn_shortcut_shaders);
+        mBtnShortcutPacks = v.findViewById(R.id.btn_shortcut_packs);
         mCardInstallJar = v.findViewById(R.id.install_jar_button);
         mCardFabric = v.findViewById(R.id.btn_install_fabric);
         mCardForge = v.findViewById(R.id.btn_install_forge);
@@ -218,14 +231,16 @@ public class MainMenuFragment extends Fragment
         mCardQuilt = v.findViewById(R.id.btn_install_quilt);
         mBadgeModrinth = v.findViewById(R.id.badge_mods_modrinth);
         mBadgeCurseForge = v.findViewById(R.id.badge_mods_curseforge);
-        mBadgeJar = v.findViewById(R.id.badge_mods_jar);
+        mBadgeAutoDeps = v.findViewById(R.id.badge_mods_autodeps);
         mBadgeFabric = v.findViewById(R.id.badge_loader_fabric);
         mBadgeForge = v.findViewById(R.id.badge_loader_forge);
         mBadgeOptiFine = v.findViewById(R.id.badge_loader_optifine);
         mBadgeQuilt = v.findViewById(R.id.badge_loader_quilt);
+        mPillStateFabric = v.findViewById(R.id.pill_state_fabric);
+        mPillStateForge = v.findViewById(R.id.pill_state_forge);
+        mPillStateOptiFine = v.findViewById(R.id.pill_state_optifine);
+        mPillStateQuilt = v.findViewById(R.id.pill_state_quilt);
         mSubModsStore = v.findViewById(R.id.sub_mods_hub_store);
-        mSubModpacks = v.findViewById(R.id.sub_modpacks);
-        mSubInstallJar = v.findViewById(R.id.sub_install_jar);
         mSubLoaderQuilt = v.findViewById(R.id.sub_loader_quilt);
 
         // Controls
@@ -304,6 +319,7 @@ public class MainMenuFragment extends Fragment
         DragonUiUtils.applyTabularNumbers(mRamHealthText);
         DragonUiUtils.applyTabularNumbers(mBadgeVer);
         DragonUiUtils.applyTabularNumbers(mBoostDeviceDetails);
+        DragonUiUtils.applyTabularNumbers(mBentoInstancePill);
     }
 
     private void applyStaticBiDiStrings() {
@@ -313,10 +329,11 @@ public class MainMenuFragment extends Fragment
         mChipBalancedSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_bal_short)));
         mChipCustomSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_custom_short)));
 
-        mSubModsStore.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_hero_sub)));
-        mSubModpacks.setText(BiDiUtils.isolate(getString(R.string.dragon_modpacks_sub)));
-        mSubInstallJar.setText(BiDiUtils.isolate(getString(R.string.dragon_run_installer_sub)));
-        mSubLoaderQuilt.setText(BiDiUtils.isolate(getString(R.string.dragon_loader_quilt_sub)));
+        mSubModsStore.setText(BiDiUtils.isolate(getString(R.string.dragon_hub_subtitle)));
+        mSubLoaderQuilt.setText(BiDiUtils.isolate(getString(R.string.dragon_loader_quilt_bento)));
+        if (mCardInstallJar instanceof TextView) {
+            ((TextView) mCardInstallJar).setText(BiDiUtils.isolate(getString(R.string.dragon_hub_shortcut_jar)));
+        }
 
         mCtrlTitlePvp.setText(BiDiUtils.isolate(getString(R.string.dragon_ctrl_pvp)));
         mCtrlTitleJoystick.setText(BiDiUtils.isolate(getString(R.string.dragon_ctrl_joystick)));
@@ -384,10 +401,22 @@ public class MainMenuFragment extends Fragment
             ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true);
         });
 
-        // Mods Hub
+        // Bento Mods Hub
         mModsHeroCard.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
-            Tools.swapFragment(requireActivity(), DragonModsFragment.class, DragonModsFragment.TAG, null);
+            openContentStore(ModStoreRepository.TYPE_MOD);
+        });
+        mBtnOpenContentStore.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            openContentStore(ModStoreRepository.TYPE_MOD);
+        });
+        mBtnShortcutShaders.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            openContentStore(ModStoreRepository.TYPE_SHADER);
+        });
+        mBtnShortcutPacks.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            openContentStore(ModStoreRepository.TYPE_RESOURCEPACK);
         });
         mCardFabric.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
@@ -404,10 +433,6 @@ public class MainMenuFragment extends Fragment
         mCardQuilt.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
             Tools.swapFragment(requireActivity(), QuiltInstallFragment.class, QuiltInstallFragment.TAG, null);
-        });
-        mCardModpacks.setOnClickListener(v -> {
-            DragonUiUtils.hapticTap(v);
-            Tools.swapFragment(requireActivity(), SearchModFragment.class, SearchModFragment.TAG, null);
         });
         mCardInstallJar.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
@@ -488,11 +513,21 @@ public class MainMenuFragment extends Fragment
         DragonUiUtils.applyPressScale(mBtnEditVersion);
         DragonUiUtils.applyPressScale(mBtnChangePerf);
         DragonUiUtils.applyPressScale(mBtnBootBoostPack);
+        DragonUiUtils.applyPressScale(mBtnOpenContentStore);
+        DragonUiUtils.applyPressScale(mBtnShortcutShaders);
+        DragonUiUtils.applyPressScale(mBtnShortcutPacks);
+        DragonUiUtils.applyPressScale(mCardInstallJar);
         DragonUiUtils.applyPressScale(mBtnOpenEditor);
         DragonUiUtils.applyPressScale(mBtnCtrlSettings);
         DragonUiUtils.applyPressScale(mBtnGamepadMapper);
         DragonUiUtils.applyPressScale(mCardAutoTune);
         DragonUiUtils.applyPressScale(mCardJre);
+    }
+
+    private void openContentStore(@NonNull String initialType) {
+        Bundle args = new Bundle();
+        args.putString(DragonModsFragment.ARG_INITIAL_TYPE, initialType);
+        Tools.swapFragment(requireActivity(), DragonModsFragment.class, DragonModsFragment.TAG, args);
     }
 
     public void selectTab(int index) {
@@ -569,10 +604,23 @@ public class MainMenuFragment extends Fragment
         mPlayButtonText.setTextColor(p.onAccent);
         mPlayButtonIcon.setImageTintList(ColorStateList.valueOf(p.onAccent));
 
-        // Mods Hub
-        mModsHeroCard.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
-        mCardModpacks.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
-        mCardInstallJar.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
+        // Bento Mods Hub
+        mModsHeroCard.setBackground(DragonUiUtils.makeLaunchCardBackdrop(requireContext(), 14f));
+        mBtnOpenContentStore.setBackground(DragonUiUtils.makeGradientPlayButton(requireContext(), 11f));
+        mTextOpenContentStore.setTextColor(p.onAccent);
+        mIconOpenContentStore.setImageTintList(ColorStateList.valueOf(p.onAccent));
+
+        mBtnShortcutShaders.setBackground(DragonUiUtils.makeTonalButton(requireContext(), 9f));
+        ((TextView) mBtnShortcutShaders).setTextColor(p.accent);
+        mBtnShortcutPacks.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 9f));
+        ((TextView) mBtnShortcutPacks).setTextColor(p.textPrimary);
+        mCardInstallJar.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 9f));
+        ((TextView) mCardInstallJar).setTextColor(Color.parseColor("#10B981"));
+
+        mBentoInstancePill.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.accentContainer,
+                Color.argb(110, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent))));
+        mBentoInstancePill.setTextColor(p.accent);
+
         mCardFabric.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
         mCardForge.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
         mCardOptiFine.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
@@ -580,8 +628,8 @@ public class MainMenuFragment extends Fragment
 
         mBadgeModrinth.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 16, 185, 129), Color.TRANSPARENT));
         mBadgeCurseForge.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 249, 115, 22), Color.TRANSPARENT));
-        mBadgeJar.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.TRANSPARENT));
-        mBadgeJar.setTextColor(p.accent);
+        mBadgeAutoDeps.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.TRANSPARENT));
+        mBadgeAutoDeps.setTextColor(p.accent);
         mBadgeFabric.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 16, 185, 129), Color.TRANSPARENT));
         mBadgeForge.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 245, 158, 11), Color.TRANSPARENT));
         mBadgeOptiFine.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 34, 211, 238), Color.TRANSPARENT));
@@ -719,7 +767,47 @@ public class MainMenuFragment extends Fragment
             mBtnBootBoostPack.setVisibility(DragonBootBoostPack.isSupportedLoader(verId) ? View.VISIBLE : View.GONE);
         }
 
+        // Update Bento Hub instance pill and loader state pills immediately
+        int modsCount = verId.equals(mCachedCountsVerId) ? mCachedModsCount : 0;
+        int shadersCount = verId.equals(mCachedCountsVerId) ? mCachedShadersCount : 0;
+        renderBentoInstanceInfo(loader, mcVer, modsCount, shadersCount, DragonThemeManager.getPalette());
         renderResolvedJreLabel(verId);
+    }
+
+    private void renderBentoInstanceInfo(@NonNull String loader, @NonNull String mcVer,
+                                         int modsCount, int shadersCount,
+                                         @NonNull DragonThemeManager.Palette p) {
+        if (!isAdded() || getContext() == null) return;
+        if (mBentoInstancePill != null) {
+            mBentoInstancePill.setText(BiDiUtils.isolate(String.format(Locale.US,
+                    getString(R.string.dragon_hub_counts_fmt),
+                    BiDiUtils.ltr(loader),
+                    BiDiUtils.ltr(mcVer),
+                    modsCount,
+                    shadersCount
+            )));
+        }
+        String lower = loader.toLowerCase(Locale.US);
+        styleLoaderPill(mPillStateFabric, "fabric".equals(lower), Color.parseColor("#10B981"), p);
+        styleLoaderPill(mPillStateForge, "forge".equals(lower) || "neoforge".equals(lower), Color.parseColor("#F59E0B"), p);
+        styleLoaderPill(mPillStateOptiFine, "optifine".equals(lower), Color.parseColor("#22D3EE"), p);
+        styleLoaderPill(mPillStateQuilt, "quilt".equals(lower), Color.parseColor("#A855F7"), p);
+    }
+
+    private void styleLoaderPill(@Nullable TextView pill, boolean active, int brandColor,
+                                 @NonNull DragonThemeManager.Palette p) {
+        if (pill == null || getContext() == null) return;
+        if (active) {
+            pill.setText(R.string.dragon_hub_active_pill);
+            pill.setTextColor(Color.parseColor("#04131C"));
+            pill.setBackground(DragonUiUtils.makePillBadge(requireContext(), brandColor, Color.TRANSPARENT));
+        } else {
+            pill.setText(R.string.dragon_hub_install_pill);
+            pill.setTextColor(brandColor);
+            pill.setBackground(DragonUiUtils.makePillBadge(requireContext(),
+                    Color.argb(30, Color.red(brandColor), Color.green(brandColor), Color.blue(brandColor)),
+                    Color.argb(95, Color.red(brandColor), Color.green(brandColor), Color.blue(brandColor))));
+        }
     }
 
     private void renderResolvedJreLabel(@NonNull String verId) {
@@ -769,28 +857,47 @@ public class MainMenuFragment extends Fragment
                 }
             } catch (Throwable ignored) {}
 
-            // Auto-resolve compatible JRE for active profile without blocking UI thread
+            // Auto-resolve compatible JRE & isolated content counts without blocking UI thread
             MinecraftProfile prof = getCurrentProfileSafe();
             String verId = (prof != null && prof.lastVersionId != null) ? prof.lastVersionId : "";
             JreCompatibilityResolver.ResolutionResult jreRes =
                     JreCompatibilityResolver.resolveAndAutoSwitch(prof, verId, true);
+
+            int modsCount = 0;
+            int shadersCount = 0;
+            if (prof != null) {
+                File modsDir = DragonInstanceManager.getContentDir(prof, ModStoreRepository.TYPE_MOD);
+                File shadersDir = DragonInstanceManager.getContentDir(prof, ModStoreRepository.TYPE_SHADER);
+                modsCount = DragonInstanceManager.countModsInDir(modsDir);
+                shadersCount = DragonInstanceManager.countPacksInDir(shadersDir);
+            }
 
             mHasJre8 = j8;
             mHasJre17 = j17;
             mHasJre21 = j21;
             mHasJre25 = j25;
             mLastJreResolution = jreRes;
+            mCachedModsCount = modsCount;
+            mCachedShadersCount = shadersCount;
+            mCachedCountsVerId = verId;
+
+            final String loaderDisplay = DragonInstanceManager.detectLoaderDisplay(verId);
+            final String mcVerDisplay = DragonInstanceManager.detectMcVersion(verId);
+            final int finalMods = modsCount;
+            final int finalShaders = shadersCount;
 
             Tools.runOnUiThread(() -> {
                 if (!isAdded() || getContext() == null) return;
+                DragonThemeManager.Palette palette = DragonThemeManager.getPalette();
                 mBoostDeviceDetails.setText(BiDiUtils.isolate(String.format(Locale.US,
                         getString(R.string.dragon_autotune_rec_fmt),
                         BiDiUtils.formatMb(dev.totalRamMb),
                         dev.cpuCores,
                         dev.recommendedProfile.getDisplayName(requireContext())
                 )));
+                renderBentoInstanceInfo(loaderDisplay, mcVerDisplay, finalMods, finalShaders, palette);
                 renderResolvedJreLabel(verId);
-                renderJrePills(DragonThemeManager.getPalette());
+                renderJrePills(palette);
             });
         });
     }

@@ -374,8 +374,10 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
             mAccountSpinner.applyDragonStyling();
         }
         if (mTelemetryPill != null) {
-            mTelemetryPill.setBackground(DragonUiUtils.makePillBadge(this, p.surface1, p.hairline));
-            mTelemetryPill.setTextColor(p.textSecondary);
+            mTelemetryPill.setBackground(DragonUiUtils.makePillBadge(this,
+                    android.graphics.Color.parseColor("#CC0A0F1A"),
+                    android.graphics.Color.parseColor("#4D38BDF8")));
+            mTelemetryPill.setTextColor(android.graphics.Color.parseColor("#F8FAFC"));
         }
         if (mHeaderBackBtn != null) {
             mHeaderBackBtn.setBackground(DragonUiUtils.makeRippleCard(this, p.surface2, p.hairline, 999f));

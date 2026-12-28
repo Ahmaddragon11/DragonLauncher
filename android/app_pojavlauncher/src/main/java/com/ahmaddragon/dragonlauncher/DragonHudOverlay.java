@@ -82,8 +82,8 @@ public class DragonHudOverlay {
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(999 * d);
-        bg.setColor(Color.parseColor("#B30B0F17"));
-        bg.setStroke(Math.max(1, Math.round(1 * d)), Color.parseColor("#4038BDF8"));
+        bg.setColor(Color.parseColor("#CC0A0F1A"));
+        bg.setStroke(Math.max(1, Math.round(1 * d)), Color.parseColor("#4D38BDF8"));
         mHudView.setBackground(bg);
 
         // Support drag repositioning, tap for quick settings, and long-press to hide
@@ -163,6 +163,12 @@ public class DragonHudOverlay {
         setVisible(enabled);
     }
 
+    public void bringToFront() {
+        if (mHudView != null) {
+            mHudView.bringToFront();
+        }
+    }
+
     public boolean isVisible() {
         return mHudView.getVisibility() == View.VISIBLE;
     }
@@ -227,7 +233,7 @@ public class DragonHudOverlay {
         if (freeMb > 0 && freeMb < 220) {
             mHudView.setTextColor(Color.parseColor("#FCA5A5"));
         } else {
-            mHudView.setTextColor(Color.parseColor("#F2FFFFFF"));
+            mHudView.setTextColor(Color.parseColor("#F8FAFC"));
         }
 
         mHudView.setText(String.format(

@@ -19,10 +19,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            app:layout_constraintGuide_percent="0.45" />
+            app:layout_constraintGuide_percent="0.44" />
 
         <!-- Start Pane: Official & OptiFine -->
         <LinearLayout
+            android:id="@+id/profile_type_vanilla_card"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="10dp"
@@ -43,27 +44,80 @@
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
-            <com.kdt.mcgui.MineButton
+            <LinearLayout
                 android:id="@+id/vanilla_profile"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="52dp"
                 android:layout_marginTop="10dp"
-                android:text="@string/create_profile_vanilla"
-                android:textColor="#04131C"
-                android:textStyle="bold" />
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
 
-            <com.kdt.mcgui.MineButton
+                <ImageView
+                    android:id="@+id/icon_vanilla_profile"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_dragon_play"
+                    app:tint="@color/accent_primary" />
+
+                <TextView
+                    android:id="@+id/text_vanilla_profile"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/create_profile_vanilla"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/text_primary_95"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/optifine_profile"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="52dp"
                 android:layout_marginTop="8dp"
-                android:text="@string/create_profile_optifine"
-                android:textColor="#04131C"
-                android:textStyle="bold" />
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <TextView
+                    android:id="@+id/badge_profile_optifine"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="OF"
+                    android:textColor="@color/dragon_cyan"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/text_optifine_profile"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/create_profile_optifine"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/text_primary_95"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- End Pane: Modded Loaders & Modpacks -->
+        <!-- End Pane: Modded Loaders & Modpacks (Concise Icon + Name Cards) -->
         <LinearLayout
+            android:id="@+id/profile_type_modded_card"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:background="@drawable/dragon_card_bg"
@@ -87,69 +141,191 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
-                <com.kdt.mcgui.MineButton
+                <LinearLayout
                     android:id="@+id/modded_profile_fabric"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="52dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="@string/modloader_dl_install_fabric"
-                    android:textColor="#04131C"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
 
-                <com.kdt.mcgui.MineButton
+                    <TextView
+                        android:id="@+id/badge_profile_fabric"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="F"
+                        android:textColor="@color/dragon_emerald"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Fabric"
+                        android:textAlignment="viewStart"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/modded_profile_forge"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="52dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="@string/modloader_dl_install_forge"
-                    android:textColor="#04131C"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <TextView
+                        android:id="@+id/badge_profile_forge"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="FG"
+                        android:textColor="@color/dragon_amber"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Forge"
+                        android:textAlignment="viewStart"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
-                <com.kdt.mcgui.MineButton
+                <LinearLayout
                     android:id="@+id/modded_profile_quilt"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="52dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="@string/modloader_dl_install_quilt"
-                    android:textColor="#04131C"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
 
-                <com.kdt.mcgui.MineButton
+                    <TextView
+                        android:id="@+id/badge_profile_quilt"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="Q"
+                        android:textColor="@color/dragon_purple"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Quilt"
+                        android:textAlignment="viewStart"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/modded_profile_modpack"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="52dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="@string/modpack_install_button"
-                    android:textColor="#04131C"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <ImageView
+                        android:id="@+id/icon_profile_modpack"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dragon_package"
+                        app:tint="@color/dragon_emerald" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/modpack_install_button"
+                        android:textAlignment="viewStart"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/modded_profile_bta"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <ImageView
+                    android:id="@+id/icon_profile_bta"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_dragon_mods"
+                    app:tint="@color/text_secondary_65" />
+
+                <TextView
+                    android:id="@+id/text_profile_bta"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/create_bta_profile"
+                    android:textColor="@color/text_primary_95"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
-
-            <com.kdt.mcgui.MineButton
-                android:id="@+id/modded_profile_bta"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="8dp"
-                android:text="@string/create_bta_profile"
-                android:textColor="#04131C"
-                android:textSize="12sp"
-                android:textStyle="bold" />
         </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>
