@@ -195,13 +195,14 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
 
     @Override
     public boolean setFullscreen() {
-        return false;
+        return true;
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         DragonLowEndEngine.ensureInitialAutoTune(this);
+        DragonLowEndEngine.ensureProfileConsistency(this);
         DragonThemeManager.applyToWindow(this);
         setContentView(R.layout.activity_pojav_launcher);
 
@@ -309,7 +310,9 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
 
     private void syncShellForFragment(@NonNull Fragment f) {
         boolean isRoot = (f instanceof MainMenuFragment);
-        boolean hideSlimHeader = (f instanceof DragonModsFragment || f instanceof DragonSettingsFragment);
+        boolean hideSlimHeader = (f instanceof DragonModsFragment
+                || f instanceof DragonSettingsFragment
+                || f instanceof net.kdt.pojavlaunch.fragments.FabriclikeInstallFragment);
         mInSettings = (f instanceof DragonSettingsFragment);
 
         if (mSlimHeader != null) {
@@ -320,8 +323,9 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
         }
 
         if (!hideSlimHeader) {
-            if (mTelemetryPill != null) mTelemetryPill.setVisibility(isRoot ? View.VISIBLE : View.GONE);
+            if (mAccountPill != null) mAccountPill.setVisibility(isRoot ? View.VISIBLE : View.GONE);
             if (mHeaderBackBtn != null) mHeaderBackBtn.setVisibility(isRoot ? View.GONE : View.VISIBLE);
+            if (mTelemetryPill != null) mTelemetryPill.setVisibility(View.VISIBLE);
             if (mHeaderBackText != null) {
                 mHeaderBackText.setText(R.string.dragon_back_label);
             }
@@ -406,11 +410,13 @@ public class LauncherActivity extends BaseActivity implements DragonThemeManager
     @Override
     protected void onResume() {
         super.onResume();
+        DragonLowEndEngine.ensureProfileConsistency(this);
         applyThemeToShell(DragonThemeManager.getPalette());
         ContextExecutor.setActivity(this);
         mInstallTracker.attach();
         mTelemetryHandler.removeCallbacks(mTelemetryUpdater);
         mTelemetryHandler.post(mTelemetryUpdater);
+        com.ahmaddragon.dragonlauncher.DragonUpdater.checkPostUpdateNotice(this);
     }
 
     @Override

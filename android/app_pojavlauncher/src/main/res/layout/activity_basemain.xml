@@ -63,7 +63,7 @@
 
         </net.kdt.pojavlaunch.customcontrols.ControlLayout>
 
-        <!-- Lightweight Native Boot Overlay (eliminates dead black-screen wait on launch) -->
+        <!-- Live Boot Telemetry Splash Overlay (replaces dead silent black screen) -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/dragon_boot_overlay"
             android:layout_width="match_parent"
@@ -79,45 +79,72 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/dragon_card_bg"
                 android:gravity="center_horizontal"
-                android:minWidth="320dp"
+                android:maxWidth="460dp"
+                android:minWidth="360dp"
                 android:orientation="vertical"
-                android:paddingHorizontal="24dp"
-                android:paddingVertical="18dp"
+                android:paddingHorizontal="22dp"
+                android:paddingVertical="16dp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
 
-                <ImageView
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:contentDescription="@string/app_short_name"
-                    android:src="@drawable/dragon_logo" />
-
-                <TextView
-                    android:id="@+id/dragon_boot_title"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/dragon_boot_title"
-                    android:textColor="@color/text_primary_95"
-                    android:textSize="15.5sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/dragon_boot_version"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textColor="@color/accent_primary"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:contentDescription="@string/app_short_name"
+                        android:src="@drawable/dragon_logo" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/dragon_boot_title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/dragon_boot_title"
+                            android:textColor="@color/text_primary_95"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/dragon_boot_version"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="1dp"
+                            android:textColor="@color/accent_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/dragon_boot_timer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/dragon_badge_bg"
+                        android:paddingHorizontal="9dp"
+                        android:paddingVertical="3dp"
+                        android:text="0s"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <ProgressBar
                     android:id="@+id/dragon_boot_progress"
                     style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="250dp"
-                    android:layout_height="6dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="7dp"
                     android:layout_marginTop="12dp"
                     android:max="100"
                     android:progress="15"
@@ -125,46 +152,104 @@
 
                 <TextView
                     android:id="@+id/dragon_boot_stage"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/dragon_boot_stage_init"
-                    android:textColor="@color/text_secondary_65"
-                    android:textSize="11.5sp" />
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/text_primary_95"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
+                <!-- Live Log Preview Line & Free RAM -->
                 <TextView
-                    android:id="@+id/dragon_boot_timer"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/dragon_boot_ram"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="0s"
-                    android:textColor="@color/text_muted_45"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAlignment="viewStart"
+                    android:textColor="@color/text_secondary_65"
                     android:textSize="10.5sp" />
-            </LinearLayout>
 
-            <TextView
-                android:id="@+id/dragon_boot_hide_btn"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="20dp"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/dragon_badge_bg"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingHorizontal="14dp"
-                android:text="@string/dragon_boot_hide_btn"
-                android:textColor="@color/text_secondary_65"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent" />
+                <TextView
+                    android:id="@+id/dragon_boot_log_line"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:textColor="@color/text_muted_45"
+                    android:textDirection="ltr"
+                    android:textSize="9.5sp" />
+
+                <!-- Action Controls: View Live Log | Hide Overlay | Cancel Launch -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/dragon_boot_log_btn"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1.15"
+                        android:background="@drawable/dragon_badge_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/dragon_boot_view_log_btn"
+                        android:textColor="@color/accent_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/dragon_boot_hide_btn"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="0.9"
+                        android:background="@drawable/dragon_badge_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/dragon_boot_hide_btn"
+                        android:textColor="@color/text_secondary_65"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/dragon_boot_cancel_btn"
+                        android:layout_width="0dp"
+                        android:layout_height="36dp"
+                        android:layout_weight="0.95"
+                        android:background="@drawable/dragon_badge_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/dragon_boot_cancel_btn"
+                        android:textColor="@color/dragon_danger"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <com.kdt.LoggerView
             android:id="@+id/mainLoggerView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:elevation="32dp"
             android:visibility="gone" />
 
     </FrameLayout>

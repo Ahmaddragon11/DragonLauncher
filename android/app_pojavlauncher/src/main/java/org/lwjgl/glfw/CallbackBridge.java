@@ -240,6 +240,16 @@ public class CallbackBridge {
     public static native void nativeSetWindowAttrib(int attrib, int value);
     private static native ByteBuffer nativeCreateGamepadButtonBuffer();
     private static native ByteBuffer nativeCreateGamepadAxisBuffer();
+    @Keep public static native long nativeGetFrameCount();
+
+    public static long getRenderedFrameCount() {
+        try {
+            return nativeGetFrameCount();
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
     static {
         System.loadLibrary("pojavexec");
         sGamepadButtonBuffer = nativeCreateGamepadButtonBuffer();

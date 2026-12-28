@@ -18,9 +18,10 @@
         android:maxLines="1"
         android:textAlignment="viewStart"
         android:textColor="@color/text_primary_95"
+        android:textDirection="ltr"
         android:textSize="12.5sp"
         android:textStyle="bold"
-        app:layout_constraintEnd_toStartOf="@id/mod_installed_toggle_btn"
+        app:layout_constraintEnd_toStartOf="@id/mod_installed_switch"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -37,24 +38,16 @@
         android:textSize="10.5sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/mod_installed_toggle_btn"
+        app:layout_constraintEnd_toStartOf="@id/mod_installed_switch"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/mod_installed_name" />
 
-    <TextView
-        android:id="@+id/mod_installed_toggle_btn"
+    <!-- Toggle Switch: mod.jar <-> mod.jar.disabled -->
+    <androidx.appcompat.widget.SwitchCompat
+        android:id="@+id/mod_installed_switch"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
-        android:layout_marginEnd="6dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:minWidth="58dp"
-        android:paddingHorizontal="10dp"
-        android:text="@string/dragon_mods_disable_btn"
-        android:textColor="@color/accent_primary"
-        android:textSize="11sp"
-        android:textStyle="bold"
+        android:layout_marginEnd="4dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/mod_installed_delete_btn"
         app:layout_constraintTop_toTopOf="parent" />

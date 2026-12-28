@@ -76,11 +76,9 @@ public class NewJREUtil {
 
     /** @return true if a working compatible OpenJDK runtime is ready, false otherwise. */
     public static boolean installNewJreIfNeeded(Activity activity, JMinecraftVersionList.Version versionInfo) {
-        int gameRequiredVersion = 8;
-        if (versionInfo != null && versionInfo.javaVersion != null
-                && !versionInfo.javaVersion.component.equalsIgnoreCase("jre-legacy")) {
-            gameRequiredVersion = versionInfo.javaVersion.majorVersion;
-        }
+        String verId = versionInfo != null ? versionInfo.id : null;
+        int gameRequiredVersion = com.ahmaddragon.dragonlauncher.JreCompatibilityResolver
+                .resolveRequiredJavaMajor(verId, versionInfo);
 
         LauncherProfiles.load();
         AssetManager assetManager = activity.getAssets();

@@ -12,6 +12,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import net.kdt.pojavlaunch.utils.*;
 
@@ -29,13 +30,13 @@ public abstract class BaseActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         LocaleUtils.setLocale(this);
         configureEdgeToEdgeAndCutout();
-        Tools.setFullscreen(this, setFullscreen());
+        applyImmersiveFullscreen();
         Tools.updateWindowSize(this);
     }
 
     /**
-     * Enables modern edge-to-edge rendering with shortEdges display cutout support so
-     * landscape phones never have hard black cutout bars while views apply safe insets.
+     * Enables true edge-to-edge rendering with shortEdges display cutout support so
+     * landscape phones utilize the full display without black cutout/navigation bars.
      */
     protected void configureEdgeToEdgeAndCutout() {
         Window window = getWindow();
@@ -43,6 +44,10 @@ public abstract class BaseActivity extends AppCompatActivity {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+            window.setStatusBarContrastEnforced(false);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = window.getAttributes();
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -51,8 +56,29 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     /**
-     * Applies dynamic WindowInsetsCompat padding (system bars + camera cutout) to a root container
-     * so no button or label ever slips under a side camera punch-hole or gesture bar.
+     * Applies true transient immersive fullscreen via WindowInsetsControllerCompat:
+     * hides both status bar and black Android side navigation bar (~20% wider landscape area)
+     * while allowing temporary reveal via edge swipe.
+     */
+    protected void applyImmersiveFullscreen() {
+        Window window = getWindow();
+        if (window == null) return;
+        if (setFullscreen()) {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+            }
+            Tools.setFullscreen(this, true);
+        } else {
+            Tools.setFullscreen(this, false);
+        }
+    }
+
+    /**
+     * Applies smart camera-side-only displayCutout padding via WindowInsetsCompat so
+     * no button or text hides under the camera punch-hole without wasting space on the
+     * opposite side where the Android navigation bar is hidden in immersive mode.
      */
     protected void applyDragonWindowInsets(View rootView) {
         if (rootView == null) return;
@@ -62,14 +88,25 @@ public abstract class BaseActivity extends AppCompatActivity {
         final int baseBottom = rootView.getPaddingBottom();
 
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, windowInsets) -> {
-            Insets safe = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-            );
+            Insets cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout());
+            int padLeft = cutout.left;
+            int padTop = cutout.top;
+            int padRight = cutout.right;
+            int padBottom = cutout.bottom;
+
+            if (!setFullscreen()) {
+                Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+                padLeft = Math.max(padLeft, bars.left);
+                padTop = Math.max(padTop, bars.top);
+                padRight = Math.max(padRight, bars.right);
+                padBottom = Math.max(padBottom, bars.bottom);
+            }
+
             v.setPadding(
-                    baseLeft + safe.left,
-                    baseTop + safe.top,
-                    baseRight + safe.right,
-                    baseBottom + safe.bottom
+                    baseLeft + padLeft,
+                    baseTop + padTop,
+                    baseRight + padRight,
+                    baseBottom + padBottom
             );
             return windowInsets;
         });
@@ -90,19 +127,21 @@ public abstract class BaseActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         Tools.checkStorageInteractive(this);
+        applyImmersiveFullscreen();
     }
 
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        Tools.setFullscreen(this, setFullscreen());
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            Window window = getWindow();
-            if (window != null) {
-                WindowManager.LayoutParams lp = window.getAttributes();
-                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                window.setAttributes(lp);
-            }
+        configureEdgeToEdgeAndCutout();
+        applyImmersiveFullscreen();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveFullscreen();
         }
     }
 

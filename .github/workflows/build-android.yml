@@ -55,12 +55,14 @@ jobs:
             echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=v1.0.0-mobile" >> "$GITHUB_OUTPUT"
+            echo "tag=v1.1.0-mobile" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build & Verify Universal, ARM64-Lite, and ARM32-Legacy APKs
         working-directory: android
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
@@ -94,31 +96,31 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — الواجهة الأفقية الاحترافية وتسريع الإقلاع)"
+          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — محرك الإقلاع الصاروخي + CurseForge + التحديث التلقائي)"
           make_latest: false
           files: android/out/*
           body: |
-            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Landscape-First Console UI + Speed Overhaul)
+            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (v2 Surgical Performance & UX Overhaul)
 
-            إعادة تصميم جذرية شاملة بواجهة ألعاب أفقية (`Landscape-First Console UI`) مع تسريع حقيقي لاستجابة التطبيق واللعب وحل مشكلة الشاشة السوداء الطويلة عند الدخول للعبة!
+            تحديث جراحي ضخم يعالج كل أعطال التشغيل والأداء والمظهر المرصودة على الأجهزة الضعيفة (2GB RAM)، ويضيف تسريع الإقلاع الحقيقي، التحميل اللانهائي للمودات، متجر CurseForge، التحديث التلقائي من GitHub، وطبيب الأعطال الذكي!
 
             ### 📦 اختر النسخة المناسبة لهاتفك (Signed APKs)
 
             | الملف | لمن هذه النسخة؟ |
             |---|---|
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-universal.apk`** | ⭐ **موصى به** — يعمل على جميع الهواتف (`arm64-v8a` + `armeabi-v7a` + `x86` + `x86_64`) |
-            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة (~18 MB) |
-            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (~16 MB، Android 5.0+ / 2GB RAM) |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة |
+            | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (Android 5.0+ / 2GB RAM) |
 
-            ### ✨ أبرز التحديثات الجذرية في ${{ steps.meta.outputs.tag }}
-            - **🎮 هيكل ألعاب أفقي (`sensorLandscape`) وحماية النوتش**: شريط تنقل جانبي أنيق (`Navigation Rail`) على اليمين + شريط حالة علوي نحيف (`42dp`) مع كبسولة الحساب وتليميتري الرام بأرقام جدولية (`tnum`) وحماية `shortEdges` / `WindowInsetsCompat`.
-            - **⚡ شاشة اللعب بدون تمرير (Zero-Scroll Two-Pane)**: إدارة النسخة وملخص الأداء يميناً، وبطاقة الإطلاق مع زر **تشغيل اللعبة** الثابت يساراً.
-            - **⚙️ شاشة إعدادات Master-Detail أفقية**: إلغاء مظهر Pojav القديم بالكامل واستبداله بعمودين متناسقين مع هوية DragonLauncher، ومعاينة ألوان حية للثيمات الأربعة (`دراجون إمبر`، `دراجون أورورا`، `دراجون اليشم`، `أسود OLED`) ومجلد `.minecraft`.
-            - **🧩 متجر Modrinth عريض بعمودين مع الأيقونات**: تحميل غير متزامن لأيقونات المودات بذاكرة آمنة لأجهزة 2GB (`inSampleSize <= 96px` + `LruCache`)، واستبعاد `Iris Shaders` والشيدرز من فلتر رفع الفريمات، وحالات Skeleton وإعادة المحاولة.
-            - **🔤 دعم عربي RTL/BiDi محكم (`BiDiUtils`)**: منع انقلاب النسب والأرقام والامتدادات (`-70%`، `3-4GB`، `.jar`، `.minecraft`) وتصحيح الإملاء (`المكتبات`، `إعدادات`) وتوحيد 41 أيقونة فيكتور نظيفة.
-            - **🕹️ إصلاح أزرار HUD داخل اللعبة**: استبدال `MENU`/`KB`/`MOUSE`/`INV` بأيقونات فيكتور شفافة دون أي اقتصاص (`MEN`/`MOUS`) وتأمين هوامش النوتش وإيماءات الحافة عبر `${safe_edge}`.
-            - **🚀 تسريع استجابة التطبيق والإقلاع واللعب**: تفعيل `SurfaceView` افتراضياً لتقليل تأخير الإطارات، إزالة `System.gc()` وطباعة اللمس من الخيط الرئيسي، تقليل تحميل مكتبات JRE المكررة وإضافة أوامر إقلاع JVM سريعة، مع **غطاء إقلاع حي (`DragonLaunchOverlay`)** يلغي الشاشة السوداء الصامتة ويعرض مراحل التشغيل حتى لحظة ظهور اللعبة.
+            ### 🚀 أبرز التحديثات والإصلاحات في ${{ steps.meta.outputs.tag }}
+            - **🕹️ استرجاع أزرار التحكم داخل اللعبة + عداد FPS حقيقي**: إصلاح ترتيب `SurfaceView` لمنع إخفاء أزرار اللعب، وإعادة تصميم شريط `Dragon HUD` بخلفية عالية التباين (`#B30B0F17`) وعداد **FPS** حي من OpenGL مع إمكانية السحب والإخفاء بالضغط المطوّل.
+            - **⚡ محرك تسريع الإقلاع الصاروخي (القضاء على الشاشة السوداء الطويلة)**: حقن `-XX:TieredStopAtLevel=1` و`-XX:+UseSerialGC` و`-Xms128M`، تخزين بصمة التحقق من الأصول (`version_verified.stamp`)، تفريغ رام اللانشر قبل الإطلاق، كاش شيدرز GL4ES دائم على القرص، **حزمة تسريع الإقلاع بضغطة واحدة (`ModernFix` / `LazyDFU` + `FerriteCore` + `Lithium` + `Sodium`)**، وشاشة إقلاع حيّة بـ 5 مراحل تختفي فور رسم أول إطار.
+            - **🎯 إصلاح انفصال وضع الأداء + Auto-JRE Matcher**: تطبيق وضع `بطاطا خارق` (`55%` / `-70%`) فوراً عبر كل الشاشات وعملية اللعبة `:game`، ومطابقة تلقائية لإصدار الجافا (`<=1.16.5 → JRE 8`، `1.17–1.20.4 → JRE 17`، `>=1.20.5 → JRE 21`).
+            - **🧩 متجر المودات المزدوج (Modrinth + CurseForge + تمرير لا نهائي)**: إزالة حاجز الـ 20 موداً عبر Pagination حقيقية، إضافة `CurseForge` مع شارات `MR`/`CF`، فلترة تلقائية حسب إصدار اللعبة، تثبيت تلقائي للمتطلبات (`Fabric API`)، وزر تفعيل/تعطيل لكل مود مثبّت.
+            - **🔄 قسم حول التطبيق والمطور + التحديث التلقائي من GitHub**: بيانات المطور **AHMAD DRAGON (فريق NeuroCodeX)**، رابط تيليجرام ومستودع GitHub، وتحقق وتحميل وتثبيت تلقائي لملفات `.apk` الجديدة مع طلب إعادة التشغيل.
+            - **🩺 طبيب الأعطال الذكي + مؤشر صحة الرام + إجراءات النسخ**: تشخيص تلقائي لآخر 40 سطراً من السجل مع زر **إصلاح تلقائي**، مؤشر أمان الرام (أخضر/برتقالي/أحمر)، ومضاعفة النسخة وتنظيف الكاش دون المساس بالعوالم.
+            - **📱 وضع ملء الشاشة التفاعلي (Immersive Fullscreen) وإصلاح 18 عيباً بصرياً**: استعادة ~20% من مساحة الشاشة بإخفاء الأشرطة السوداء لأندرويد، توحيد الأرقام الغربية (`0–9`)، وإعادة تصميم شاشة `حدد إصدارات` و**محرر الأزرار المرئي**.
 
-            *Built with DragonLauncher (GPL-3.0) by AHMADDRAGON. Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
+            *Built with DragonLauncher (GPL-3.0) by AHMAD DRAGON (NeuroCodeX). Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -7,23 +7,23 @@
     android:layout_height="match_parent"
     android:background="@color/surface_0">
 
-    <!-- ===================== NAVIGATION RAIL (Start: Right in Arabic RTL, 80dp) ===================== -->
+    <!-- ===================== COMPACT NAVIGATION RAIL (Start: Right in Arabic RTL, 66dp) ===================== -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/dragon_nav_rail"
-        android:layout_width="80dp"
+        android:layout_width="66dp"
         android:layout_height="0dp"
         android:background="@color/background_status_bar"
-        android:paddingTop="10dp"
-        android:paddingBottom="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="6dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Hexagonal DragonLauncher Logo (34dp) -->
+        <!-- Hexagonal DragonLauncher Logo (30dp) -->
         <ImageView
             android:id="@+id/dragon_rail_logo"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
             android:contentDescription="@string/app_short_name"
             android:src="@drawable/dragon_logo"
             app:layout_constraintEnd_toEndOf="parent"
@@ -50,20 +50,20 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="2dp">
 
                 <FrameLayout
                     android:id="@+id/rail_pill_play"
-                    android:layout_width="48dp"
-                    android:layout_height="28dp"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp"
                     android:gravity="center">
 
                     <ImageView
                         android:id="@+id/rail_icon_play"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/dragon_nav_play"
                         android:src="@drawable/ic_dragon_play"
@@ -79,7 +79,7 @@
                     android:maxLines="1"
                     android:text="@string/dragon_nav_play"
                     android:textColor="@color/text_primary_95"
-                    android:textSize="10.5sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -92,20 +92,20 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="2dp">
 
                 <FrameLayout
                     android:id="@+id/rail_pill_mods"
-                    android:layout_width="48dp"
-                    android:layout_height="28dp"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp"
                     android:gravity="center">
 
                     <ImageView
                         android:id="@+id/rail_icon_mods"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/dragon_nav_mods"
                         android:src="@drawable/ic_dragon_mods"
@@ -121,7 +121,7 @@
                     android:maxLines="1"
                     android:text="@string/dragon_nav_mods"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="10.5sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- Tab 3: Controls -->
@@ -133,20 +133,20 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="2dp">
 
                 <FrameLayout
                     android:id="@+id/rail_pill_controls"
-                    android:layout_width="48dp"
-                    android:layout_height="28dp"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp"
                     android:gravity="center">
 
                     <ImageView
                         android:id="@+id/rail_icon_controls"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/dragon_nav_controls"
                         android:src="@drawable/ic_dragon_controls"
@@ -162,7 +162,7 @@
                     android:maxLines="1"
                     android:text="@string/dragon_nav_controls"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="10.5sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- Tab 4: Performance -->
@@ -174,20 +174,20 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="48dp"
+                android:minHeight="46dp"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="2dp">
 
                 <FrameLayout
                     android:id="@+id/rail_pill_boost"
-                    android:layout_width="48dp"
-                    android:layout_height="28dp"
+                    android:layout_width="44dp"
+                    android:layout_height="26dp"
                     android:gravity="center">
 
                     <ImageView
                         android:id="@+id/rail_icon_boost"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:contentDescription="@string/dragon_nav_boost"
                         android:src="@drawable/ic_dragon_performance"
@@ -203,18 +203,18 @@
                     android:maxLines="1"
                     android:text="@string/dragon_nav_boost"
                     android:textColor="@color/text_secondary_65"
-                    android:textSize="10.5sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Settings Button (48x48dp touch target) -->
+        <!-- Bottom Settings Button (46x46dp touch target) -->
         <ImageButton
             android:id="@+id/setting_button"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/dragon_nav_settings"
-            android:padding="13dp"
+            android:padding="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_dragon_settings"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -234,26 +234,26 @@
         app:layout_constraintStart_toEndOf="@id/dragon_nav_rail"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- ===================== SLIM STATUS HEADER (42dp height) ===================== -->
+    <!-- ===================== SLIM STATUS HEADER (40dp height) ===================== -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/dragon_slim_header"
         android:layout_width="0dp"
-        android:layout_height="42dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:layout_height="40dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/dragon_rail_divider"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Start: Compact Account Pill -->
+        <!-- Start: Compact Account Pill with Rounded Avatar + Safe Chevron Spacing -->
         <FrameLayout
             android:id="@+id/dragon_account_pill"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="32dp"
             android:background="@drawable/dragon_badge_bg"
-            android:minWidth="140dp"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp"
+            android:minWidth="148dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="6dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
@@ -264,20 +264,20 @@
                 android:layout_height="match_parent"
                 android:background="@android:color/transparent"
                 android:dropDownWidth="240dp"
-                android:dropDownVerticalOffset="38dp"
-                android:minWidth="136dp" />
+                android:dropDownVerticalOffset="36dp"
+                android:minWidth="140dp" />
         </FrameLayout>
 
-        <!-- End: Compact Live Telemetry Pill (tnum) -->
+        <!-- End: Compact Live Telemetry Pill (tnum, Western digits) -->
         <TextView
             android:id="@+id/dragon_header_telemetry"
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
+            android:layout_height="28dp"
             android:background="@drawable/dragon_badge_bg"
             android:ellipsize="end"
             android:gravity="center_vertical"
             android:maxLines="1"
-            android:paddingHorizontal="11dp"
+            android:paddingHorizontal="10dp"
             android:textColor="@color/text_secondary_65"
             android:textSize="11sp"
             android:textStyle="bold"
@@ -285,21 +285,21 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- End: Clear Sub-Screen Back Button (visible when not on root MainMenuFragment) -->
+        <!-- Start-Aligned Back Button (shown on sub-screens that keep the slim header) -->
         <LinearLayout
             android:id="@+id/dragon_header_back_btn"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="32dp"
             android:background="@drawable/dragon_badge_bg"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
-            android:minHeight="34dp"
+            android:minHeight="32dp"
             android:orientation="horizontal"
             android:paddingHorizontal="12dp"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
             <ImageView

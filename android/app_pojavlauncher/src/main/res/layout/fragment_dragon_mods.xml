@@ -6,15 +6,15 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface_0"
-    android:paddingStart="12dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="12dp">
+    android:paddingStart="10dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="10dp">
 
-    <!-- ===================== SINGLE COMPACT 46dp TOP CONTROL ROW ===================== -->
+    <!-- ===================== ROW 1: COMPACT 42dp SEARCH & STORE/INSTALLED HEADER ===================== -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/mods_top_bar"
         android:layout_width="0dp"
-        android:layout_height="46dp"
+        android:layout_height="42dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -22,11 +22,11 @@
         <!-- Back Arrow Button (Start / Right in RTL) -->
         <ImageButton
             android:id="@+id/btn_mods_back"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/dragon_action_card_bg"
             android:contentDescription="@string/dragon_back_label"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_dragon_back"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -38,7 +38,7 @@
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/mods_search_box"
             android:layout_width="0dp"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
             android:layout_marginStart="8dp"
             android:layout_marginEnd="8dp"
             android:background="@drawable/dragon_action_card_bg"
@@ -51,8 +51,8 @@
 
             <ImageView
                 android:id="@+id/mods_search_icon"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_dragon_search"
                 app:layout_constraintBottom_toBottomOf="parent"
@@ -75,7 +75,7 @@
                 android:textAlignment="viewStart"
                 android:textColor="@color/text_primary_95"
                 android:textColorHint="@color/text_muted_45"
-                android:textSize="12.5sp"
+                android:textSize="12sp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toStartOf="@id/btn_mods_search_clear"
                 app:layout_constraintStart_toEndOf="@id/mods_search_icon"
@@ -101,14 +101,13 @@
         <LinearLayout
             android:id="@+id/mods_segmented_group"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginEnd="8dp"
+            android:layout_height="36dp"
             android:background="@drawable/dragon_action_card_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:padding="3dp"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/mods_filter_group"
+            app:layout_constraintEnd_toStartOf="@id/btn_import_jar_mod"
             app:layout_constraintTop_toTopOf="parent">
 
             <TextView
@@ -118,7 +117,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="11dp"
                 android:text="@string/dragon_mods_tab_store"
                 android:textColor="@color/accent_primary"
                 android:textSize="11.5sp"
@@ -131,28 +130,107 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="11dp"
                 android:text="@string/dragon_mods_tab_installed"
                 android:textColor="@color/text_secondary_65"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Filter Pills (Store Mode) / Import JAR Button (Installed Mode) -->
-        <LinearLayout
-            android:id="@+id/mods_filter_group"
+        <!-- Import Local .jar (Installed Mode) -->
+        <TextView
+            android:id="@+id/btn_import_jar_mod"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:text="@string/dragon_mods_import_jar"
+            android:textColor="@color/accent_primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <!-- ===================== ROW 2: DUAL-STORE SWITCHER & FILTERS (Store Mode) ===================== -->
+    <HorizontalScrollView
+        android:id="@+id/mods_filter_bar"
+        android:layout_width="0dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="4dp"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/mods_top_bar">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Source Switcher: All | Modrinth | CurseForge -->
+            <LinearLayout
+                android:id="@+id/mods_source_group"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/dragon_action_card_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="2dp">
+
+                <TextView
+                    android:id="@+id/chip_source_all"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="9dp"
+                    android:text="@string/dragon_mods_source_all"
+                    android:textColor="@color/accent_primary"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chip_source_modrinth"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="9dp"
+                    android:text="Modrinth"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chip_source_curseforge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="9dp"
+                    android:text="CurseForge"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- FPS / Popular Pills -->
             <TextView
                 android:id="@+id/chip_mod_fps"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="30dp"
                 android:layout_marginEnd="6dp"
                 android:clickable="true"
                 android:focusable="true"
@@ -160,50 +238,62 @@
                 android:paddingHorizontal="10dp"
                 android:text="@string/dragon_mods_filter_fps"
                 android:textColor="@color/accent_primary"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/chip_mod_popular"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:paddingHorizontal="10dp"
                 android:text="@string/dragon_mods_filter_popular"
                 android:textColor="@color/text_secondary_65"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
+            <!-- Active Version Filter vs All Versions Toggle -->
             <TextView
-                android:id="@+id/btn_import_jar_mod"
+                android:id="@+id/chip_mod_version_filter"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="30dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="@string/dragon_mods_import_jar"
-                android:textColor="@color/accent_primary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
+                android:paddingHorizontal="10dp"
+                android:text="@string/dragon_mods_all_versions"
+                android:textColor="@color/text_secondary_65"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
+    </HorizontalScrollView>
+
+    <!-- Crisp 1dp Hairline Divider separating header/filters from scrolling catalog -->
+    <View
+        android:id="@+id/mods_header_divider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_marginTop="5dp"
+        android:background="@color/surface_hairline_soft"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/mods_filter_bar" />
 
     <!-- ===================== SLIM CONDITIONAL VANILLA WARNING BANNER (1 Line) ===================== -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/mods_vanilla_banner"
         android:layout_width="0dp"
-        android:layout_height="34dp"
+        android:layout_height="32dp"
         android:layout_marginTop="6dp"
         android:paddingStart="10dp"
         android:paddingEnd="6dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/mods_top_bar">
+        app:layout_constraintTop_toBottomOf="@id/mods_header_divider">
 
         <TextView
             android:id="@+id/mods_vanilla_text"
@@ -241,7 +331,7 @@
         <TextView
             android:id="@+id/btn_install_fabric_quick"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
@@ -255,25 +345,25 @@
             app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- ===================== WIDE 2-COLUMN MODS CATALOG (>=75% Screen Height) ===================== -->
+    <!-- ===================== WIDE 2-COLUMN MODS CATALOG ===================== -->
     <FrameLayout
         android:id="@+id/mods_catalog_container"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/mods_vanilla_banner">
 
-        <!-- Store 2-Column RecyclerView -->
+        <!-- Store 2-Column RecyclerView with Infinite Scroll Footer -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/mods_store_recycler"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingBottom="16dp" />
+            android:paddingBottom="18dp" />
 
         <!-- Installed 2-Column RecyclerView -->
         <androidx.recyclerview.widget.RecyclerView
@@ -282,10 +372,10 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingBottom="16dp"
+            android:paddingBottom="18dp"
             android:visibility="gone" />
 
-        <!-- Error / Empty State Card with Retry Button -->
+        <!-- Error / Empty / CurseForge API Key Card -->
         <LinearLayout
             android:id="@+id/mods_state_card"
             android:layout_width="wrap_content"
@@ -293,9 +383,9 @@
             android:layout_gravity="center"
             android:background="@drawable/dragon_card_bg"
             android:gravity="center"
-            android:minWidth="260dp"
+            android:minWidth="270dp"
             android:orientation="vertical"
-            android:padding="18dp"
+            android:padding="16dp"
             android:visibility="gone">
 
             <TextView
@@ -304,15 +394,15 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:lineSpacingMultiplier="1.2"
-                android:maxWidth="360dp"
+                android:maxWidth="380dp"
                 android:textColor="@color/text_secondary_65"
-                android:textSize="12.5sp" />
+                android:textSize="12sp" />
 
             <LinearLayout
                 android:id="@+id/btn_mods_retry"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:layout_marginTop="12dp"
+                android:layout_height="36dp"
+                android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"

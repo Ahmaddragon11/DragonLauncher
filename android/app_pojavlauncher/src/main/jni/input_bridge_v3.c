@@ -554,3 +554,9 @@ JNIEXPORT jobject JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeCreateGamepadAxisBuffer(JNIEnv *env, jclass clazz) {
     return (*env)->NewDirectByteBuffer(env, &pojav_environ->gamepadState.axes, sizeof(pojav_environ->gamepadState.axes));
 }
+
+JNIEXPORT jlong JNICALL
+Java_org_lwjgl_glfw_CallbackBridge_nativeGetFrameCount(JNIEnv *env, jclass clazz) {
+    if (pojav_environ == NULL) return 0;
+    return (jlong) atomic_load_explicit(&pojav_environ->dragonFrameCount, memory_order_relaxed);
+}

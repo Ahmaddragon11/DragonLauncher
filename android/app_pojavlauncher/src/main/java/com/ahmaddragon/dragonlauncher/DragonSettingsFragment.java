@@ -5,11 +5,13 @@ import static net.kdt.pojavlaunch.Tools.getTotalDeviceMemory;
 import static net.kdt.pojavlaunch.Tools.openPath;
 import static net.kdt.pojavlaunch.Tools.shareLog;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -33,6 +35,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.fragment.app.Fragment;
 
+import net.kdt.pojavlaunch.BuildConfig;
 import net.kdt.pojavlaunch.CustomControlsActivity;
 import net.kdt.pojavlaunch.LauncherActivity;
 import net.kdt.pojavlaunch.R;
@@ -41,6 +44,7 @@ import net.kdt.pojavlaunch.contracts.OpenDocumentWithExtension;
 import net.kdt.pojavlaunch.fragments.GamepadMapperFragment;
 import net.kdt.pojavlaunch.multirt.MultiRTConfigDialog;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+import net.kdt.pojavlaunch.tasks.MinecraftDownloader;
 import net.kdt.pojavlaunch.utils.LocaleUtils;
 import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
@@ -51,9 +55,9 @@ import java.io.File;
  * Production-grade Two-Pane Master-Detail Landscape Settings screen for DragonLauncher Mobile.
  *
  * Completely replaces the raw Pojav PreferenceList with DragonLauncher's unified design system:
- *  - Start Pane (32%): Back header ("→ الإعدادات") + 6 unified vector-icon categories
+ *  - Start Pane (32%): Back header ("→ الإعدادات") + 7 unified vector-icon categories (including About & Updates)
  *  - End Pane (68%): Rounded Surface_1 cards with themed Switches, Sliders (tnum), Pickers,
- *    Live Color Swatch Theme Selector, BiDi-safe .minecraft folder & log tools, and zero visual glitches.
+ *    Live Color Swatch Theme Selector, BiDi-safe .minecraft folder & log tools, Developer card, and GitHub Auto-Updater.
  */
 public class DragonSettingsFragment extends Fragment implements DragonThemeManager.ThemeChangeListener {
     public static final String TAG = "DragonSettingsFragment";
@@ -65,6 +69,7 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
     public static final int CAT_JAVA = 3;
     public static final int CAT_APPEARANCE = 4;
     public static final int CAT_MISC = 5;
+    public static final int CAT_ABOUT = 6;
 
     private View mRoot, mMasterPane, mDivider, mBackBtn;
     private ImageView mBackIcon;
@@ -164,6 +169,8 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.dragon_settings_cat_appearance), p);
         addCategoryItem(CAT_MISC, R.drawable.ic_dragon_sliders,
                 getString(R.string.dragon_settings_cat_misc), p);
+        addCategoryItem(CAT_ABOUT, R.drawable.ic_dragon_info,
+                getString(R.string.dragon_settings_cat_about), p);
     }
 
     private void addCategoryItem(int catId, @DrawableRes int iconRes, String title, DragonThemeManager.Palette p) {
@@ -174,7 +181,7 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(DragonUiUtils.dp(requireContext(), 44f));
+        row.setMinimumHeight(DragonUiUtils.dp(requireContext(), 42f));
         row.setPaddingRelative(dp10, dp8, dp10, dp8);
         row.setClickable(true);
         row.setFocusable(true);
@@ -188,17 +195,17 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
         row.setLayoutParams(lp);
 
         ImageView icon = new ImageView(requireContext());
-        int iconPx = DragonUiUtils.dp(requireContext(), 19f);
+        int iconPx = DragonUiUtils.dp(requireContext(), 18f);
         icon.setLayoutParams(new LinearLayout.LayoutParams(iconPx, iconPx));
         icon.setImageResource(iconRes);
         icon.setImageTintList(ColorStateList.valueOf(selected ? p.accent : p.textSecondary));
 
         TextView tv = new TextView(requireContext());
         LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tvLp.setMarginStart(DragonUiUtils.dp(requireContext(), 9f));
+        tvLp.setMarginStart(DragonUiUtils.dp(requireContext(), 8f));
         tv.setLayoutParams(tvLp);
         tv.setText(BiDiUtils.isolate(title));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setTextColor(selected ? p.accent : p.textPrimary);
         tv.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         tv.setMaxLines(1);
@@ -239,10 +246,14 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
             case CAT_MISC:
                 buildMiscCategory(p);
                 break;
+            case CAT_ABOUT:
+                buildAboutCategory(p);
+                break;
         }
     }
 
     // ==================== CATEGORY 1: DRAGON PERFORMANCE ====================
+    @SuppressLint("ApplySharedPref")
     private void buildPerformanceCategory(@NonNull DragonThemeManager.Palette p) {
         addDetailHeader(getString(R.string.dragon_settings_cat_perf),
                 getString(R.string.dragon_boost_pref_summary), p);
@@ -252,8 +263,9 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.dragon_boost_resolution_desc),
                 25, 100, 5, Math.max(25, Math.min(100, Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f))),
                 "%", val -> {
-                    prefs().edit().putInt("resolutionRatio", val).apply();
+                    prefs().edit().putInt("resolutionRatio", val).commit();
                     syncPrefs();
+                    DragonLowEndEngine.markCustomProfile(requireContext());
                 }, p);
         addCardDivider(gpuCard, p);
 
@@ -263,8 +275,9 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.dragon_boost_rd_desc),
                 2, 12, 1, Math.max(2, Math.min(12, currentRd)),
                 " ch", val -> {
-                    prefs().edit().putInt(DragonLowEndEngine.PREF_RENDER_DISTANCE, val).apply();
+                    prefs().edit().putInt(DragonLowEndEngine.PREF_RENDER_DISTANCE, val).commit();
                     syncPrefs();
+                    DragonLowEndEngine.markCustomProfile(requireContext());
                 }, p);
         addCardDivider(gpuCard, p);
 
@@ -339,8 +352,9 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.mcl_setting_subtitle_resolution_scaler),
                 25, 100, 5, Math.max(25, Math.min(100, Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f))),
                 "%", val -> {
-                    prefs().edit().putInt("resolutionRatio", val).apply();
+                    prefs().edit().putInt("resolutionRatio", val).commit();
                     syncPrefs();
+                    DragonLowEndEngine.markCustomProfile(requireContext());
                 }, p);
         addCardDivider(card, p);
 
@@ -514,8 +528,9 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                 getString(R.string.mcl_memory_allocation_subtitle),
                 256, maxRam, 16, currentRam,
                 " MB", val -> {
-                    prefs().edit().putInt("allocation", val).apply();
+                    prefs().edit().putInt("allocation", val).commit();
                     syncPrefs();
+                    DragonLowEndEngine.markCustomProfile(requireContext());
                 }, p);
         addCardDivider(card, p);
 
@@ -728,6 +743,29 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                     prefs().edit().putBoolean("zinkPreferSystemDriver", checked).apply();
                     syncPrefs();
                 }, p);
+        addCardDivider(card, p);
+
+        // Re-verify game asset stamps (clears version_verified.stamp)
+        addActionRow(card, R.drawable.ic_dragon_refresh,
+                getString(R.string.dragon_reverify_assets_title),
+                getString(R.string.dragon_reverify_assets_desc),
+                () -> {
+                    int cleared = MinecraftDownloader.clearAllAssetStamps();
+                    prefs().edit().putBoolean("dragon_force_reverify_assets", true).apply();
+                    Toast.makeText(requireContext(),
+                            BiDiUtils.isolate(getString(R.string.dragon_reverify_assets_toast, cleared)),
+                            Toast.LENGTH_LONG).show();
+                }, p);
+        addCardDivider(card, p);
+
+        // Optional CurseForge Core API key editor
+        String cfSummary = ApiConfig.isCurseForgeConfigured()
+                ? getString(R.string.dragon_cf_key_configured)
+                : getString(R.string.dragon_cf_key_not_configured);
+        addActionRow(card, R.drawable.ic_dragon_mods,
+                getString(R.string.dragon_cf_key_dialog_title),
+                cfSummary,
+                this::showCurseForgeKeyDialog, p);
 
         Activity act = getActivity();
         if (act instanceof LauncherActivity && !((LauncherActivity) act).checkForNotificationPermission()) {
@@ -737,6 +775,261 @@ public class DragonSettingsFragment extends Fragment implements DragonThemeManag
                     getString(R.string.preference_ask_for_notification_description),
                     () -> ((LauncherActivity) act).askForNotificationPermission(this::renderAll), p);
         }
+    }
+
+    // ==================== CATEGORY 7: ABOUT, DEVELOPER & GITHUB AUTO-UPDATER ====================
+    private void buildAboutCategory(@NonNull DragonThemeManager.Palette p) {
+        addDetailHeader(getString(R.string.dragon_settings_cat_about),
+                getString(R.string.dragon_about_header_sub), p);
+
+        // 1. Brand & Mission Card
+        LinearLayout brandCard = addCard(p);
+        LinearLayout brandRow = new LinearLayout(requireContext());
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        brandRow.setPadding(0, DragonUiUtils.dp(requireContext(), 6f), 0, DragonUiUtils.dp(requireContext(), 6f));
+
+        ImageView logo = new ImageView(requireContext());
+        int logoPx = DragonUiUtils.dp(requireContext(), 44f);
+        logo.setLayoutParams(new LinearLayout.LayoutParams(logoPx, logoPx));
+        logo.setImageResource(R.drawable.dragon_logo);
+
+        LinearLayout brandInfo = new LinearLayout(requireContext());
+        brandInfo.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        blp.setMarginStart(DragonUiUtils.dp(requireContext(), 12f));
+        brandInfo.setLayoutParams(blp);
+
+        LinearLayout titleRow = new LinearLayout(requireContext());
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView appTitle = new TextView(requireContext());
+        appTitle.setText(R.string.app_short_name);
+        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        appTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        appTitle.setTextColor(p.textPrimary);
+
+        TextView verPill = new TextView(requireContext());
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.setMarginStart(DragonUiUtils.dp(requireContext(), 8f));
+        verPill.setLayoutParams(vlp);
+        verPill.setText(BiDiUtils.ltr("v" + BuildConfig.VERSION_NAME));
+        verPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        verPill.setTypeface(null, android.graphics.Typeface.BOLD);
+        verPill.setTextColor(p.accent);
+        verPill.setPadding(DragonUiUtils.dp(requireContext(), 8f), DragonUiUtils.dp(requireContext(), 2f),
+                DragonUiUtils.dp(requireContext(), 8f), DragonUiUtils.dp(requireContext(), 2f));
+        verPill.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.TRANSPARENT));
+        DragonUiUtils.applyTabularNumbers(verPill);
+
+        titleRow.addView(appTitle);
+        titleRow.addView(verPill);
+
+        TextView mission = new TextView(requireContext());
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = DragonUiUtils.dp(requireContext(), 4f);
+        mission.setLayoutParams(mlp);
+        mission.setText(BiDiUtils.isolate(getString(R.string.dragon_about_mission)));
+        mission.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        mission.setLineSpacing(0f, 1.2f);
+        mission.setTextColor(p.textSecondary);
+        mission.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+
+        brandInfo.addView(titleRow);
+        brandInfo.addView(mission);
+        brandRow.addView(logo);
+        brandRow.addView(brandInfo);
+        brandCard.addView(brandRow);
+
+        // 2. Real Developer Card (AHMAD DRAGON — NeuroCodeX + Direct Telegram + GitHub)
+        LinearLayout devCard = addCard(p);
+        TextView devLabel = new TextView(requireContext());
+        devLabel.setText(R.string.dragon_about_dev_label);
+        devLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        devLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        devLabel.setTextColor(p.textSecondary);
+        devLabel.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        devLabel.setPadding(0, DragonUiUtils.dp(requireContext(), 4f), 0, 0);
+
+        TextView devName = new TextView(requireContext());
+        devName.setText(BiDiUtils.ltr(DeveloperConfig.DEVELOPER_NAME));
+        devName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        devName.setTypeface(null, android.graphics.Typeface.BOLD);
+        devName.setTextColor(p.accent);
+        devName.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+
+        TextView devRole = new TextView(requireContext());
+        devRole.setText(BiDiUtils.isolate(getString(R.string.dragon_about_dev_role, BiDiUtils.ltr(DeveloperConfig.TEAM_NAME))));
+        devRole.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        devRole.setTextColor(p.textSecondary);
+        devRole.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+
+        devCard.addView(devLabel);
+        devCard.addView(devName);
+        devCard.addView(devRole);
+
+        LinearLayout socialRow = new LinearLayout(requireContext());
+        socialRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        srLp.topMargin = DragonUiUtils.dp(requireContext(), 10f);
+        srLp.bottomMargin = DragonUiUtils.dp(requireContext(), 4f);
+        socialRow.setLayoutParams(srLp);
+
+        View tgBtn = buildCompactActionButton(
+                R.drawable.ic_dragon_telegram,
+                getString(R.string.dragon_about_telegram_btn),
+                true,
+                Color.parseColor("#0EA5E9"),
+                () -> openExternalUrl(DeveloperConfig.TELEGRAM_URL),
+                p
+        );
+        LinearLayout.LayoutParams tgLp = new LinearLayout.LayoutParams(0, DragonUiUtils.dp(requireContext(), 42f), 1.15f);
+        tgLp.setMarginEnd(DragonUiUtils.dp(requireContext(), 6f));
+        tgBtn.setLayoutParams(tgLp);
+
+        View ghBtn = buildCompactActionButton(
+                R.drawable.ic_dragon_github,
+                getString(R.string.dragon_about_github_btn),
+                false,
+                p.textPrimary,
+                () -> openExternalUrl(DeveloperConfig.GITHUB_REPO_URL),
+                p
+        );
+        LinearLayout.LayoutParams ghLp = new LinearLayout.LayoutParams(0, DragonUiUtils.dp(requireContext(), 42f), 0.85f);
+        ghLp.setMarginStart(DragonUiUtils.dp(requireContext(), 6f));
+        ghBtn.setLayoutParams(ghLp);
+
+        socialRow.addView(tgBtn);
+        socialRow.addView(ghBtn);
+        devCard.addView(socialRow);
+
+        // 3. GitHub Auto-Updater Card
+        LinearLayout updateCard = addCard(p);
+        TextView updTitle = new TextView(requireContext());
+        updTitle.setText(R.string.dragon_update_card_title);
+        updTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        updTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        updTitle.setTextColor(p.textPrimary);
+        updTitle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        updTitle.setPadding(0, DragonUiUtils.dp(requireContext(), 4f), 0, 0);
+
+        TextView updDesc = new TextView(requireContext());
+        updDesc.setText(BiDiUtils.isolate(getString(R.string.dragon_update_card_desc, BiDiUtils.ltr(BuildConfig.VERSION_NAME))));
+        updDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        updDesc.setTextColor(p.textSecondary);
+        updDesc.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        LinearLayout.LayoutParams udlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        udlp.topMargin = DragonUiUtils.dp(requireContext(), 3f);
+        udlp.bottomMargin = DragonUiUtils.dp(requireContext(), 10f);
+        updDesc.setLayoutParams(udlp);
+
+        View checkBtn = buildCompactActionButton(
+                R.drawable.ic_dragon_update,
+                getString(R.string.dragon_update_check_btn),
+                true,
+                p.accent,
+                () -> DragonUpdater.checkAndPrompt(requireActivity()),
+                p
+        );
+        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, DragonUiUtils.dp(requireContext(), 44f));
+        cblp.bottomMargin = DragonUiUtils.dp(requireContext(), 4f);
+        checkBtn.setLayoutParams(cblp);
+
+        updateCard.addView(updTitle);
+        updateCard.addView(updDesc);
+        updateCard.addView(checkBtn);
+    }
+
+    private View buildCompactActionButton(@DrawableRes int iconRes, String label, boolean primaryFilled,
+                                          int tintColor, Runnable onClick, DragonThemeManager.Palette p) {
+        LinearLayout btn = new LinearLayout(requireContext());
+        btn.setOrientation(LinearLayout.HORIZONTAL);
+        btn.setGravity(Gravity.CENTER);
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        btn.setPadding(DragonUiUtils.dp(requireContext(), 12f), 0, DragonUiUtils.dp(requireContext(), 12f), 0);
+
+        int fg;
+        if (primaryFilled && tintColor == p.accent) {
+            btn.setBackground(DragonUiUtils.makeGradientPlayButton(requireContext(), 11f));
+            fg = p.onAccent;
+        } else if (primaryFilled) {
+            btn.setBackground(DragonUiUtils.makeRippleCard(
+                    requireContext(),
+                    Color.argb(40, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor)),
+                    Color.argb(130, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor)),
+                    11f));
+            fg = tintColor;
+        } else {
+            btn.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 11f));
+            fg = p.textPrimary;
+        }
+
+        ImageView iv = new ImageView(requireContext());
+        int px = DragonUiUtils.dp(requireContext(), 17f);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(px, px));
+        iv.setImageResource(iconRes);
+        iv.setImageTintList(ColorStateList.valueOf(fg));
+
+        TextView tv = new TextView(requireContext());
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.setMarginStart(DragonUiUtils.dp(requireContext(), 7f));
+        tv.setLayoutParams(tlp);
+        tv.setText(BiDiUtils.isolate(label));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTypeface(null, android.graphics.Typeface.BOLD);
+        tv.setTextColor(fg);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+
+        btn.addView(iv);
+        btn.addView(tv);
+        btn.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            onClick.run();
+        });
+        DragonUiUtils.applyPressScale(btn);
+        return btn;
+    }
+
+    private void openExternalUrl(@NonNull String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable e) {
+            Toast.makeText(requireContext(), BiDiUtils.ltr(url), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showCurseForgeKeyDialog() {
+        EditText input = new EditText(requireContext());
+        input.setSingleLine(true);
+        input.setText(ApiConfig.isCurseForgeConfigured() ? ApiConfig.getCurseForgeApiKey() : "");
+        input.setHint("$2a$10$...");
+        int pad = DragonUiUtils.dp(requireContext(), 16f);
+        LinearLayout wrap = new LinearLayout(requireContext());
+        wrap.setPadding(pad, pad / 2, pad, pad / 2);
+        wrap.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.dragon_cf_key_dialog_title)
+                .setMessage(BiDiUtils.isolate(getString(R.string.dragon_cf_key_dialog_msg)))
+                .setView(wrap)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    ApiConfig.setCustomCurseForgeApiKey(input.getText().toString());
+                    renderAll();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showJvmArgsDialog() {

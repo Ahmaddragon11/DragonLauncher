@@ -23,27 +23,51 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <TextView
-        android:id="@+id/mod_store_title"
+    <!-- Title + Source Badge (MR Green / CF Orange) -->
+    <LinearLayout
+        android:id="@+id/mod_store_title_row"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="9dp"
         android:layout_marginEnd="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textAlignment="viewStart"
-        android:textColor="@color/text_primary_95"
-        android:textSize="13.5sp"
-        android:textStyle="bold"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         app:layout_constraintEnd_toStartOf="@id/mod_store_install_btn"
         app:layout_constraintStart_toEndOf="@id/mod_store_icon"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
 
+        <TextView
+            android:id="@+id/mod_store_source_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:paddingHorizontal="5dp"
+            android:paddingVertical="1dp"
+            android:text="MR"
+            android:textColor="@color/dragon_emerald"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/mod_store_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textColor="@color/text_primary_95"
+            android:textDirection="ltr"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- English Mod Description with Clean LTR Direction -->
     <TextView
         android:id="@+id/mod_store_desc"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="9dp"
         android:layout_marginTop="2dp"
         android:layout_marginEnd="8dp"
         android:ellipsize="end"
@@ -51,16 +75,17 @@
         android:maxLines="2"
         android:textAlignment="viewStart"
         android:textColor="@color/text_secondary_65"
+        android:textDirection="ltr"
         android:textSize="11sp"
         app:layout_constraintEnd_toStartOf="@id/mod_store_install_btn"
         app:layout_constraintStart_toEndOf="@id/mod_store_icon"
-        app:layout_constraintTop_toBottomOf="@id/mod_store_title" />
+        app:layout_constraintTop_toBottomOf="@id/mod_store_title_row" />
 
     <TextView
         android:id="@+id/mod_store_downloads"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="9dp"
         android:layout_marginTop="4dp"
         android:layout_marginEnd="8dp"
         android:ellipsize="end"
@@ -78,15 +103,15 @@
     <TextView
         android:id="@+id/mod_store_install_btn"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
+        android:layout_height="34dp"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
-        android:minWidth="68dp"
-        android:paddingHorizontal="11dp"
+        android:minWidth="64dp"
+        android:paddingHorizontal="10dp"
         android:text="@string/dragon_mods_install_btn"
         android:textColor="#04131C"
-        android:textSize="11.5sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

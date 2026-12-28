@@ -312,6 +312,10 @@ public class JREUtils {
 
         JREUtils.relocateLibPath(runtime, runtimeHome);
 
+        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyJreMajor(runtime.javaVersion);
+        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyStage(
+                com.ahmaddragon.dragonlauncher.DragonLaunchProgress.STAGE_JRE);
+
         setJavaEnvironment(activity, runtimeHome);
 
         final String graphicsLib = loadGraphicsLibrary();
@@ -337,8 +341,8 @@ public class JREUtils {
         int safeRamAllocation = com.ahmaddragon.dragonlauncher.DragonLowEndEngine
                 .guardRamAllocation(activity, LauncherPreferences.PREF_RAM_ALLOCATION);
 
-        // Smaller initial heap (-Xms) allows HotSpot to boot noticeably faster on low-RAM eMMC phones
-        int initialHeap = Math.min(256, Math.max(128, safeRamAllocation / 2));
+        // Ultra-fast small initial heap (-Xms128M) avoids Android LMK/zRAM freeze during cold boot
+        int initialHeap = Math.min(128, safeRamAllocation);
         userArgs.add("-Xms" + initialHeap + "M");
         userArgs.add("-Xmx" + safeRamAllocation + "M");
         if(LOCAL_RENDERER != null) userArgs.add("-Dorg.lwjgl.opengl.libname=" + graphicsLib);
@@ -354,7 +358,9 @@ public class JREUtils {
                 .appendLowEndJvmArgs(userArgs, JVMArgs, runtime.javaVersion, safeRamAllocation);
 
         userArgs.addAll(JVMArgs);
-        activity.runOnUiThread(() -> Toast.makeText(activity, activity.getString(R.string.autoram_info_msg, safeRamAllocation), Toast.LENGTH_SHORT).show());
+        activity.runOnUiThread(() -> Toast.makeText(activity,
+                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(activity.getString(R.string.autoram_info_msg, safeRamAllocation)),
+                Toast.LENGTH_SHORT).show());
 
         initJavaRuntime(runtimeHome);
         JREUtils.setupExitMethod(activity.getApplication());
@@ -367,10 +373,8 @@ public class JREUtils {
         final int exitCode = VMLauncher.launchJVM(userArgs.toArray(new String[0]));
         Logger.appendToLog("Java Exit code: " + exitCode);
         if (exitCode != 0) {
-            LifecycleAwareAlertDialog.DialogCreator dialogCreator = (dialog, builder)->
-                    builder.setMessage(activity.getString(R.string.mcn_exit_title, exitCode))
-                    .setPositiveButton(R.string.main_share_logs, (dialogInterface, which)-> shareLog(activity));
-
+            LifecycleAwareAlertDialog.DialogCreator dialogCreator =
+                    com.ahmaddragon.dragonlauncher.DragonCrashDoctor.createLifecycleDialog(activity, exitCode);
             LifecycleAwareAlertDialog.haltOnDialog(activity.getLifecycle(), activity, dialogCreator);
         }
         Tools.fullyExit();

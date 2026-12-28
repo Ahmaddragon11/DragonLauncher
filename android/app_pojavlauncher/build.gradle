@@ -4,10 +4,18 @@ plugins {
 
 def getCFApiKey = {
     String key = System.getenv("CURSEFORGE_API_KEY")
-    if (key != null && !key.trim().isEmpty()) return key
+    if (key != null && !key.trim().isEmpty()) return key.trim()
+    File localProps = rootProject.file("local.properties")
+    if (localProps.canRead() && localProps.isFile()) {
+        Properties props = new Properties()
+        localProps.withInputStream { props.load(it) }
+        String propKey = props.getProperty("CURSEFORGE_API_KEY")
+        if (propKey != null && !propKey.trim().isEmpty()) return propKey.trim()
+    }
     File curseforgeKeyFile = new File("./curseforge_key.txt")
     if (curseforgeKeyFile.canRead() && curseforgeKeyFile.isFile()) {
-        return curseforgeKeyFile.text.trim()
+        String txt = curseforgeKeyFile.text.trim()
+        if (!txt.isEmpty()) return txt
     }
     return "DUMMY"
 }
@@ -62,10 +70,13 @@ android {
         applicationId "com.ahmaddragon.dragonlauncher"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 10000
-        versionName "1.0.0-mobile"
+        versionCode 11000
+        versionName "1.1.0-mobile"
         multiDexEnabled true
-        resValue 'string', 'curseforge_api_key', getCFApiKey()
+        def cfKey = getCFApiKey()
+        def cfEscaped = cfKey.replace("\\", "\\\\").replace("\"", "\\\"")
+        resValue 'string', 'curseforge_api_key', cfKey
+        buildConfigField 'String', 'CURSEFORGE_API_KEY', "\"${cfEscaped}\""
 
         if (abiFilterProp != null && !abiFilterProp.isEmpty()) {
             ndk {

@@ -140,6 +140,8 @@ public class ControlLayout extends FrameLayout {
 			view.setFocusable(false);
 			view.setFocusableInTouchMode(false);
 		}
+		view.setElevation(Tools.dpToPx(12));
+		view.setTranslationZ(Tools.dpToPx(12));
 		addView(view);
 
 		setModified(true);
@@ -164,6 +166,8 @@ public class ControlLayout extends FrameLayout {
 			view.setFocusable(false);
 			view.setFocusableInTouchMode(false);
 		}
+		view.setElevation(Tools.dpToPx(12));
+		view.setTranslationZ(Tools.dpToPx(12));
 		addView(view);
 		//CONTROL SUB BUTTON
 		for (ControlData subButton : view.getDrawerData().buttonProperties) {
@@ -191,6 +195,8 @@ public class ControlLayout extends FrameLayout {
 		}else{
 			view.setVisible(true);
 		}
+		view.setElevation(Tools.dpToPx(12));
+		view.setTranslationZ(Tools.dpToPx(12));
 
 		addView(view);
 		drawer.addButton(view);
@@ -213,6 +219,8 @@ public class ControlLayout extends FrameLayout {
 			view.setFocusable(false);
 			view.setFocusableInTouchMode(false);
 		}
+		view.setElevation(Tools.dpToPx(12));
+		view.setTranslationZ(Tools.dpToPx(12));
 		addView(view);
 
 	}
@@ -236,6 +244,12 @@ public class ControlLayout extends FrameLayout {
 	public void toggleControlVisible(){
 		mControlVisible = !mControlVisible;
 		setControlVisible(mControlVisible);
+	}
+
+	public void ensureControlsVisible() {
+		setVisibility(View.VISIBLE);
+		mControlVisible = true;
+		setControlVisible(true);
 	}
 
 	public float getLayoutScale(){

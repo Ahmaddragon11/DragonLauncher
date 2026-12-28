@@ -125,6 +125,77 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mProfileIcon.setOnClickListener(v -> CropperUtils.startCropper(mCropperLauncher));
 
         loadValues(LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, ""), view.getContext());
+
+        // Instance Quick Actions: Duplicate Instance & Clean Instance Cache
+        com.ahmaddragon.dragonlauncher.DragonThemeManager.Palette p =
+                com.ahmaddragon.dragonlauncher.DragonThemeManager.getPalette();
+        View dupBtn = view.findViewById(R.id.vprof_editor_duplicate_button);
+        View cleanBtn = view.findViewById(R.id.vprof_editor_clean_cache_button);
+        if (dupBtn != null) {
+            dupBtn.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeRippleCard(requireContext(), p.surface2, p.hairline, 11f));
+            dupBtn.setOnClickListener(v -> {
+                com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
+                duplicateCurrentProfile();
+            });
+        }
+        if (cleanBtn != null) {
+            cleanBtn.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeRippleCard(requireContext(), p.surface2, p.hairline, 11f));
+            cleanBtn.setOnClickListener(v -> {
+                com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
+                cleanInstanceCache();
+            });
+        }
+    }
+
+    private void duplicateCurrentProfile() {
+        if (mTempProfile == null || getContext() == null) return;
+        LauncherProfiles.load();
+        MinecraftProfile copy = new MinecraftProfile(mTempProfile);
+        String baseName = mDefaultName.getText().toString().trim();
+        if (baseName.isEmpty()) baseName = copy.lastVersionId != null ? copy.lastVersionId : "Instance";
+        copy.name = baseName + " (Copy)";
+        String newKey = LauncherProfiles.getFreeProfileKey();
+        LauncherProfiles.mainProfileJson.profiles.put(newKey, copy);
+        LauncherProfiles.write();
+        ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, newKey);
+        android.widget.Toast.makeText(requireContext(),
+                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                        getString(R.string.dragon_profile_duplicated_toast, com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(copy.name))),
+                android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void cleanInstanceCache() {
+        if (mTempProfile == null || getContext() == null) return;
+        java.io.File gameDir = Tools.getGameDirPath(mTempProfile);
+        long freedBytes = 0L;
+        // Safely delete only regenerable logs, crash reports, and cache folders (NEVER touch saves/ or mods/)
+        String[] safeTargets = new String[]{"logs", "crash-reports", "webcache", "webcache2", ".fabric/remappedJars"};
+        for (String rel : safeTargets) {
+            freedBytes += deleteRecursiveCounting(new java.io.File(gameDir, rel));
+        }
+        if (Tools.DIR_CACHE != null && mTempProfile.lastVersionId != null) {
+            freedBytes += deleteRecursiveCounting(new java.io.File(Tools.DIR_CACHE, "natives/" + mTempProfile.lastVersionId));
+        }
+        String freedLabel = String.format(java.util.Locale.US, "%.1f MB", freedBytes / (1024.0 * 1024.0));
+        android.widget.Toast.makeText(requireContext(),
+                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(
+                        getString(R.string.dragon_profile_cache_cleaned_toast, com.ahmaddragon.dragonlauncher.BiDiUtils.ltr(freedLabel))),
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private long deleteRecursiveCounting(java.io.File target) {
+        if (target == null || !target.exists()) return 0L;
+        long total = 0L;
+        if (target.isDirectory()) {
+            java.io.File[] children = target.listFiles();
+            if (children != null) {
+                for (java.io.File c : children) total += deleteRecursiveCounting(c);
+            }
+        } else {
+            total += target.length();
+        }
+        target.delete();
+        return total;
     }
 
     private View.OnClickListener getGameDirListener() {

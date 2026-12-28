@@ -331,12 +331,15 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
                 if (view != null) {
                     Bitmap bitmap = mSelectecAccount.getSkinFace();
                     Drawable chevron = makeTintedChevron();
+                    Drawable startDrawable;
                     if (bitmap != null) {
-                        mHeadDrawable = new BitmapDrawable(getResources(), bitmap);
-                        view.setCompoundDrawablesRelative(mHeadDrawable, null, chevron, null);
+                        mHeadDrawable = new BitmapDrawable(getResources(), makeRoundedAvatarBitmap(bitmap));
+                        startDrawable = mHeadDrawable;
                     } else {
-                        view.setCompoundDrawablesRelative(null, null, chevron, null);
+                        mHeadDrawable = null;
+                        startDrawable = makeDefaultAvatarDrawable();
                     }
+                    view.setCompoundDrawablesRelative(startDrawable, null, chevron, null);
                     view.postProcessDrawables();
                 }
             }
@@ -345,6 +348,29 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
         if (oldBitmapDrawable != null && oldBitmapDrawable.getBitmap() != null && !oldBitmapDrawable.getBitmap().isRecycled()) {
             oldBitmapDrawable.getBitmap().recycle();
         }
+    }
+
+    private Bitmap makeRoundedAvatarBitmap(@NonNull Bitmap src) {
+        int size = DragonUiUtils.dp(getContext(), 22f);
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        android.graphics.RectF rect = new android.graphics.RectF(0, 0, size, size);
+        float radius = DragonUiUtils.dpF(getContext(), 6f);
+        android.graphics.Path clip = new android.graphics.Path();
+        clip.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW);
+        c.clipPath(clip);
+        c.drawBitmap(src, null, rect, p);
+        return out;
+    }
+
+    private Drawable makeDefaultAvatarDrawable() {
+        Drawable d = ResourcesCompat.getDrawable(getResources(), R.drawable.ic_dragon_avatar, null);
+        if (d == null) return null;
+        int size = DragonUiUtils.dp(getContext(), 22f);
+        d = d.mutate();
+        d.setBounds(0, 0, size, size);
+        return d;
     }
 
     private Drawable makeTintedChevron() {
@@ -392,7 +418,11 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
                 if (accountHead == null) {
                     Bitmap face = MinecraftAccount.getSkinFace(username);
                     if (face != null) {
-                        accountHead = new BitmapDrawable(parent.getResources(), face);
+                        accountHead = new BitmapDrawable(parent.getResources(), makeRoundedAvatarBitmap(face));
+                    } else {
+                        accountHead = makeDefaultAvatarDrawable();
+                    }
+                    if (accountHead != null) {
                         mImageCache.put(username, accountHead);
                     }
                 }
@@ -412,7 +442,8 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
             ExtendedTextView textview = view.findViewById(R.id.account_item);
             if (textview != null) {
                 Drawable[] current = textview.getCompoundDrawablesRelative();
-                textview.setCompoundDrawablesRelative(current[0], null, makeTintedChevron(), null);
+                Drawable avatar = current[0] != null ? current[0] : (position == 0 ? null : makeDefaultAvatarDrawable());
+                textview.setCompoundDrawablesRelative(avatar, null, makeTintedChevron(), null);
                 textview.postProcessDrawables();
             }
             return view;

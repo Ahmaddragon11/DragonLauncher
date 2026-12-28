@@ -111,8 +111,32 @@ public class MinecraftDownloader {
             throw new RuntimeException(activity.getString(R.string.exception_failed_to_unpack_jre17));
         }
 
+        // Smart Asset Stamp Caching: skip expensive SHA-1 re-hashing of thousands of existing sound/asset
+        // files on slow eMMC phones when this version already passed full verification once!
+        File stampFile = createAssetStampPath(versionName);
+        String expectedStamp = versionName + "|" + mTotalFileCount + "|" + mTotalSize;
+        boolean forceReverify = LauncherPreferences.DEFAULT_PREF != null
+                && LauncherPreferences.DEFAULT_PREF.getBoolean("dragon_force_reverify_assets", false);
+        if (!forceReverify && isAssetStampValid(stampFile, expectedStamp)
+                && mTargetJarFile.isFile() && mTargetJarFile.length() > 0) {
+            boolean allExist = true;
+            for (DownloaderTask task : mScheduledDownloadTasks) {
+                if (!task.mTargetPath.isFile() || task.mTargetPath.length() <= 0) {
+                    allExist = false;
+                    break;
+                }
+            }
+            if (allExist) {
+                Log.i("MinecraftDownloader", "Fast-boot stamp hit for " + versionName
+                        + " (" + mTotalFileCount + " files verified) — skipping redundant SHA-1 pass!");
+                ensureJarFileCopy();
+                extractNatives(versionName);
+                return;
+            }
+        }
+
         ArrayBlockingQueue<Runnable> taskQueue =
-                new ArrayBlockingQueue<>(mScheduledDownloadTasks.size(), false);
+                new ArrayBlockingQueue<>(Math.max(1, mScheduledDownloadTasks.size()), false);
         ThreadPoolExecutor downloaderPool =
                 new ThreadPoolExecutor(4, 4, 500, TimeUnit.MILLISECONDS, taskQueue);
 
@@ -134,12 +158,56 @@ public class MinecraftDownloader {
             } else {
                 ensureJarFileCopy();
                 extractNatives(versionName);
+                writeAssetStamp(stampFile, expectedStamp);
+                if (forceReverify && LauncherPreferences.DEFAULT_PREF != null) {
+                    LauncherPreferences.DEFAULT_PREF.edit().putBoolean("dragon_force_reverify_assets", false).apply();
+                }
             }
         }catch (InterruptedException e) {
             // Interrupted while waiting, which means that the download was cancelled.
             // Kill all downloading threads immediately, and ignore any exceptions thrown by them
             downloaderPool.shutdownNow();
         }
+    }
+
+    private File createAssetStampPath(String versionId) {
+        return new File(Tools.DIR_HOME_VERSION, versionId + File.separator + "version_verified.stamp");
+    }
+
+    private boolean isAssetStampValid(File stampFile, String expectedStamp) {
+        if (!stampFile.isFile() || !stampFile.canRead()) return false;
+        try {
+            String content = Tools.read(stampFile).trim();
+            return expectedStamp.equals(content);
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private void writeAssetStamp(File stampFile, String content) {
+        try {
+            FileUtils.ensureParentDirectory(stampFile);
+            Tools.write(stampFile.getAbsolutePath(), content);
+        } catch (IOException e) {
+            Log.w("MinecraftDownloader", "Could not write asset verification stamp", e);
+        }
+    }
+
+    /**
+     * Deletes all version_verified.stamp files so the next launch re-verifies every asset & library SHA-1.
+     */
+    public static int clearAllAssetStamps() {
+        int cleared = 0;
+        if (Tools.DIR_HOME_VERSION == null) return 0;
+        File versionsDir = new File(Tools.DIR_HOME_VERSION);
+        File[] children = versionsDir.listFiles();
+        if (children == null) return 0;
+        for (File dir : children) {
+            if (!dir.isDirectory()) continue;
+            File stamp = new File(dir, "version_verified.stamp");
+            if (stamp.exists() && stamp.delete()) cleared++;
+        }
+        return cleared;
     }
 
     private void reportProgressFileCounter(double speed) {

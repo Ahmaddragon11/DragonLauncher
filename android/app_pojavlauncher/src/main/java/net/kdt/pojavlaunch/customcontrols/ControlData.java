@@ -249,11 +249,19 @@ public class ControlData {
     }
 
     public float insertDynamicPos(String dynamicPos) {
-        // Insert value to ${variable}
-        String insertedPos = JSONUtils.insertSingleJSONValue(dynamicPos, fillConversionMap());
-
-        // Calculate, because the dynamic position contains some math equations
-        return calculate(insertedPos);
+        if (dynamicPos == null || dynamicPos.trim().isEmpty()) return 0f;
+        try {
+            // Insert value to ${variable}
+            String insertedPos = JSONUtils.insertSingleJSONValue(dynamicPos, fillConversionMap());
+            // Normalize any Arabic-Indic digits just in case an external preset contains them
+            insertedPos = com.ahmaddragon.dragonlauncher.BiDiUtils.normalizeDigits(insertedPos);
+            float val = calculate(insertedPos);
+            if (Float.isNaN(val) || Float.isInfinite(val)) return 0f;
+            return val;
+        } catch (Throwable t) {
+            android.util.Log.w("ControlData", "Fallback pos for formula: " + dynamicPos, t);
+            return 0f;
+        }
     }
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
@@ -295,16 +303,18 @@ public class ControlData {
             valueMap = conversionMap.get();
         }
 
-        float safeEdgePx = Tools.dpToPx(18) + Math.max(0, LauncherPreferences.PREF_NOTCH_SIZE);
+        int screenW = CallbackBridge.physicalWidth > 0 ? CallbackBridge.physicalWidth : Tools.currentDisplayMetrics.widthPixels;
+        int screenH = CallbackBridge.physicalHeight > 0 ? CallbackBridge.physicalHeight : Tools.currentDisplayMetrics.heightPixels;
+        float safeEdgePx = Tools.dpToPx(16) + Math.max(0, LauncherPreferences.PREF_NOTCH_SIZE);
 
-        valueMap.put("right", Float.toString(CallbackBridge.physicalWidth - getWidth()));
-        valueMap.put("bottom", Float.toString(CallbackBridge.physicalHeight - getHeight()));
-        valueMap.put("width", Float.toString(getWidth()));
-        valueMap.put("height", Float.toString(getHeight()));
-        valueMap.put("screen_width", Integer.toString(CallbackBridge.physicalWidth));
-        valueMap.put("screen_height", Integer.toString(CallbackBridge.physicalHeight));
-        valueMap.put("safe_edge", Float.toString(safeEdgePx));
-        valueMap.put("preferred_scale", Float.toString(LauncherPreferences.PREF_BUTTONSIZE));
+        valueMap.put("right", String.format(java.util.Locale.US, "%.2f", Math.max(0f, screenW - getWidth())));
+        valueMap.put("bottom", String.format(java.util.Locale.US, "%.2f", Math.max(0f, screenH - getHeight())));
+        valueMap.put("width", String.format(java.util.Locale.US, "%.2f", getWidth()));
+        valueMap.put("height", String.format(java.util.Locale.US, "%.2f", getHeight()));
+        valueMap.put("screen_width", Integer.toString(screenW));
+        valueMap.put("screen_height", Integer.toString(screenH));
+        valueMap.put("safe_edge", String.format(java.util.Locale.US, "%.2f", safeEdgePx));
+        valueMap.put("preferred_scale", String.format(java.util.Locale.US, "%.2f", LauncherPreferences.PREF_BUTTONSIZE));
 
         return valueMap;
     }

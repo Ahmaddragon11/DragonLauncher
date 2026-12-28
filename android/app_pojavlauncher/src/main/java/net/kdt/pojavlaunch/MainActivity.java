@@ -87,6 +87,11 @@ import java.util.Locale;
 public class MainActivity extends BaseActivity implements ControlButtonMenuListener, EditorExitable, ServiceConnection, DragonLaunchProgress.Listener {
     public static volatile ClipboardManager GLOBAL_CLIPBOARD;
     public static final String INTENT_MINECRAFT_VERSION = "intent_version";
+    public static final String EXTRA_SCALE_FACTOR = "dragon_extra_scale_factor";
+    public static final String EXTRA_RAM_ALLOCATION = "dragon_extra_ram_mb";
+    public static final String EXTRA_RENDERER = "dragon_extra_renderer";
+    public static final String EXTRA_CTRL_PATH = "dragon_extra_ctrl_path";
+    public static final String EXTRA_PERF_PROFILE = "dragon_extra_perf_profile";
 
     volatile public static boolean isInputStackCall;
 
@@ -101,14 +106,19 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private ControlLayout mControlLayout;
     private HotbarView mHotbarView;
 
-    // Lightweight native boot splash overlay (eliminates dead black-screen wait)
+    // Live Boot Telemetry Splash Overlay (eliminates silent black-screen wait)
     private View mBootOverlay;
     private View mBootCard;
     private TextView mBootVersionText;
     private TextView mBootStageText;
     private TextView mBootTimerText;
+    private TextView mBootRamText;
+    private TextView mBootLogLineText;
+    private TextView mBootLogBtn;
     private TextView mBootHideBtn;
+    private TextView mBootCancelBtn;
     private ProgressBar mBootProgressBar;
+    private String mBootVersionRaw = "";
     private long mBootStartMs;
     private boolean mBootDismissed = false;
     private final Handler mBootHandler = new Handler(Looper.getMainLooper());
@@ -118,11 +128,22 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             if (mBootDismissed || mBootTimerText == null) return;
             long sec = Math.max(0L, (SystemClock.elapsedRealtime() - mBootStartMs) / 1000L);
             mBootTimerText.setText(String.format(Locale.US, "%ds", sec));
-            if (sec >= 24L || CallbackBridge.isGrabbing()) {
+            if (mBootRamText != null) {
+                DragonLowEndEngine.DeviceInfo dev = DragonLowEndEngine.analyzeDevice(MainActivity.this);
+                int resPct = Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f);
+                mBootRamText.setText(BiDiUtils.isolate(getString(
+                        R.string.dragon_boot_ram_fmt,
+                        BiDiUtils.formatMemoryRatio(dev.availRamMb, dev.totalRamMb),
+                        BiDiUtils.formatPercent(resPct)
+                )));
+            }
+            // Instant dismiss the exact millisecond OpenGL renders frame #1 on SurfaceView/TextureView!
+            if (CallbackBridge.getRenderedFrameCount() > 0L || CallbackBridge.isGrabbing()) {
+                if (mBootProgressBar != null) mBootProgressBar.setProgress(100);
                 dismissBootOverlay();
                 return;
             }
-            mBootHandler.postDelayed(this, 1000L);
+            mBootHandler.postDelayed(this, 500L);
         }
     };
 
@@ -137,9 +158,38 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private QuickSettingSideDialog mQuickSettingSideDialog;
     private DragonHudOverlay mDragonHud;
 
+    private void applyCrossProcessLaunchExtras() {
+        Intent intent = getIntent();
+        if (intent == null) return;
+        // Re-read preferences fresh in :game process, then overlay exact values from :launcher Intent
+        LauncherPreferences.loadPreferences(getApplicationContext());
+        if (intent.hasExtra(EXTRA_SCALE_FACTOR)) {
+            float scale = intent.getFloatExtra(EXTRA_SCALE_FACTOR, LauncherPreferences.PREF_SCALE_FACTOR);
+            if (scale >= 0.25f && scale <= 1.0f) {
+                LauncherPreferences.PREF_SCALE_FACTOR = scale;
+            }
+        }
+        if (intent.hasExtra(EXTRA_RAM_ALLOCATION)) {
+            int ram = intent.getIntExtra(EXTRA_RAM_ALLOCATION, LauncherPreferences.PREF_RAM_ALLOCATION);
+            if (ram >= 256) {
+                LauncherPreferences.PREF_RAM_ALLOCATION = ram;
+            }
+        }
+        String rdr = intent.getStringExtra(EXTRA_RENDERER);
+        if (rdr != null && !rdr.isEmpty()) {
+            LauncherPreferences.PREF_RENDERER = rdr;
+        }
+        String ctrlPath = intent.getStringExtra(EXTRA_CTRL_PATH);
+        if (ctrlPath != null && !ctrlPath.isEmpty()) {
+            LauncherPreferences.PREF_DEFAULTCTRL_PATH = ctrlPath;
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyCrossProcessLaunchExtras();
+        DragonControlsManager.unpackPresets(this);
         minecraftProfile = LauncherProfiles.getCurrentProfile();
         MCOptionUtils.load(Tools.getGameDirPath(minecraftProfile).getAbsolutePath());
 
@@ -210,6 +260,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
             String version = getIntent().getStringExtra(INTENT_MINECRAFT_VERSION);
             version = version == null ? minecraftProfile.lastVersionId : version;
+            mBootVersionRaw = version != null ? version : "";
             setTitle("DragonLauncher • Minecraft " + version);
             if (mBootVersionText != null) {
                 mBootVersionText.setText(BiDiUtils.ltr("Minecraft " + version));
@@ -220,8 +271,8 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             CallbackBridge.nativeSetUseInputStackQueue(isInputStackCall);
 
             Tools.getDisplayMetrics(this);
-            windowWidth = Tools.getDisplayFriendlyRes(currentDisplayMetrics.widthPixels, 1f);
-            windowHeight = Tools.getDisplayFriendlyRes(currentDisplayMetrics.heightPixels, 1f);
+            windowWidth = Tools.getDisplayFriendlyRes(currentDisplayMetrics.widthPixels, LauncherPreferences.PREF_SCALE_FACTOR);
+            windowHeight = Tools.getDisplayFriendlyRes(currentDisplayMetrics.heightPixels, LauncherPreferences.PREF_SCALE_FACTOR);
 
             gameActionArrayAdapter = new ArrayAdapter<>(this,
                     android.R.layout.simple_list_item_1, getResources().getStringArray(R.array.menu_ingame));
@@ -270,11 +321,34 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             mBootProgressBar.setProgressTintList(ColorStateList.valueOf(p.accent));
         }
         if (mBootTimerText != null) {
+            mBootTimerText.setBackground(DragonUiUtils.makePillBadge(this, p.surface2, p.hairline));
             DragonUiUtils.applyTabularNumbers(mBootTimerText);
         }
+        if (mBootRamText != null) {
+            DragonUiUtils.applyTabularNumbers(mBootRamText);
+        }
+        if (mBootLogBtn != null) {
+            mBootLogBtn.setBackground(DragonUiUtils.makeTonalButton(this, 10f));
+            mBootLogBtn.setTextColor(p.accent);
+            mBootLogBtn.setOnClickListener(v -> {
+                DragonUiUtils.hapticTap(v);
+                openLogOutput();
+            });
+        }
         if (mBootHideBtn != null) {
-            mBootHideBtn.setBackground(DragonUiUtils.makeRippleCard(this, p.surface2, p.hairline, 999f));
-            mBootHideBtn.setOnClickListener(v -> dismissBootOverlay());
+            mBootHideBtn.setBackground(DragonUiUtils.makeRippleCard(this, p.surface2, p.hairline, 10f));
+            mBootHideBtn.setOnClickListener(v -> {
+                DragonUiUtils.hapticTap(v);
+                dismissBootOverlay();
+            });
+        }
+        if (mBootCancelBtn != null) {
+            mBootCancelBtn.setBackground(DragonUiUtils.makeRippleCard(
+                    this, Color.argb(32, 239, 68, 68), Color.argb(120, 239, 68, 68), 10f));
+            mBootCancelBtn.setOnClickListener(v -> {
+                DragonUiUtils.hapticTap(v);
+                dialogForceClose(MainActivity.this);
+            });
         }
 
         mBootDismissed = false;
@@ -285,17 +359,26 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     @Override
-    public void onLaunchStageChanged(int stage) {
+    public void onLaunchStageChanged(int stage, int jreMajor, String latestLogLine) {
         runOnUiThread(() -> {
             if (mBootDismissed || isDestroyed()) return;
+            if (jreMajor > 0 && mBootVersionText != null) {
+                mBootVersionText.setText(BiDiUtils.ltr("Minecraft " + mBootVersionRaw + " • JRE " + jreMajor));
+            }
+            if (latestLogLine != null && !latestLogLine.isEmpty() && mBootLogLineText != null) {
+                mBootLogLineText.setText(latestLogLine);
+            }
             switch (stage) {
                 case DragonLaunchProgress.STAGE_INIT:
                     if (mBootProgressBar != null) mBootProgressBar.setProgress(15);
-                    if (mBootStageText != null) mBootStageText.setText(R.string.dragon_boot_stage_init);
+                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_init)));
                     break;
                 case DragonLaunchProgress.STAGE_JRE:
                     if (mBootProgressBar != null) mBootProgressBar.setProgress(35);
-                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_jre)));
+                    if (mBootStageText != null) {
+                        String jreLabel = jreMajor > 0 ? ("JRE " + jreMajor) : "OpenJDK";
+                        mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_jre_fmt, BiDiUtils.ltr(jreLabel))));
+                    }
                     break;
                 case DragonLaunchProgress.STAGE_GL:
                     if (mBootProgressBar != null) mBootProgressBar.setProgress(55);
@@ -307,11 +390,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
                     break;
                 case DragonLaunchProgress.STAGE_ASSETS:
                     if (mBootProgressBar != null) mBootProgressBar.setProgress(92);
-                    if (mBootStageText != null) mBootStageText.setText(R.string.dragon_boot_stage_assets);
+                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_assets)));
                     break;
                 case DragonLaunchProgress.STAGE_READY:
                     if (mBootProgressBar != null) mBootProgressBar.setProgress(100);
-                    mBootHandler.postDelayed(this::dismissBootOverlay, 450L);
+                    mBootHandler.postDelayed(this::dismissBootOverlay, 350L);
                     break;
             }
         });
@@ -337,6 +420,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         DragonControlsManager.showPresetPickerDialog(this, (presetId, layoutPath) -> {
             try {
                 mControlLayout.loadLayout(layoutPath);
+                mControlLayout.ensureControlsVisible();
                 mDrawerPullButton.setVisibility(mControlLayout.hasMenuButton() ? View.GONE : View.VISIBLE);
             } catch (IOException e) {
                 Tools.showError(this, e);
@@ -358,11 +442,18 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     private void loadControls() {
+        DragonControlsManager.unpackPresets(this);
         try {
-            mControlLayout.loadLayout(
-                    minecraftProfile.controlFile == null
-                            ? LauncherPreferences.PREF_DEFAULTCTRL_PATH
-                            : Tools.CTRLMAP_PATH + "/" + minecraftProfile.controlFile);
+            String path = minecraftProfile.controlFile == null
+                    ? LauncherPreferences.PREF_DEFAULTCTRL_PATH
+                    : Tools.CTRLMAP_PATH + "/" + minecraftProfile.controlFile;
+            if (path == null || !new File(path).isFile()) {
+                path = DragonControlsManager.getPresetFilePath(DragonControlsManager.getActivePresetId());
+            }
+            if (!new File(path).isFile()) {
+                path = Tools.CTRLDEF_FILE;
+            }
+            mControlLayout.loadLayout(path);
         } catch (IOException e) {
             try {
                 Log.w("MainActivity", "Unable to load the control file, loading the default now", e);
@@ -374,7 +465,8 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             Tools.showError(this, th);
         }
         mDrawerPullButton.setVisibility(mControlLayout.hasMenuButton() ? View.GONE : View.VISIBLE);
-        mControlLayout.toggleControlVisible();
+        // Deterministic visibility (never toggleControlVisible which can flip OFF on re-attach!)
+        mControlLayout.ensureControlsVisible();
     }
 
     @Override
@@ -402,7 +494,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         mBootVersionText = findViewById(R.id.dragon_boot_version);
         mBootStageText = findViewById(R.id.dragon_boot_stage);
         mBootTimerText = findViewById(R.id.dragon_boot_timer);
+        mBootRamText = findViewById(R.id.dragon_boot_ram);
+        mBootLogLineText = findViewById(R.id.dragon_boot_log_line);
+        mBootLogBtn = findViewById(R.id.dragon_boot_log_btn);
         mBootHideBtn = findViewById(R.id.dragon_boot_hide_btn);
+        mBootCancelBtn = findViewById(R.id.dragon_boot_cancel_btn);
         mBootProgressBar = findViewById(R.id.dragon_boot_progress);
     }
 
@@ -481,6 +577,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             LauncherPreferences.loadPreferences(getApplicationContext());
             try {
                 mControlLayout.loadLayout(LauncherPreferences.PREF_DEFAULTCTRL_PATH);
+                mControlLayout.ensureControlsVisible();
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -503,8 +600,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         Tools.printLauncherInfo(versionId, Tools.isValidString(minecraftProfile.javaArgs) ? minecraftProfile.javaArgs : LauncherPreferences.PREF_CUSTOM_JAVA_ARGS);
         JREUtils.redirectAndPrintJRELog();
         LauncherProfiles.load();
-        int requiredJavaVersion = 8;
-        if (version.javaVersion != null) requiredJavaVersion = version.javaVersion.majorVersion;
+        int requiredJavaVersion = com.ahmaddragon.dragonlauncher.JreCompatibilityResolver
+                .resolveRequiredJavaMajor(versionId, version);
+        DragonLaunchProgress.notifyJreMajor(requiredJavaVersion);
         Tools.launchMinecraft(this, minecraftAccount, minecraftProfile, versionId, requiredJavaVersion);
         Tools.runOnUiThread(() -> {
             if (mServiceBinder != null) mServiceBinder.isActive = false;

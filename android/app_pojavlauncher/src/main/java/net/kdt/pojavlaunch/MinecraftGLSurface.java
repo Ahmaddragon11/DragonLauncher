@@ -111,6 +111,8 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
         mInGUIProcessor.setAbstractTouchpad(touchpad);
         if(LauncherPreferences.PREF_USE_ALTERNATE_SURFACE){
             SurfaceView surfaceView = new SurfaceView(getContext());
+            surfaceView.setZOrderOnTop(false);
+            surfaceView.setZOrderMediaOverlay(false);
             mSurface = surfaceView;
 
             surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
@@ -135,7 +137,10 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
                 public void surfaceDestroyed(@NonNull SurfaceHolder holder) {}
             });
 
-            ((ViewGroup)getParent()).addView(surfaceView);
+            // CRITICAL: Always add at index 0 (behind every ControlButton / ControlJoystick / Touchpad)
+            // so SurfaceView's transparent hole-punch draw pass NEVER erases in-game touch controls!
+            ViewGroup parent = (ViewGroup) getParent();
+            parent.addView(surfaceView, 0);
         }else{
             TextureView textureView = new TextureView(getContext());
             textureView.setOpaque(true);
@@ -173,7 +178,8 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
                 }
             });
 
-            ((ViewGroup)getParent()).addView(textureView);
+            ViewGroup parent = (ViewGroup) getParent();
+            parent.addView(textureView, 0);
         }
 
 

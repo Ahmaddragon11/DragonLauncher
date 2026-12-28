@@ -223,15 +223,15 @@
                 tools:paddingVertical="@dimen/_12sdp" />
 
             <ImageView
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/_8sdp"
-                android:paddingHorizontal="@dimen/_8sdp"
-                android:rotation="180"
-                android:src="@drawable/spinner_arrow"
-
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="10dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_dragon_chevron_down"
                 app:layout_constraintBottom_toBottomOf="@id/vprof_editor_spinner_runtime"
                 app:layout_constraintEnd_toEndOf="@id/vprof_editor_spinner_runtime"
-                app:layout_constraintTop_toTopOf="@id/vprof_editor_spinner_runtime" />
+                app:layout_constraintTop_toTopOf="@id/vprof_editor_spinner_runtime"
+                app:tint="@color/text_secondary_65" />
 
 
             <TextView
@@ -250,22 +250,99 @@
                 android:background="@drawable/background_line"
                 android:dropDownWidth="match_parent"
                 android:paddingVertical="0px"
-
-
                 app:layout_constraintTop_toBottomOf="@+id/vprof_editor_spinner_runtime"
                 tools:paddingVertical="@dimen/_12sdp" />
 
             <ImageView
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/_8sdp"
-                android:paddingHorizontal="@dimen/_8sdp"
-                android:rotation="180"
-                android:src="@drawable/spinner_arrow"
-
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="10dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_dragon_chevron_down"
                 app:layout_constraintBottom_toBottomOf="@id/vprof_editor_profile_renderer"
                 app:layout_constraintEnd_toEndOf="@id/vprof_editor_profile_renderer"
-                app:layout_constraintTop_toTopOf="@id/vprof_editor_profile_renderer" />
+                app:layout_constraintTop_toTopOf="@id/vprof_editor_profile_renderer"
+                app:tint="@color/text_secondary_65" />
 
+            <!-- Instance Quick Actions: Duplicate Instance & Clean Instance Cache (keeps saves/ intact) -->
+            <LinearLayout
+                android:id="@+id/vprof_quick_actions_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="16dp"
+                android:orientation="horizontal"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/vprof_editor_profile_renderer">
+
+                <LinearLayout
+                    android:id="@+id/vprof_editor_duplicate_button"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/dragon_action_card_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <ImageView
+                        android:id="@+id/vprof_dup_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dragon_copy"
+                        app:tint="@color/accent_primary" />
+
+                    <TextView
+                        android:id="@+id/vprof_dup_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dragon_profile_duplicate_btn"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/vprof_editor_clean_cache_button"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/dragon_action_card_bg"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <ImageView
+                        android:id="@+id/vprof_clean_icon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dragon_clean"
+                        app:tint="@color/dragon_amber" />
+
+                    <TextView
+                        android:id="@+id/vprof_clean_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dragon_profile_clean_cache_btn"
+                        android:textColor="@color/text_primary_95"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
 
         </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
@@ -274,7 +351,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingHorizontal="@dimen/fragment_padding_medium"
-        android:layout_marginVertical="13dp"
+        android:layout_marginVertical="10dp"
         >
         <com.kdt.mcgui.MineButton
             android:id="@+id/vprof_editor_save_button"

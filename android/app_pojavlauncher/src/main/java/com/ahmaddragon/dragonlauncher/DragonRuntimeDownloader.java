@@ -241,36 +241,36 @@ public final class DragonRuntimeDownloader {
             String status = installed != null
                     ? activity.getString(R.string.dragon_jre_status_installed)
                     : activity.getString(R.string.dragon_jre_status_download);
-            labels[i] = "Java " + v + " (" + mcRange + ") — " + status;
+            labels[i] = BiDiUtils.isolate("Java " + v + " (" + mcRange + ") — " + status);
         }
 
         new AlertDialog.Builder(activity)
-                .setTitle(R.string.dragon_jre_manager_title)
+                .setTitle(BiDiUtils.isolate(activity.getString(R.string.dragon_jre_manager_title)))
                 .setItems(labels, (dialog, which) -> {
                     int selectedMajor = versions[which];
                     String existing = findExactInstalledName(selectedMajor);
                     if (existing != null) {
                         LauncherPreferences.PREF_DEFAULT_RUNTIME = existing;
-                        LauncherPreferences.DEFAULT_PREF.edit().putString("defaultRuntime", existing).apply();
+                        LauncherPreferences.DEFAULT_PREF.edit().putString("defaultRuntime", existing).commit();
                         Toast.makeText(activity,
-                                activity.getString(R.string.dragon_jre_selected_toast, existing),
+                                BiDiUtils.isolate(activity.getString(R.string.dragon_jre_selected_toast, BiDiUtils.ltr(existing))),
                                 Toast.LENGTH_SHORT).show();
                         if (onChanged != null) onChanged.run();
                     } else {
                         Toast.makeText(activity,
-                                activity.getString(R.string.dragon_jre_starting_download, selectedMajor),
+                                BiDiUtils.isolate(activity.getString(R.string.dragon_jre_starting_download, selectedMajor)),
                                 Toast.LENGTH_SHORT).show();
                         sExecutorService.execute(() -> {
                             String name = downloadAndInstallSync(activity, selectedMajor);
                             activity.runOnUiThread(() -> {
                                 if (name != null) {
                                     Toast.makeText(activity,
-                                            activity.getString(R.string.dragon_jre_ready_toast, selectedMajor),
+                                            BiDiUtils.isolate(activity.getString(R.string.dragon_jre_ready_toast, selectedMajor)),
                                             Toast.LENGTH_LONG).show();
                                     if (onChanged != null) onChanged.run();
                                 } else {
                                     Toast.makeText(activity,
-                                            activity.getString(R.string.dragon_jre_failed_toast, selectedMajor),
+                                            BiDiUtils.isolate(activity.getString(R.string.dragon_jre_failed_toast, selectedMajor)),
                                             Toast.LENGTH_LONG).show();
                                 }
                             });

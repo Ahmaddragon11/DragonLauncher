@@ -11,7 +11,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.text.Editable;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -22,6 +21,8 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,16 +30,12 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
@@ -46,19 +43,12 @@ import net.kdt.pojavlaunch.fragments.FabricInstallFragment;
 import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -68,47 +58,28 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Landscape Wide 2-Column Modrinth Mods Store & Installed Mods Manager.
+ * Landscape Wide 2-Column Dual-Store Mods Catalog (Modrinth + CurseForge) & Installed Mods Manager.
  *
  * Features:
- *  - Compact 46dp single-row header (Back, Search + Clear, Segmented Store/Installed, FPS/Popular filters)
- *  - Conditional 1-line amber Vanilla banner with accurate inactive mod counter
- *  - GridLayoutManager(2) + DiffUtil RecyclerViews with 44dp rounded Modrinth icons (2GB RAM safe)
- *  - Strict FPS Boost filter: excludes Iris Shaders / Oculus / shader loaders and prioritizes
- *    real performance mods (Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast)
- *  - Lightweight Skeleton placeholders, clean Error+Retry card, and Empty State
+ *  - True Infinite Scroll Pagination (loads next 20 items when reaching last 4 items) + Footer Counter & Fallback Button
+ *  - Dual-Store Switcher ([ الكل | Modrinth | CurseForge ]) with colored MR (emerald) / CF (orange) card badges
+ *  - Auto-filters by active profile MC version & loader with 1-tap "كل الإصدارات" toggle
+ *  - Automatic required-dependency installation (e.g. Fabric API)
+ *  - SwitchCompat toggle in Installed tab (mod.jar <-> mod.jar.disabled)
+ *  - Strict LTR descriptions for English mods, 1dp hairline below filter bar, 2GB-RAM-safe icon caching
  */
 public class DragonModsFragment extends Fragment implements DragonThemeManager.ThemeChangeListener {
     public static final String TAG = "DragonModsFragment";
-    private static final String MODRINTH_API = "https://api.modrinth.com/v2";
     private static final Pattern MC_VER_PATTERN = Pattern.compile("(1\\.\\d+(?:\\.\\d+)?)");
-
-    // Genuine low-end performance mods boosted to the top of "FPS Boost"
-    private static final List<String> PRIORITY_FPS_SLUGS = Arrays.asList(
-            "sodium",
-            "lithium",
-            "ferrite-core",
-            "entityculling",
-            "immediatelyfast",
-            "modernfix",
-            "dynamic-fps",
-            "clumps",
-            "starlight",
-            "krypton",
-            "noisium",
-            "embeddium"
-    );
-
-    // Shaders & heavy visual mods strictly excluded from "FPS Boost"
-    private static final String[] SHADER_EXCLUDED_KEYWORDS = new String[]{
-            "iris", "shader", "oculus", "optifine", "complementary", "bsl", "sildur", "distant horizons", "dh-"
-    };
 
     private View mRoot;
     private ImageButton mBtnBack, mBtnClearSearch;
-    private View mSearchBox, mSegmentedGroup, mVanillaBanner, mStateCard, mBtnRetry;
+    private View mSearchBox, mSegmentedGroup, mFilterBar, mSourceGroup, mHeaderDivider;
+    private View mVanillaBanner, mStateCard, mBtnRetry;
     private EditText mSearchInput;
-    private TextView mTabStore, mTabInstalled, mChipFps, mChipPopular, mBtnImportJar;
+    private TextView mTabStore, mTabInstalled, mBtnImportJar;
+    private TextView mChipSourceAll, mChipSourceMr, mChipSourceCf;
+    private TextView mChipFps, mChipPopular, mChipVersionFilter;
     private TextView mVanillaText, mCountBadge, mBtnInstallFabric, mStateMessage, mRetryText;
     private ImageView mRetryIcon;
     private RecyclerView mStoreRecycler, mInstalledRecycler;
@@ -119,13 +90,24 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
     private File mModsDir;
     private String mDetectedMcVersion = "";
     private String mDetectedLoader = "";
+    private String mActiveSource = ModStoreRepository.SOURCE_ALL;
     private String mActiveFilter = "fps";
+    private boolean mFilterByActiveVersion = true;
     private String mLastQuery = "";
     private boolean mShowingInstalled = false;
     private int mInstalledModCount = 0;
 
+    // Infinite Pagination State
+    private final List<ModStoreRepository.StoreModItem> mAccumulatedStoreItems = new ArrayList<>();
+    private final Set<String> mLoadedKeys = new HashSet<>();
+    private int mCurrentPage = 0;
+    private int mTotalHits = 0;
+    private volatile boolean mIsLoadingPage = false;
+    private volatile boolean mHasMorePages = true;
+    private volatile int mSearchGeneration = 0;
+
     private final Set<String> mInstalledSlugsAndFiles = new HashSet<>();
-    private final Set<String> mInstallingProjectIds = new HashSet<>();
+    private final Set<String> mInstallingKeys = new HashSet<>();
 
     private ActivityResultLauncher<String[]> mImportJarLauncher;
 
@@ -154,9 +136,17 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
         mSegmentedGroup = view.findViewById(R.id.mods_segmented_group);
         mTabStore = view.findViewById(R.id.tab_mods_store);
         mTabInstalled = view.findViewById(R.id.tab_mods_installed);
+        mBtnImportJar = view.findViewById(R.id.btn_import_jar_mod);
+
+        mFilterBar = view.findViewById(R.id.mods_filter_bar);
+        mSourceGroup = view.findViewById(R.id.mods_source_group);
+        mChipSourceAll = view.findViewById(R.id.chip_source_all);
+        mChipSourceMr = view.findViewById(R.id.chip_source_modrinth);
+        mChipSourceCf = view.findViewById(R.id.chip_source_curseforge);
         mChipFps = view.findViewById(R.id.chip_mod_fps);
         mChipPopular = view.findViewById(R.id.chip_mod_popular);
-        mBtnImportJar = view.findViewById(R.id.btn_import_jar_mod);
+        mChipVersionFilter = view.findViewById(R.id.chip_mod_version_filter);
+        mHeaderDivider = view.findViewById(R.id.mods_header_divider);
 
         mVanillaBanner = view.findViewById(R.id.mods_vanilla_banner);
         mVanillaText = view.findViewById(R.id.mods_vanilla_text);
@@ -176,9 +166,27 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
         mBtnImportJar.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_import_jar)));
 
         mStoreAdapter = new StoreAdapter();
-        mStoreRecycler.setLayoutManager(new GridLayoutManager(requireContext(), 2));
+        GridLayoutManager storeLm = new GridLayoutManager(requireContext(), 2);
+        storeLm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int position) {
+                return mStoreAdapter.getItemViewType(position) == StoreAdapter.TYPE_FOOTER ? 2 : 1;
+            }
+        });
+        mStoreRecycler.setLayoutManager(storeLm);
         mStoreRecycler.setItemAnimator(null);
         mStoreRecycler.setAdapter(mStoreAdapter);
+        mStoreRecycler.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (dy <= 0 || mShowingInstalled || mIsLoadingPage || !mHasMorePages) return;
+                int total = storeLm.getItemCount();
+                int lastVisible = storeLm.findLastVisibleItemPosition();
+                if (total > 0 && lastVisible >= total - 4) {
+                    loadNextStorePage();
+                }
+            }
+        });
 
         mInstalledAdapter = new InstalledAdapter();
         mInstalledRecycler.setLayoutManager(new GridLayoutManager(requireContext(), 2));
@@ -190,9 +198,10 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
 
         applyTheme(DragonThemeManager.getPalette());
         resolveActiveProfileAsync(() -> {
+            updateVersionFilterChip();
             switchMode(false);
             refreshInstalledListAsync();
-            performSearch("");
+            startFreshSearch("");
         });
     }
 
@@ -234,10 +243,14 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
             switchMode(true);
         });
 
+        mChipSourceAll.setOnClickListener(v -> selectSource(ModStoreRepository.SOURCE_ALL, v));
+        mChipSourceMr.setOnClickListener(v -> selectSource(ModStoreRepository.SOURCE_MODRINTH, v));
+        mChipSourceCf.setOnClickListener(v -> selectSource(ModStoreRepository.SOURCE_CURSEFORGE, v));
+
         mBtnClearSearch.setOnClickListener(v -> {
             mSearchInput.setText("");
             if (!mShowingInstalled) {
-                performSearch("");
+                startFreshSearch("");
             } else {
                 refreshInstalledListAsync();
             }
@@ -263,7 +276,7 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 String q = mSearchInput.getText().toString().trim();
                 if (!mShowingInstalled) {
-                    performSearch(q);
+                    startFreshSearch(q);
                 } else {
                     refreshInstalledListAsync();
                 }
@@ -277,14 +290,20 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
             mActiveFilter = "fps";
             mSearchInput.setText("");
             updateFilterChips();
-            performSearch("");
+            startFreshSearch("");
         });
         mChipPopular.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
             mActiveFilter = "popular";
             mSearchInput.setText("");
             updateFilterChips();
-            performSearch("");
+            startFreshSearch("");
+        });
+        mChipVersionFilter.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            mFilterByActiveVersion = !mFilterByActiveVersion;
+            updateVersionFilterChip();
+            startFreshSearch(mSearchInput.getText().toString().trim());
         });
 
         mBtnImportJar.setOnClickListener(v -> {
@@ -294,9 +313,45 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
 
         mBtnRetry.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
-            performSearch(mLastQuery);
+            if (ModStoreRepository.SOURCE_CURSEFORGE.equals(mActiveSource) && !ApiConfig.isCurseForgeConfigured()) {
+                promptCurseForgeApiKeyDialog();
+            } else {
+                startFreshSearch(mLastQuery);
+            }
         });
         DragonUiUtils.applyPressScale(mBtnRetry);
+    }
+
+    private void selectSource(@NonNull String source, @NonNull View clicked) {
+        DragonUiUtils.hapticTap(clicked);
+        if (mActiveSource.equals(source)) return;
+        mActiveSource = source;
+        updateSourceChips();
+        startFreshSearch(mSearchInput.getText().toString().trim());
+    }
+
+    private void promptCurseForgeApiKeyDialog() {
+        if (getContext() == null) return;
+        EditText input = new EditText(requireContext());
+        input.setSingleLine(true);
+        input.setHint("$2a$10$...");
+        input.setText(ApiConfig.isCurseForgeConfigured() ? ApiConfig.getCurseForgeApiKey() : "");
+        int pad = DragonUiUtils.dp(requireContext(), 16f);
+        LinearLayout wrap = new LinearLayout(requireContext());
+        wrap.setPadding(pad, pad / 2, pad, pad / 2);
+        wrap.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.dragon_cf_key_dialog_title)
+                .setMessage(BiDiUtils.isolate(getString(R.string.dragon_cf_key_dialog_msg)))
+                .setView(wrap)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    ApiConfig.setCustomCurseForgeApiKey(input.getText().toString());
+                    startFreshSearch(mLastQuery);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void applyTheme(@NonNull DragonThemeManager.Palette p) {
@@ -306,6 +361,8 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
         mBtnBack.setImageTintList(ColorStateList.valueOf(p.accent));
         mSearchBox.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 10f));
         mSegmentedGroup.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 10f));
+        mSourceGroup.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 10f));
+        mHeaderDivider.setBackgroundColor(p.hairlineSoft);
 
         mVanillaBanner.setBackground(DragonUiUtils.makeSurfaceCard(
                 requireContext(), Color.argb(34, 245, 158, 11), Color.argb(120, 245, 158, 11), 10f));
@@ -323,7 +380,9 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
         mRetryText.setTextColor(p.accent);
 
         updateTabPills();
+        updateSourceChips();
         updateFilterChips();
+        updateVersionFilterChip();
     }
 
     private void resolveActiveProfileAsync(@NonNull Runnable onDone) {
@@ -362,9 +421,7 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
         mShowingInstalled = showInstalled;
         mStoreRecycler.setVisibility(showInstalled ? View.GONE : View.VISIBLE);
         mInstalledRecycler.setVisibility(showInstalled ? View.VISIBLE : View.GONE);
-
-        mChipFps.setVisibility(showInstalled ? View.GONE : View.VISIBLE);
-        mChipPopular.setVisibility(showInstalled ? View.GONE : View.VISIBLE);
+        mFilterBar.setVisibility(showInstalled ? View.GONE : View.VISIBLE);
         mBtnImportJar.setVisibility(showInstalled ? View.VISIBLE : View.GONE);
 
         updateTabPills();
@@ -373,8 +430,8 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
             refreshInstalledListAsync();
         } else {
             mStateCard.setVisibility(View.GONE);
-            if (mStoreAdapter.getItemCount() == 0) {
-                performSearch(mSearchInput.getText().toString().trim());
+            if (mAccumulatedStoreItems.isEmpty()) {
+                startFreshSearch(mSearchInput.getText().toString().trim());
             }
         }
     }
@@ -385,7 +442,7 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
 
         String installedLabel = getString(R.string.dragon_mods_tab_installed);
         if (mInstalledModCount > 0) {
-            installedLabel = installedLabel + " " + BiDiUtils.ltr("(" + mInstalledModCount + ")");
+            installedLabel = installedLabel + " " + BiDiUtils.ltr(String.format(Locale.US, "(%d)", mInstalledModCount));
         }
         mTabInstalled.setText(installedLabel);
 
@@ -398,258 +455,328 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
                 ? DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.argb(120, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)))
                 : null);
         mTabInstalled.setTextColor(mShowingInstalled ? p.accent : p.textSecondary);
+
+        if (mCountBadge != null) {
+            if (mDetectedLoader.isEmpty() && mInstalledModCount > 0) {
+                mCountBadge.setVisibility(View.VISIBLE);
+                mCountBadge.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_count_inactive_fmt, mInstalledModCount)));
+            } else {
+                mCountBadge.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void updateSourceChips() {
+        if (getContext() == null) return;
+        DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+        styleSourceChip(mChipSourceAll, ModStoreRepository.SOURCE_ALL.equals(mActiveSource), p.accent, p);
+        styleSourceChip(mChipSourceMr, ModStoreRepository.SOURCE_MODRINTH.equals(mActiveSource), Color.parseColor("#10B981"), p);
+        styleSourceChip(mChipSourceCf, ModStoreRepository.SOURCE_CURSEFORGE.equals(mActiveSource), Color.parseColor("#F97316"), p);
+    }
+
+    private void styleSourceChip(TextView tv, boolean active, int color, DragonThemeManager.Palette p) {
+        if (active) {
+            int bg = Color.argb(42, Color.red(color), Color.green(color), Color.blue(color));
+            int stroke = Color.argb(135, Color.red(color), Color.green(color), Color.blue(color));
+            tv.setBackground(DragonUiUtils.makePillBadge(requireContext(), bg, stroke));
+            tv.setTextColor(color);
+        } else {
+            tv.setBackground(null);
+            tv.setTextColor(p.textSecondary);
+        }
     }
 
     private void updateFilterChips() {
         if (getContext() == null) return;
         DragonThemeManager.Palette p = DragonThemeManager.getPalette();
-        boolean isFps = "fps".equals(mActiveFilter);
-        mChipFps.setBackground(DragonUiUtils.makeSelectableSurface(requireContext(), isFps, 9f));
-        mChipFps.setTextColor(isFps ? p.accent : p.textSecondary);
-        mChipPopular.setBackground(DragonUiUtils.makeSelectableSurface(requireContext(), !isFps, 9f));
-        mChipPopular.setTextColor(!isFps ? p.accent : p.textSecondary);
+        boolean fps = "fps".equals(mActiveFilter);
+
+        mChipFps.setBackground(fps
+                ? DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.argb(125, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)))
+                : DragonUiUtils.makePillBadge(requireContext(), p.surface2, p.hairline));
+        mChipFps.setTextColor(fps ? p.accent : p.textSecondary);
+
+        mChipPopular.setBackground(!fps
+                ? DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.argb(125, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent)))
+                : DragonUiUtils.makePillBadge(requireContext(), p.surface2, p.hairline));
+        mChipPopular.setTextColor(!fps ? p.accent : p.textSecondary);
     }
 
-    private void showSkeletons() {
-        mStateCard.setVisibility(View.GONE);
-        mStoreRecycler.setVisibility(View.VISIBLE);
-        List<ModEntry> skeletons = new ArrayList<>(6);
-        for (int i = 0; i < 6; i++) {
-            ModEntry sk = new ModEntry();
-            sk.projectId = "__skeleton_" + i;
-            sk.isSkeleton = true;
-            skeletons.add(sk);
+    private void updateVersionFilterChip() {
+        if (getContext() == null || mChipVersionFilter == null) return;
+        DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+        boolean hasDetected = !mDetectedMcVersion.isEmpty() || !mDetectedLoader.isEmpty();
+        boolean active = mFilterByActiveVersion && hasDetected;
+
+        if (active) {
+            String tag = (mDetectedLoader.isEmpty() ? "" : (mDetectedLoader + " ")) + mDetectedMcVersion;
+            mChipVersionFilter.setText(BiDiUtils.ltr(tag.trim()));
+            mChipVersionFilter.setBackground(DragonUiUtils.makePillBadge(
+                    requireContext(), p.accentContainer, Color.argb(125, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent))));
+            mChipVersionFilter.setTextColor(p.accent);
+        } else {
+            mChipVersionFilter.setText(R.string.dragon_mods_all_versions);
+            mChipVersionFilter.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.surface2, p.hairline));
+            mChipVersionFilter.setTextColor(p.textSecondary);
         }
-        mStoreAdapter.submitList(skeletons);
     }
 
-    private void performSearch(String query) {
+    // ==================== INFINITE SCROLL SEARCH ====================
+    private void startFreshSearch(@NonNull String query) {
         mLastQuery = query;
-        showSkeletons();
+        mSearchGeneration++;
+        mCurrentPage = 0;
+        mTotalHits = 0;
+        mHasMorePages = true;
+        mIsLoadingPage = false;
+        mAccumulatedStoreItems.clear();
+        mLoadedKeys.clear();
+
+        mStateCard.setVisibility(View.GONE);
+        mStoreAdapter.showSkeletonPlaceholders();
+        loadNextStorePage();
+    }
+
+    private void loadNextStorePage() {
+        if (mIsLoadingPage || !mHasMorePages) return;
+        mIsLoadingPage = true;
+        final int gen = mSearchGeneration;
+        final int pageToFetch = mCurrentPage;
+        final String query = mLastQuery;
+        final String source = mActiveSource;
+        final String filter = mActiveFilter;
+        final String mcVer = mDetectedMcVersion;
+        final String loader = mDetectedLoader;
+        final boolean filterByVer = mFilterByActiveVersion;
+
+        if (pageToFetch > 0) {
+            mStoreAdapter.setFooterState(true, mHasMorePages, mAccumulatedStoreItems.size(), mTotalHits);
+        }
 
         sExecutorService.execute(() -> {
             try {
-                boolean isFpsMode = "fps".equals(mActiveFilter) && query.isEmpty();
-                List<String> facets = new ArrayList<>();
-                facets.add("[\"project_type:mod\"]");
-                if (isFpsMode) {
-                    facets.add("[\"categories:optimization\"]");
-                }
-                if (!mDetectedLoader.isEmpty()) {
-                    facets.add("[\"categories:" + mDetectedLoader + "\"]");
-                }
-                if (!mDetectedMcVersion.isEmpty()) {
-                    facets.add("[\"versions:" + mDetectedMcVersion + "\"]");
-                }
-                String facetsJson = "[" + TextUtils.join(",", facets) + "]";
-                String urlStr = MODRINTH_API + "/search?limit=35&index=downloads"
-                        + "&facets=" + URLEncoder.encode(facetsJson, "UTF-8")
-                        + (query.isEmpty() ? "" : "&query=" + URLEncoder.encode(query, "UTF-8"));
-
-                String raw = httpGet(urlStr);
-                if (raw == null) throw new IOException("Empty response from Modrinth");
-
-                JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
-                JsonArray hits = root.getAsJsonArray("hits");
-                List<ModEntry> entries = new ArrayList<>();
-                if (hits != null) {
-                    for (JsonElement el : hits) {
-                        JsonObject o = el.getAsJsonObject();
-                        ModEntry item = new ModEntry();
-                        item.projectId = getStr(o, "project_id", "");
-                        item.slug = getStr(o, "slug", "").toLowerCase(Locale.US);
-                        item.title = getStr(o, "title", "Mod");
-                        item.description = getStr(o, "description", "");
-                        item.iconUrl = getStr(o, "icon_url", "");
-                        item.downloads = o.has("downloads") && !o.get("downloads").isJsonNull()
-                                ? o.get("downloads").getAsLong() : 0L;
-
-                        if (item.projectId.isEmpty()) continue;
-
-                        // Strictly remove Iris Shaders / Oculus / Shader loaders from FPS Boost filter
-                        if (isFpsMode && isShaderOrVisualMod(item, o)) {
-                            continue;
-                        }
-                        item.installed = isAlreadyInstalled(item);
-                        entries.add(item);
-                    }
-                }
-
-                // In FPS Boost mode, sort genuine performance mods (Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast) first
-                if (isFpsMode) {
-                    Collections.sort(entries, (a, b) -> {
-                        int pa = getFpsPriorityRank(a);
-                        int pb = getFpsPriorityRank(b);
-                        if (pa != pb) return Integer.compare(pa, pb);
-                        return Long.compare(b.downloads, a.downloads);
-                    });
-                }
+                ModStoreRepository.SearchPage page = ModStoreRepository.search(
+                        source, query, filter, mcVer, loader, filterByVer, pageToFetch);
 
                 Tools.runOnUiThread(() -> {
-                    if (!isAdded() || mShowingInstalled) return;
-                    if (entries.isEmpty()) {
-                        mStoreAdapter.submitList(Collections.emptyList());
-                        mStateCard.setVisibility(View.VISIBLE);
-                        mStateMessage.setText(R.string.dragon_mods_no_results);
-                        mBtnRetry.setVisibility(View.GONE);
+                    if (!isAdded() || gen != mSearchGeneration) return;
+                    mIsLoadingPage = false;
+
+                    if (page.curseForgeKeyMissing && pageToFetch == 0) {
+                        mHasMorePages = false;
+                        mStoreAdapter.submitRealItems(new ArrayList<>(), false, false, 0, 0);
+                        showStateCard(BiDiUtils.isolate(getString(R.string.dragon_cf_key_missing_msg)), true, true);
+                        return;
+                    }
+
+                    for (ModStoreRepository.StoreModItem item : page.items) {
+                        if (mLoadedKeys.add(item.uniqueKey())) {
+                            mAccumulatedStoreItems.add(item);
+                        }
+                    }
+                    mCurrentPage = pageToFetch + 1;
+                    mTotalHits = Math.max(page.totalHits, mAccumulatedStoreItems.size());
+                    mHasMorePages = page.hasMore;
+
+                    if (mAccumulatedStoreItems.isEmpty()) {
+                        mStoreAdapter.submitRealItems(new ArrayList<>(), false, false, 0, 0);
+                        showStateCard(getString(R.string.dragon_mods_no_results), false, false);
                     } else {
                         mStateCard.setVisibility(View.GONE);
-                        mStoreAdapter.submitList(entries);
+                        mStoreAdapter.submitRealItems(
+                                new ArrayList<>(mAccumulatedStoreItems),
+                                false,
+                                mHasMorePages,
+                                mAccumulatedStoreItems.size(),
+                                mTotalHits
+                        );
                     }
                 });
             } catch (Exception e) {
-                Log.e(TAG, "Modrinth search failed", e);
+                Log.w(TAG, "Mod store search failed", e);
                 Tools.runOnUiThread(() -> {
-                    if (!isAdded() || mShowingInstalled) return;
-                    mStoreAdapter.submitList(Collections.emptyList());
-                    mStateCard.setVisibility(View.VISIBLE);
-                    String msg = e.getMessage() != null ? e.getMessage() : "Network error";
-                    mStateMessage.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_error_fmt, msg)));
-                    mBtnRetry.setVisibility(View.VISIBLE);
+                    if (!isAdded() || gen != mSearchGeneration) return;
+                    mIsLoadingPage = false;
+                    if (mAccumulatedStoreItems.isEmpty()) {
+                        mStoreAdapter.submitRealItems(new ArrayList<>(), false, false, 0, 0);
+                        showStateCard(BiDiUtils.isolate(getString(R.string.dragon_mods_error_fmt,
+                                e.getMessage() != null ? e.getMessage() : "Network error")), true, false);
+                    } else {
+                        mStoreAdapter.setFooterState(false, true, mAccumulatedStoreItems.size(), mTotalHits);
+                        Toast.makeText(requireContext(), R.string.dragon_mods_load_more_error, Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
         });
     }
 
-    private static boolean isShaderOrVisualMod(@NonNull ModEntry item, @NonNull JsonObject rawObj) {
-        String combined = (item.slug + " " + item.title + " " + item.description).toLowerCase(Locale.US);
-        for (String banned : SHADER_EXCLUDED_KEYWORDS) {
-            if (combined.contains(banned)) return true;
+    private void showStateCard(@NonNull String message, boolean showActionBtn, boolean isApiKeyAction) {
+        if (mShowingInstalled && !mInstalledAdapter.getCurrentList().isEmpty()) return;
+        mStateMessage.setText(message);
+        mStateCard.setVisibility(View.VISIBLE);
+        mBtnRetry.setVisibility(showActionBtn ? View.VISIBLE : View.GONE);
+        if (showActionBtn) {
+            mRetryText.setText(isApiKeyAction ? R.string.dragon_cf_enter_key_btn : R.string.dragon_mods_retry_btn);
         }
-        if (rawObj.has("categories") && rawObj.get("categories").isJsonArray()) {
-            JsonArray cats = rawObj.getAsJsonArray("categories");
-            for (JsonElement c : cats) {
-                if (c != null && !c.isJsonNull()) {
-                    String cat = c.getAsString().toLowerCase(Locale.US);
-                    if (cat.contains("shader")) return true;
-                }
-            }
-        }
-        return false;
     }
 
-    private static int getFpsPriorityRank(@NonNull ModEntry item) {
-        for (int i = 0; i < PRIORITY_FPS_SLUGS.size(); i++) {
-            String key = PRIORITY_FPS_SLUGS.get(i);
-            if (item.slug.equals(key) || item.slug.contains(key)) {
-                return i;
-            }
-        }
-        return 1000;
-    }
-
-    private boolean isAlreadyInstalled(@NonNull ModEntry item) {
-        String slug = item.slug != null ? item.slug.toLowerCase(Locale.US) : "";
-        String slugNoDash = slug.replace("-", "");
-        synchronized (mInstalledSlugsAndFiles) {
-            for (String f : mInstalledSlugsAndFiles) {
-                if (!slug.isEmpty() && (f.contains(slug) || (!slugNoDash.isEmpty() && f.contains(slugNoDash)))) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void installModFromModrinth(@NonNull ModEntry entry) {
-        if (mInstallingProjectIds.contains(entry.projectId)) return;
-        mInstallingProjectIds.add(entry.projectId);
+    private void installStoreMod(@NonNull ModStoreRepository.StoreModItem item) {
+        String key = item.uniqueKey();
+        if (mInstallingKeys.contains(key)) return;
+        mInstallingKeys.add(key);
         mStoreAdapter.notifyDataSetChanged();
 
         sExecutorService.execute(() -> {
             try {
-                StringBuilder urlBuilder = new StringBuilder(MODRINTH_API)
-                        .append("/project/").append(URLEncoder.encode(entry.projectId, "UTF-8"))
-                        .append("/version");
-                List<String> q = new ArrayList<>();
-                if (!mDetectedLoader.isEmpty()) {
-                    q.add("loaders=" + URLEncoder.encode("[\"" + mDetectedLoader + "\"]", "UTF-8"));
+                File dir = mModsDir;
+                if (dir == null) {
+                    LauncherProfiles.load();
+                    dir = new File(Tools.getGameDirPath(LauncherProfiles.getCurrentProfile()), "mods");
+                    if (!dir.exists()) dir.mkdirs();
+                    mModsDir = dir;
                 }
-                if (!mDetectedMcVersion.isEmpty()) {
-                    q.add("game_versions=" + URLEncoder.encode("[\"" + mDetectedMcVersion + "\"]", "UTF-8"));
-                }
-                if (!q.isEmpty()) {
-                    urlBuilder.append("?").append(TextUtils.join("&", q));
-                }
-
-                String raw = httpGet(urlBuilder.toString());
-                JsonArray versions = raw != null ? JsonParser.parseString(raw).getAsJsonArray() : null;
-
-                if (versions == null || versions.size() == 0) {
-                    String fallbackRaw = httpGet(MODRINTH_API + "/project/" + URLEncoder.encode(entry.projectId, "UTF-8") + "/version");
-                    versions = fallbackRaw != null ? JsonParser.parseString(fallbackRaw).getAsJsonArray() : null;
-                }
-
-                if (versions == null || versions.size() == 0) {
-                    throw new IOException("No downloadable mod version found");
-                }
-
-                JsonObject chosen = versions.get(0).getAsJsonObject();
-                JsonArray files = chosen.getAsJsonArray("files");
-                if (files == null || files.size() == 0) {
-                    throw new IOException("No JAR file attached to release");
-                }
-                JsonObject fileObj = files.get(0).getAsJsonObject();
-                String fileUrl = getStr(fileObj, "url", "");
-                String fileName = getStr(fileObj, "filename", entry.projectId + ".jar");
-                if (fileUrl.isEmpty()) throw new IOException("Missing file URL");
-
-                if (mModsDir != null && !mModsDir.exists()) mModsDir.mkdirs();
-                File target = new File(mModsDir, fileName);
-                downloadToFile(fileUrl, target);
+                ModStoreRepository.InstallResult result = ModStoreRepository.installMod(
+                        item, mDetectedMcVersion, mDetectedLoader, dir);
 
                 Tools.runOnUiThread(() -> {
-                    mInstallingProjectIds.remove(entry.projectId);
+                    mInstallingKeys.remove(key);
+                    mInstalledSlugsAndFiles.add(item.slug.toLowerCase(Locale.US));
+                    mInstalledSlugsAndFiles.add(result.primaryFileName.toLowerCase(Locale.US));
                     if (!isAdded()) return;
-                    entry.installed = true;
-                    mStoreAdapter.notifyDataSetChanged();
+                    if (result.dependenciesInstalled > 0) {
+                        Toast.makeText(requireContext(),
+                                BiDiUtils.isolate(getString(R.string.dragon_mods_installed_with_deps_toast,
+                                        BiDiUtils.ltr(item.title), result.dependenciesInstalled)),
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(requireContext(),
+                                BiDiUtils.isolate(getString(R.string.dragon_mods_installed_toast, BiDiUtils.ltr(item.title))),
+                                Toast.LENGTH_SHORT).show();
+                    }
                     refreshInstalledListAsync();
-                    Toast.makeText(requireContext(),
-                            BiDiUtils.isolate(getString(R.string.dragon_mods_installed_toast, entry.title)),
-                            Toast.LENGTH_SHORT).show();
+                    mStoreAdapter.notifyDataSetChanged();
                 });
             } catch (Exception e) {
-                Log.e(TAG, "Failed to install mod " + entry.title, e);
                 Tools.runOnUiThread(() -> {
-                    mInstallingProjectIds.remove(entry.projectId);
+                    mInstallingKeys.remove(key);
                     if (!isAdded()) return;
                     mStoreAdapter.notifyDataSetChanged();
                     Toast.makeText(requireContext(),
-                            BiDiUtils.isolate(getString(R.string.dragon_mods_error_fmt, e.getMessage())),
+                            BiDiUtils.isolate(getString(R.string.dragon_mods_error_fmt,
+                                    e.getMessage() != null ? e.getMessage() : "Error")),
                             Toast.LENGTH_LONG).show();
                 });
             }
         });
     }
 
-    private void importLocalModJar(Uri uri) {
+    // ==================== INSTALLED MODS MANAGER ====================
+    private void refreshInstalledListAsync() {
+        final String filter = mSearchInput != null ? mSearchInput.getText().toString().trim().toLowerCase(Locale.US) : "";
+        sExecutorService.execute(() -> {
+            File dir = mModsDir;
+            List<InstalledModItem> items = new ArrayList<>();
+            Set<String> installedIndex = new HashSet<>();
+            int totalCount = 0;
+
+            if (dir != null && dir.exists()) {
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                    for (File f : files) {
+                        String name = f.getName();
+                        boolean enabled = name.endsWith(".jar");
+                        boolean disabled = name.endsWith(".jar.disabled");
+                        if (!enabled && !disabled) continue;
+                        totalCount++;
+                        String lower = name.toLowerCase(Locale.US);
+                        installedIndex.add(lower);
+                        if (!filter.isEmpty() && !lower.contains(filter)) continue;
+                        items.add(new InstalledModItem(f, name, enabled, f.length()));
+                    }
+                }
+            }
+
+            final int finalTotal = totalCount;
+            Tools.runOnUiThread(() -> {
+                if (!isAdded()) return;
+                mInstalledModCount = finalTotal;
+                mInstalledSlugsAndFiles.clear();
+                mInstalledSlugsAndFiles.addAll(installedIndex);
+                updateTabPills();
+                mInstalledAdapter.submitList(items);
+                mStoreAdapter.notifyDataSetChanged();
+
+                if (mShowingInstalled) {
+                    if (items.isEmpty()) {
+                        showStateCard(BiDiUtils.isolate(getString(R.string.dragon_mods_empty)), false, false);
+                    } else {
+                        mStateCard.setVisibility(View.GONE);
+                    }
+                }
+            });
+        });
+    }
+
+    private void setModEnabled(@NonNull File file, boolean enable) {
+        String name = file.getName();
+        File target;
+        if (enable && name.endsWith(".jar.disabled")) {
+            target = new File(file.getParentFile(), name.substring(0, name.length() - ".disabled".length()));
+        } else if (!enable && name.endsWith(".jar")) {
+            target = new File(file.getParentFile(), name + ".disabled");
+        } else {
+            return;
+        }
+        if (file.renameTo(target)) {
+            refreshInstalledListAsync();
+        }
+    }
+
+    private void confirmDeleteMod(@NonNull File file) {
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.dragon_mods_delete_title)
+                .setMessage(BiDiUtils.ltr(file.getName()))
+                .setPositiveButton(R.string.global_delete, (d, w) -> {
+                    file.delete();
+                    refreshInstalledListAsync();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void importLocalModJar(@NonNull Uri uri) {
         sExecutorService.execute(() -> {
             try {
-                String name = queryDisplayName(uri);
-                if (name == null || name.trim().isEmpty()) {
-                    name = "imported_mod_" + System.currentTimeMillis() + ".jar";
+                File dir = mModsDir;
+                if (dir == null) {
+                    LauncherProfiles.load();
+                    dir = new File(Tools.getGameDirPath(LauncherProfiles.getCurrentProfile()), "mods");
+                    if (!dir.exists()) dir.mkdirs();
+                    mModsDir = dir;
                 }
-                if (!name.toLowerCase(Locale.US).endsWith(".jar")) {
-                    name = name + ".jar";
+                String fileName = queryDisplayName(uri);
+                if (fileName == null || fileName.trim().isEmpty()) {
+                    fileName = "imported-mod-" + System.currentTimeMillis() + ".jar";
                 }
-                if (mModsDir != null && !mModsDir.exists()) mModsDir.mkdirs();
-                File dest = new File(mModsDir, name);
+                if (!fileName.endsWith(".jar")) fileName = fileName + ".jar";
+
+                File dest = new File(dir, fileName);
                 try (InputStream in = requireContext().getContentResolver().openInputStream(uri);
                      FileOutputStream out = new FileOutputStream(dest)) {
                     if (in == null) throw new IOException("Cannot read selected file");
                     byte[] buf = new byte[16384];
-                    int read;
-                    while ((read = in.read(buf)) != -1) {
-                        out.write(buf, 0, read);
-                    }
+                    int n;
+                    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
                 }
-                String finalName = name;
+
+                final String finalName = fileName;
                 Tools.runOnUiThread(() -> {
                     if (!isAdded()) return;
-                    refreshInstalledListAsync();
                     Toast.makeText(requireContext(),
-                            BiDiUtils.isolate(getString(R.string.dragon_mods_installed_toast, finalName)),
+                            BiDiUtils.isolate(getString(R.string.dragon_mods_installed_toast, BiDiUtils.ltr(finalName))),
                             Toast.LENGTH_SHORT).show();
+                    refreshInstalledListAsync();
                 });
             } catch (Exception e) {
                 Tools.runOnUiThread(() -> {
@@ -663,347 +790,308 @@ public class DragonModsFragment extends Fragment implements DragonThemeManager.T
     }
 
     private String queryDisplayName(Uri uri) {
-        try (Cursor c = requireContext().getContentResolver().query(uri, null, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) return c.getString(idx);
+        try (Cursor cursor = requireContext().getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return cursor.getString(idx);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         return null;
     }
 
-    private void refreshInstalledListAsync() {
-        final String filter = mSearchInput != null ? mSearchInput.getText().toString().trim().toLowerCase(Locale.US) : "";
-        sExecutorService.execute(() -> {
-            File[] files = mModsDir != null ? mModsDir.listFiles() : null;
-            List<InstalledMod> allMods = new ArrayList<>();
-            List<InstalledMod> filteredMods = new ArrayList<>();
-            Set<String> namesSet = new HashSet<>();
-
-            if (files != null) {
-                for (File f : files) {
-                    String lower = f.getName().toLowerCase(Locale.US);
-                    if (f.isFile() && (lower.endsWith(".jar") || lower.endsWith(".jar.disabled"))) {
-                        boolean enabled = lower.endsWith(".jar");
-                        String clean = f.getName().replaceAll("(?i)\\.disabled$", "");
-                        InstalledMod im = new InstalledMod(f.getAbsolutePath(), clean, f.length(), enabled);
-                        allMods.add(im);
-                        namesSet.add(lower);
-                        if (filter.isEmpty() || clean.toLowerCase(Locale.US).contains(filter)) {
-                            filteredMods.add(im);
-                        }
-                    }
-                }
+    private boolean isModInstalled(@NonNull ModStoreRepository.StoreModItem item) {
+        String slugLower = item.slug.toLowerCase(Locale.US);
+        String slugCompact = slugLower.replace("-", "").replace("_", "");
+        for (String existing : mInstalledSlugsAndFiles) {
+            if (existing.contains(slugLower) || (!slugCompact.isEmpty() && existing.replace("-", "").replace("_", "").contains(slugCompact))) {
+                return true;
             }
-            Collections.sort(filteredMods, (a, b) -> a.displayName.compareToIgnoreCase(b.displayName));
-            synchronized (mInstalledSlugsAndFiles) {
-                mInstalledSlugsAndFiles.clear();
-                mInstalledSlugsAndFiles.addAll(namesSet);
-            }
-
-            int totalCount = allMods.size();
-            Tools.runOnUiThread(() -> {
-                if (!isAdded()) return;
-                mInstalledModCount = totalCount;
-                updateTabPills();
-
-                // Fix Vanilla mod count contradiction: explicitly clarify inactive mods when Vanilla!
-                if (mDetectedLoader.isEmpty() && totalCount > 0) {
-                    mCountBadge.setVisibility(View.VISIBLE);
-                    mCountBadge.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_count_inactive_fmt, totalCount)));
-                } else if (mDetectedLoader.isEmpty()) {
-                    mCountBadge.setVisibility(View.GONE);
-                } else {
-                    mCountBadge.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_count_fmt, totalCount)));
-                }
-
-                mInstalledAdapter.submitList(filteredMods);
-
-                if (mShowingInstalled) {
-                    if (filteredMods.isEmpty()) {
-                        mStateCard.setVisibility(View.VISIBLE);
-                        mStateMessage.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_empty)));
-                        mBtnRetry.setVisibility(View.GONE);
-                    } else {
-                        mStateCard.setVisibility(View.GONE);
-                    }
-                }
-            });
-        });
+        }
+        return false;
     }
 
-    // ==================== 2-Column Store RecyclerView Adapter (DiffUtil) ====================
-    private class StoreAdapter extends ListAdapter<ModEntry, StoreAdapter.VH> {
-        StoreAdapter() {
-            super(new DiffUtil.ItemCallback<ModEntry>() {
-                @Override
-                public boolean areItemsTheSame(@NonNull ModEntry oldItem, @NonNull ModEntry newItem) {
-                    return Objects.equals(oldItem.projectId, newItem.projectId);
-                }
+    // ==================== STORE ADAPTER (SKELETON + DUAL-STORE CARDS + PAGINATION FOOTER) ====================
+    private class StoreAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        static final int TYPE_SKELETON = 0;
+        static final int TYPE_ITEM = 1;
+        static final int TYPE_FOOTER = 2;
 
-                @Override
-                public boolean areContentsTheSame(@NonNull ModEntry oldItem, @NonNull ModEntry newItem) {
-                    return oldItem.isSkeleton == newItem.isSkeleton
-                            && oldItem.installed == newItem.installed
-                            && oldItem.downloads == newItem.downloads
-                            && Objects.equals(oldItem.title, newItem.title)
-                            && Objects.equals(oldItem.iconUrl, newItem.iconUrl);
-                }
-            });
+        private final List<ModStoreRepository.StoreModItem> mItems = new ArrayList<>();
+        private boolean mShowingSkeleton = false;
+        private boolean mFooterLoading = false;
+        private boolean mFooterHasMore = false;
+        private int mFooterLoadedCount = 0;
+        private int mFooterTotalCount = 0;
+
+        void showSkeletonPlaceholders() {
+            mShowingSkeleton = true;
+            mItems.clear();
+            notifyDataSetChanged();
+        }
+
+        void submitRealItems(@NonNull List<ModStoreRepository.StoreModItem> items,
+                             boolean loadingMore, boolean hasMore, int loadedCount, int totalCount) {
+            mShowingSkeleton = false;
+            mItems.clear();
+            mItems.addAll(items);
+            mFooterLoading = loadingMore;
+            mFooterHasMore = hasMore;
+            mFooterLoadedCount = loadedCount;
+            mFooterTotalCount = totalCount;
+            notifyDataSetChanged();
+        }
+
+        void setFooterState(boolean loadingMore, boolean hasMore, int loadedCount, int totalCount) {
+            mFooterLoading = loadingMore;
+            mFooterHasMore = hasMore;
+            mFooterLoadedCount = loadedCount;
+            mFooterTotalCount = totalCount;
+            if (!mShowingSkeleton && !mItems.isEmpty()) {
+                notifyItemChanged(mItems.size());
+            }
+        }
+
+        @Override
+        public int getItemCount() {
+            if (mShowingSkeleton) return 6;
+            if (mItems.isEmpty()) return 0;
+            return mItems.size() + 1; // +1 for full-span pagination footer
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            if (mShowingSkeleton) return TYPE_SKELETON;
+            if (position == mItems.size()) return TYPE_FOOTER;
+            return TYPE_ITEM;
         }
 
         @NonNull
         @Override
-        public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_dragon_mod_store, parent, false);
-            return new VH(v);
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            LayoutInflater inf = LayoutInflater.from(parent.getContext());
+            if (viewType == TYPE_SKELETON) {
+                return new SkeletonVH(inf.inflate(R.layout.item_dragon_mod_skeleton, parent, false));
+            }
+            if (viewType == TYPE_FOOTER) {
+                return new FooterVH(inf.inflate(R.layout.item_dragon_mod_footer, parent, false));
+            }
+            return new ItemVH(inf.inflate(R.layout.item_dragon_mod_store, parent, false));
         }
 
         @Override
-        public void onBindViewHolder(@NonNull VH h, int position) {
-            ModEntry entry = getItem(position);
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             DragonThemeManager.Palette p = DragonThemeManager.getPalette();
-
-            h.card.setBackground(DragonUiUtils.makeSurfaceCard(h.card.getContext(), p.surface1, p.hairline, 12f));
-            h.icon.setBackground(DragonUiUtils.makeSurfaceCard(h.icon.getContext(), p.surface2, p.hairlineSoft, 10f));
-
-            if (entry.isSkeleton) {
-                h.title.setText("████████████");
-                h.title.setTextColor(p.surface2);
-                h.desc.setText("██████████████████\n████████████");
-                h.desc.setTextColor(p.surface2);
-                h.downloads.setText("████");
-                h.downloads.setTextColor(p.surface2);
-                h.icon.setImageDrawable(null);
-                h.installBtn.setVisibility(View.INVISIBLE);
+            if (holder instanceof SkeletonVH) {
+                SkeletonVH s = (SkeletonVH) holder;
+                s.card.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairlineSoft, 12f));
+                s.icon.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, Color.TRANSPARENT, 10f));
+                s.title.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, Color.TRANSPARENT, 6f));
+                s.sub.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, Color.TRANSPARENT, 6f));
+                return;
+            }
+            if (holder instanceof FooterVH) {
+                FooterVH f = (FooterVH) holder;
+                f.spinner.setVisibility(mFooterLoading ? View.VISIBLE : View.GONE);
+                f.counter.setText(BiDiUtils.isolate(getString(
+                        R.string.dragon_mods_pagination_count,
+                        BiDiUtils.formatNumber(mFooterLoadedCount),
+                        BiDiUtils.formatNumber(mFooterTotalCount)
+                )));
+                f.counter.setTextColor(p.textSecondary);
+                DragonUiUtils.applyTabularNumbers(f.counter);
+                boolean showBtn = !mFooterLoading && mFooterHasMore;
+                f.loadMoreBtn.setVisibility(showBtn ? View.VISIBLE : View.GONE);
+                if (showBtn) {
+                    f.loadMoreBtn.setBackground(DragonUiUtils.makeTonalButton(requireContext(), 9f));
+                    f.loadMoreBtn.setTextColor(p.accent);
+                    f.loadMoreBtn.setOnClickListener(v -> {
+                        DragonUiUtils.hapticTap(v);
+                        loadNextStorePage();
+                    });
+                }
                 return;
             }
 
-            h.installBtn.setVisibility(View.VISIBLE);
-            h.title.setText(BiDiUtils.ltr(entry.title));
-            h.title.setTextColor(p.textPrimary);
-            h.desc.setText(entry.description);
-            h.desc.setTextColor(p.textSecondary);
-            h.downloads.setText(BiDiUtils.ltr(formatDownloads(entry.downloads)));
-            h.downloads.setTextColor(p.accent);
+            ModStoreRepository.StoreModItem item = mItems.get(position);
+            ItemVH vh = (ItemVH) holder;
+            vh.card.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 12f));
+            vh.icon.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 10f));
 
-            DragonModIconLoader.getInstance(h.icon.getContext()).loadIcon(entry.iconUrl, h.icon);
+            // Source Badge: MR (Emerald) vs CF (Orange)
+            boolean isCf = ModStoreRepository.BADGE_CF.equals(item.source);
+            int badgeColor = isCf ? Color.parseColor("#F97316") : Color.parseColor("#10B981");
+            vh.sourceBadge.setText(item.source);
+            vh.sourceBadge.setTextColor(badgeColor);
+            vh.sourceBadge.setBackground(DragonUiUtils.makePillBadge(
+                    requireContext(),
+                    Color.argb(40, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)),
+                    Color.TRANSPARENT
+            ));
 
-            boolean installing = mInstallingProjectIds.contains(entry.projectId);
+            vh.title.setText(item.title);
+            vh.desc.setText(item.description);
+            vh.downloads.setText(BiDiUtils.formatCompactDownloads(item.downloads) + " ⬇");
+            vh.downloads.setTextColor(p.accent);
+            DragonUiUtils.applyTabularNumbers(vh.downloads);
+
+            DragonModIconLoader.getInstance(requireContext()).loadIcon(item.iconUrl, vh.icon);
+
+            boolean installing = mInstallingKeys.contains(item.uniqueKey());
+            boolean installed = isModInstalled(item);
             if (installing) {
-                h.installBtn.setEnabled(false);
-                h.installBtn.setText("…");
-                h.installBtn.setBackground(DragonUiUtils.makeSurfaceCard(h.installBtn.getContext(), p.surface2, p.hairline, 9f));
-                h.installBtn.setTextColor(p.textSecondary);
-            } else if (entry.installed) {
-                h.installBtn.setEnabled(true);
-                h.installBtn.setText(R.string.dragon_mods_installed_ok);
-                h.installBtn.setBackground(DragonUiUtils.makeSurfaceCard(
-                        h.installBtn.getContext(), Color.argb(38, 16, 185, 129), Color.argb(130, 16, 185, 129), 9f));
-                h.installBtn.setTextColor(Color.parseColor("#10B981"));
+                vh.installBtn.setText("…");
+                vh.installBtn.setEnabled(false);
+                vh.installBtn.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 9f));
+                vh.installBtn.setTextColor(p.textSecondary);
+            } else if (installed) {
+                vh.installBtn.setText(R.string.dragon_mods_installed_ok);
+                vh.installBtn.setEnabled(true);
+                vh.installBtn.setBackground(DragonUiUtils.makeSurfaceCard(
+                        requireContext(), Color.argb(38, 16, 185, 129), Color.argb(120, 16, 185, 129), 9f));
+                vh.installBtn.setTextColor(Color.parseColor("#10B981"));
             } else {
-                h.installBtn.setEnabled(true);
-                h.installBtn.setText(R.string.dragon_mods_install_btn);
-                h.installBtn.setBackground(DragonUiUtils.makeGradientPlayButton(h.installBtn.getContext(), 9f));
-                h.installBtn.setTextColor(p.onAccent);
+                vh.installBtn.setText(R.string.dragon_mods_install_btn);
+                vh.installBtn.setEnabled(true);
+                vh.installBtn.setBackground(DragonUiUtils.makeGradientPlayButton(requireContext(), 9f));
+                vh.installBtn.setTextColor(p.onAccent);
             }
-
-            h.installBtn.setOnClickListener(v -> {
+            vh.installBtn.setOnClickListener(v -> {
                 DragonUiUtils.hapticTap(v);
-                installModFromModrinth(entry);
+                installStoreMod(item);
             });
-        }
-
-        class VH extends RecyclerView.ViewHolder {
-            final View card;
-            final ImageView icon;
-            final TextView title, desc, downloads, installBtn;
-
-            VH(@NonNull View itemView) {
-                super(itemView);
-                card = itemView.findViewById(R.id.mod_store_card);
-                icon = itemView.findViewById(R.id.mod_store_icon);
-                title = itemView.findViewById(R.id.mod_store_title);
-                desc = itemView.findViewById(R.id.mod_store_desc);
-                downloads = itemView.findViewById(R.id.mod_store_downloads);
-                installBtn = itemView.findViewById(R.id.mod_store_install_btn);
-
-                DragonUiUtils.applyTabularNumbers(downloads);
-                DragonUiUtils.applyPressScale(installBtn);
-
-                // Crisp 10dp rounded corners on mod icon without heavy BitmapShader allocations
-                final float radiusPx = DragonUiUtils.dpF(itemView.getContext(), 10f);
-                icon.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, Outline outline) {
-                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
-                    }
-                });
-                icon.setClipToOutline(true);
-            }
         }
     }
 
-    // ==================== 2-Column Installed Mods RecyclerView Adapter (DiffUtil) ====================
-    private class InstalledAdapter extends ListAdapter<InstalledMod, InstalledAdapter.VH> {
-        InstalledAdapter() {
-            super(new DiffUtil.ItemCallback<InstalledMod>() {
+    private static class SkeletonVH extends RecyclerView.ViewHolder {
+        final View card, icon, title, sub;
+        SkeletonVH(@NonNull View v) {
+            super(v);
+            card = v.findViewById(R.id.skel_card);
+            icon = v.findViewById(R.id.skel_icon);
+            title = v.findViewById(R.id.skel_title);
+            sub = v.findViewById(R.id.skel_sub);
+        }
+    }
+
+    private static class FooterVH extends RecyclerView.ViewHolder {
+        final ProgressBar spinner;
+        final TextView counter, loadMoreBtn;
+        FooterVH(@NonNull View v) {
+            super(v);
+            spinner = v.findViewById(R.id.mods_footer_spinner);
+            counter = v.findViewById(R.id.mods_footer_counter);
+            loadMoreBtn = v.findViewById(R.id.mods_footer_load_more_btn);
+        }
+    }
+
+    private static class ItemVH extends RecyclerView.ViewHolder {
+        final View card;
+        final ImageView icon;
+        final TextView sourceBadge, title, desc, downloads, installBtn;
+        ItemVH(@NonNull View v) {
+            super(v);
+            card = v.findViewById(R.id.mod_store_card);
+            icon = v.findViewById(R.id.mod_store_icon);
+            sourceBadge = v.findViewById(R.id.mod_store_source_badge);
+            title = v.findViewById(R.id.mod_store_title);
+            desc = v.findViewById(R.id.mod_store_desc);
+            downloads = v.findViewById(R.id.mod_store_downloads);
+            installBtn = v.findViewById(R.id.mod_store_install_btn);
+
+            final float r = DragonUiUtils.dpF(v.getContext(), 10f);
+            icon.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
-                public boolean areItemsTheSame(@NonNull InstalledMod oldItem, @NonNull InstalledMod newItem) {
-                    return Objects.equals(oldItem.filePath, newItem.filePath);
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
+                }
+            });
+            icon.setClipToOutline(true);
+            DragonUiUtils.applyPressScale(installBtn);
+        }
+    }
+
+    // ==================== INSTALLED MODS ADAPTER WITH SWITCHCOMPAT ====================
+    private static class InstalledModItem {
+        final File file;
+        final String name;
+        final boolean enabled;
+        final long sizeBytes;
+        InstalledModItem(File file, String name, boolean enabled, long sizeBytes) {
+            this.file = file;
+            this.name = name;
+            this.enabled = enabled;
+            this.sizeBytes = sizeBytes;
+        }
+    }
+
+    private class InstalledAdapter extends ListAdapter<InstalledModItem, InstalledVH> {
+        InstalledAdapter() {
+            super(new DiffUtil.ItemCallback<InstalledModItem>() {
+                @Override
+                public boolean areItemsTheSame(@NonNull InstalledModItem a, @NonNull InstalledModItem b) {
+                    return a.file.getAbsolutePath().equals(b.file.getAbsolutePath());
                 }
 
                 @Override
-                public boolean areContentsTheSame(@NonNull InstalledMod oldItem, @NonNull InstalledMod newItem) {
-                    return oldItem.enabled == newItem.enabled
-                            && oldItem.sizeBytes == newItem.sizeBytes
-                            && Objects.equals(oldItem.displayName, newItem.displayName);
+                public boolean areContentsTheSame(@NonNull InstalledModItem a, @NonNull InstalledModItem b) {
+                    return a.enabled == b.enabled && a.sizeBytes == b.sizeBytes && a.name.equals(b.name);
                 }
             });
         }
 
         @NonNull
         @Override
-        public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        public InstalledVH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_dragon_mod_installed, parent, false);
-            return new VH(v);
+            return new InstalledVH(v);
         }
 
         @Override
-        public void onBindViewHolder(@NonNull VH h, int position) {
-            InstalledMod mod = getItem(position);
+        public void onBindViewHolder(@NonNull InstalledVH vh, int position) {
+            InstalledModItem item = getItem(position);
             DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+            vh.card.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 12f));
 
-            h.card.setBackground(DragonUiUtils.makeSurfaceCard(h.card.getContext(), p.surface1, p.hairline, 12f));
-            h.name.setText(BiDiUtils.ltr(mod.displayName));
-            h.name.setTextColor(mod.enabled ? p.textPrimary : p.textSecondary);
+            vh.name.setText(item.name);
+            String sizeText = String.format(Locale.US, "%.1f KB", item.sizeBytes / 1024f);
+            String stateText = getString(item.enabled ? R.string.dragon_mods_enabled : R.string.dragon_mods_disabled);
+            vh.meta.setText(BiDiUtils.isolate(stateText + " • " + BiDiUtils.ltr(sizeText)));
+            vh.meta.setTextColor(item.enabled ? Color.parseColor("#10B981") : p.textMuted);
 
-            String sizeStr = BiDiUtils.ltr(String.format(Locale.US, "%.1f KB", mod.sizeBytes / 1024f));
-            String stateStr = getString(mod.enabled ? R.string.dragon_mods_enabled : R.string.dragon_mods_disabled);
-            h.meta.setText(sizeStr + " • " + stateStr);
-            h.meta.setTextColor(mod.enabled ? Color.parseColor("#10B981") : Color.parseColor("#F59E0B"));
-
-            h.toggleBtn.setText(mod.enabled ? R.string.dragon_mods_disable_btn : R.string.dragon_mods_enable_btn);
-            h.toggleBtn.setBackground(DragonUiUtils.makeSelectableSurface(h.toggleBtn.getContext(), mod.enabled, 9f));
-            h.toggleBtn.setTextColor(mod.enabled ? p.accent : p.textSecondary);
-
-            h.toggleBtn.setOnClickListener(v -> {
-                DragonUiUtils.hapticTap(v);
-                File modFile = new File(mod.filePath);
-                File renamed = mod.enabled
-                        ? new File(modFile.getParentFile(), modFile.getName() + ".disabled")
-                        : new File(modFile.getParentFile(), modFile.getName().replaceAll("(?i)\\.disabled$", ""));
-                modFile.renameTo(renamed);
-                refreshInstalledListAsync();
+            vh.toggleSwitch.setOnCheckedChangeListener(null);
+            vh.toggleSwitch.setChecked(item.enabled);
+            vh.toggleSwitch.setThumbTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{p.accent, p.textSecondary}
+            ));
+            vh.toggleSwitch.setTrackTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{p.accentContainer, p.surface2}
+            ));
+            vh.toggleSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
+                DragonUiUtils.hapticTap(btn);
+                setModEnabled(item.file, isChecked);
             });
 
-            h.deleteBtn.setOnClickListener(v -> {
+            vh.deleteBtn.setOnClickListener(v -> {
                 DragonUiUtils.hapticTap(v);
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.dragon_mods_delete_title)
-                        .setMessage(mod.displayName)
-                        .setPositiveButton(android.R.string.ok, (dlg, w) -> {
-                            new File(mod.filePath).delete();
-                            refreshInstalledListAsync();
-                        })
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show();
+                confirmDeleteMod(item.file);
             });
         }
-
-        class VH extends RecyclerView.ViewHolder {
-            final View card;
-            final TextView name, meta, toggleBtn;
-            final ImageButton deleteBtn;
-
-            VH(@NonNull View itemView) {
-                super(itemView);
-                card = itemView.findViewById(R.id.mod_installed_card);
-                name = itemView.findViewById(R.id.mod_installed_name);
-                meta = itemView.findViewById(R.id.mod_installed_meta);
-                toggleBtn = itemView.findViewById(R.id.mod_installed_toggle_btn);
-                deleteBtn = itemView.findViewById(R.id.mod_installed_delete_btn);
-                DragonUiUtils.applyTabularNumbers(meta);
-                DragonUiUtils.applyPressScale(toggleBtn);
-            }
-        }
     }
 
-    private static String httpGet(String urlStr) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setConnectTimeout(12000);
-        conn.setReadTimeout(16000);
-        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.0.0 (github.com/Ahmaddragon11/DragonLauncher)");
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            conn.disconnect();
-            throw new IOException("HTTP " + code);
-        }
-        try (InputStream in = new BufferedInputStream(conn.getInputStream());
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-            return out.toString(StandardCharsets.UTF_8.name());
-        } finally {
-            conn.disconnect();
-        }
-    }
-
-    private static void downloadToFile(String urlStr, File target) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(60000);
-        conn.setInstanceFollowRedirects(true);
-        conn.setRequestProperty("User-Agent", "DragonLauncher-Mobile/1.0.0 (github.com/Ahmaddragon11/DragonLauncher)");
-        int code = conn.getResponseCode();
-        if (code < 200 || code >= 300) {
-            conn.disconnect();
-            throw new IOException("HTTP " + code);
-        }
-        try (InputStream in = new BufferedInputStream(conn.getInputStream(), 32768);
-             FileOutputStream out = new FileOutputStream(target)) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-        } finally {
-            conn.disconnect();
-        }
-    }
-
-    private static String getStr(JsonObject obj, String key, String fallback) {
-        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) return fallback;
-        return obj.get(key).getAsString();
-    }
-
-    private static String formatDownloads(long dl) {
-        if (dl >= 1_000_000) return String.format(Locale.US, "↓ %.1fM", dl / 1_000_000.0);
-        if (dl >= 1_000) return String.format(Locale.US, "↓ %.1fK", dl / 1_000.0);
-        return "↓ " + dl;
-    }
-
-    private static class ModEntry {
-        String projectId;
-        String slug;
-        String title;
-        String description;
-        String iconUrl;
-        long downloads;
-        boolean installed;
-        boolean isSkeleton;
-    }
-
-    private static class InstalledMod {
-        final String filePath;
-        final String displayName;
-        final long sizeBytes;
-        final boolean enabled;
-
-        InstalledMod(String filePath, String displayName, long sizeBytes, boolean enabled) {
-            this.filePath = filePath;
-            this.displayName = displayName;
-            this.sizeBytes = sizeBytes;
-            this.enabled = enabled;
+    private static class InstalledVH extends RecyclerView.ViewHolder {
+        final View card;
+        final TextView name, meta;
+        final SwitchCompat toggleSwitch;
+        final ImageButton deleteBtn;
+        InstalledVH(@NonNull View v) {
+            super(v);
+            card = v.findViewById(R.id.mod_installed_card);
+            name = v.findViewById(R.id.mod_installed_name);
+            meta = v.findViewById(R.id.mod_installed_meta);
+            toggleSwitch = v.findViewById(R.id.mod_installed_switch);
+            deleteBtn = v.findViewById(R.id.mod_installed_delete_btn);
         }
     }
 }

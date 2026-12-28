@@ -3,10 +3,8 @@ package net.kdt.pojavlaunch.fragments;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.View;
-import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -14,11 +12,10 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.res.ResourcesCompat;
-import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 
 import com.ahmaddragon.dragonlauncher.BiDiUtils;
+import com.ahmaddragon.dragonlauncher.DragonBootBoostPack;
 import com.ahmaddragon.dragonlauncher.DragonControlsManager;
 import com.ahmaddragon.dragonlauncher.DragonLowEndEngine;
 import com.ahmaddragon.dragonlauncher.DragonModsFragment;
@@ -27,6 +24,7 @@ import com.ahmaddragon.dragonlauncher.DragonRuntimeDownloader;
 import com.ahmaddragon.dragonlauncher.DragonSettingsFragment;
 import com.ahmaddragon.dragonlauncher.DragonThemeManager;
 import com.ahmaddragon.dragonlauncher.DragonUiUtils;
+import com.ahmaddragon.dragonlauncher.JreCompatibilityResolver;
 import com.kdt.mcgui.mcVersionSpinner;
 
 import net.kdt.pojavlaunch.CustomControlsActivity;
@@ -49,7 +47,8 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class MainMenuFragment extends Fragment implements DragonThemeManager.ThemeChangeListener {
+public class MainMenuFragment extends Fragment
+        implements DragonThemeManager.ThemeChangeListener, DragonLowEndEngine.ProfileChangeListener {
     public static final String TAG = "MainMenuFragment";
     private static final Pattern MC_VER_PATTERN = Pattern.compile("(1\\.\\d+(?:\\.\\d+)?)");
 
@@ -66,16 +65,23 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
     private TextView mBadgeTier, mBadgeLoader, mBadgeVer;
     private TextView mPerfActiveTag, mPlayPerfSummary, mBtnChangePerf;
     private TextView mLaunchSpecLoader, mLaunchSpecJre, mLaunchSpecGpu, mLaunchBrandSubtitle;
-    private Button mPlayButton;
+    private View mRamHealthBox, mRamHealthDot;
+    private TextView mRamHealthText;
+    private View mBtnBootBoostPack;
+    private ImageView mIconBootBoostPack;
+    private TextView mTextBootBoostPack;
+    private View mPlayButton;
+    private ImageView mPlayButtonIcon;
+    private TextView mPlayButtonText;
     private ProgressBar mPlayProgress;
     private mcVersionSpinner mVersionSpinner;
 
     // Mods Hub Tab
     private View mModsHeroCard, mCardModpacks, mCardInstallJar;
     private View mCardFabric, mCardForge, mCardOptiFine, mCardQuilt;
-    private TextView mBadgeModrinth, mBadgeJar;
+    private TextView mBadgeModrinth, mBadgeCurseForge, mBadgeJar;
     private TextView mBadgeFabric, mBadgeForge, mBadgeOptiFine, mBadgeQuilt;
-    private TextView mSubModsStore, mSubInstallJar, mSubLoaderQuilt;
+    private TextView mSubModsStore, mSubModpacks, mSubInstallJar, mSubLoaderQuilt;
 
     // Controls Tab
     private View mCtrlCardDefault, mCtrlCardLite, mCtrlCardPvp, mCtrlCardJoystick;
@@ -84,7 +90,8 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
     private TextView mCtrlBadgeDefault, mCtrlBadgeLite, mCtrlBadgePvp, mCtrlBadgeJoystick;
     private ImageView mCtrlIconDefault, mCtrlIconLite, mCtrlIconPvp, mCtrlIconJoystick;
     private View mCtrlActionsCard, mBtnOpenEditor;
-    private TextView mCtrlSelectedName, mCtrlSelectedDesc, mBtnCtrlSettings, mBtnGamepadMapper;
+    private ImageView mIconOpenEditor;
+    private TextView mTextOpenEditor, mBtnCtrlSettings, mBtnGamepadMapper;
 
     // Performance Tab
     private View mChipPotato, mChipPerformance, mChipBalanced, mChipCustom;
@@ -93,20 +100,23 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
     private TextView mChipPotatoBadge, mChipPerformanceBadge, mChipBalancedBadge, mChipCustomBadge;
     private ImageView mChipPotatoIcon, mChipPerformanceIcon, mChipBalancedIcon, mChipCustomIcon;
     private View mPerfTelemetryBar, mCardAutoTune, mCardJre;
-    private TextView mPerfTelemetry, mBoostDeviceDetails;
+    private TextView mPerfTelemetry, mBoostDeviceDetails, mTitleJreCard;
     private View mJrePill8, mJrePill17, mJrePill21, mJrePill25;
     private View mJreDot8, mJreDot17, mJreDot21, mJreDot25;
     private TextView mJreText8, mJreText17, mJreText21, mJreText25;
 
     // Async cached snapshots to eliminate UI thread disk stalls
     private volatile boolean mHasJre8, mHasJre17, mHasJre21, mHasJre25;
-    private volatile String mActiveJreLabel = "Auto";
+    private volatile JreCompatibilityResolver.ResolutionResult mLastJreResolution;
     private volatile DragonLowEndEngine.DeviceInfo mCachedDeviceInfo;
 
     private final TaskCountListener mPlayTaskListener = taskCount -> Tools.runOnUiThread(() -> {
-        if (!isAdded() || mPlayButton == null) return;
+        if (!isAdded() || mPlayButtonText == null) return;
         boolean busy = taskCount > 0;
-        mPlayButton.setText(busy ? R.string.dragon_btn_play_busy : R.string.dragon_btn_play_main);
+        mPlayButtonText.setText(busy ? R.string.dragon_btn_play_busy : R.string.dragon_btn_play_main);
+        if (mPlayButtonIcon != null) {
+            mPlayButtonIcon.setVisibility(busy ? View.GONE : View.VISIBLE);
+        }
         if (mPlayProgress != null) {
             mPlayProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
         }
@@ -123,8 +133,12 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         applyStaticBiDiStrings();
         setupListeners();
         DragonThemeManager.addThemeChangeListener(this);
+        DragonLowEndEngine.addProfileChangeListener(this);
         ProgressKeeper.addTaskCountListener(mPlayTaskListener);
 
+        if (getContext() != null) {
+            DragonLowEndEngine.ensureProfileConsistency(requireContext());
+        }
         selectTab(sLastTab);
         applyTheme(DragonThemeManager.getPalette());
         refreshQuickUiState();
@@ -135,6 +149,7 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
     public void onDestroyView() {
         super.onDestroyView();
         DragonThemeManager.removeThemeChangeListener(this);
+        DragonLowEndEngine.removeProfileChangeListener(this);
         ProgressKeeper.removeTaskCountListener(mPlayTaskListener);
     }
 
@@ -145,6 +160,12 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
             applyTheme(palette);
             refreshQuickUiState();
         });
+    }
+
+    @Override
+    public void onPerformanceProfileChanged(@NonNull DragonPerformanceProfile profile) {
+        if (!isAdded() || getActivity() == null) return;
+        getActivity().runOnUiThread(this::refreshQuickUiState);
     }
 
     private void bindAllViews(@NonNull View v) {
@@ -176,7 +197,15 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mLaunchSpecJre = v.findViewById(R.id.launch_spec_jre);
         mLaunchSpecGpu = v.findViewById(R.id.launch_spec_gpu);
         mLaunchBrandSubtitle = v.findViewById(R.id.launch_brand_subtitle);
+        mRamHealthBox = v.findViewById(R.id.dragon_ram_health_box);
+        mRamHealthDot = v.findViewById(R.id.dragon_ram_health_dot);
+        mRamHealthText = v.findViewById(R.id.dragon_ram_health_text);
+        mBtnBootBoostPack = v.findViewById(R.id.btn_boot_boost_pack);
+        mIconBootBoostPack = v.findViewById(R.id.icon_boot_boost_pack);
+        mTextBootBoostPack = v.findViewById(R.id.text_boot_boost_pack);
         mPlayButton = v.findViewById(R.id.play_button);
+        mPlayButtonIcon = v.findViewById(R.id.play_button_icon);
+        mPlayButtonText = v.findViewById(R.id.play_button_text);
         mPlayProgress = v.findViewById(R.id.play_button_progress);
 
         // Mods
@@ -188,12 +217,14 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mCardOptiFine = v.findViewById(R.id.btn_install_optifine);
         mCardQuilt = v.findViewById(R.id.btn_install_quilt);
         mBadgeModrinth = v.findViewById(R.id.badge_mods_modrinth);
+        mBadgeCurseForge = v.findViewById(R.id.badge_mods_curseforge);
         mBadgeJar = v.findViewById(R.id.badge_mods_jar);
         mBadgeFabric = v.findViewById(R.id.badge_loader_fabric);
         mBadgeForge = v.findViewById(R.id.badge_loader_forge);
         mBadgeOptiFine = v.findViewById(R.id.badge_loader_optifine);
         mBadgeQuilt = v.findViewById(R.id.badge_loader_quilt);
         mSubModsStore = v.findViewById(R.id.sub_mods_hub_store);
+        mSubModpacks = v.findViewById(R.id.sub_modpacks);
         mSubInstallJar = v.findViewById(R.id.sub_install_jar);
         mSubLoaderQuilt = v.findViewById(R.id.sub_loader_quilt);
 
@@ -219,9 +250,9 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mCtrlIconPvp = v.findViewById(R.id.ctrl_icon_pvp);
         mCtrlIconJoystick = v.findViewById(R.id.ctrl_icon_joystick);
         mCtrlActionsCard = v.findViewById(R.id.controls_actions_card);
-        mCtrlSelectedName = v.findViewById(R.id.ctrl_selected_name);
-        mCtrlSelectedDesc = v.findViewById(R.id.ctrl_selected_desc);
         mBtnOpenEditor = v.findViewById(R.id.custom_control_button);
+        mIconOpenEditor = v.findViewById(R.id.icon_open_editor);
+        mTextOpenEditor = v.findViewById(R.id.text_open_editor);
         mBtnCtrlSettings = v.findViewById(R.id.btn_ctrl_settings);
         mBtnGamepadMapper = v.findViewById(R.id.btn_gamepad_mapper);
 
@@ -251,6 +282,7 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mCardAutoTune = v.findViewById(R.id.btn_autotune_device);
         mBoostDeviceDetails = v.findViewById(R.id.boost_device_details);
         mCardJre = v.findViewById(R.id.tile_java_runtimes);
+        mTitleJreCard = v.findViewById(R.id.title_jre_card);
         mJrePill8 = v.findViewById(R.id.jre_pill_8);
         mJrePill17 = v.findViewById(R.id.jre_pill_17);
         mJrePill21 = v.findViewById(R.id.jre_pill_21);
@@ -269,18 +301,20 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         DragonUiUtils.applyTabularNumbers(mPerfTelemetry);
         DragonUiUtils.applyTabularNumbers(mLaunchSpecGpu);
         DragonUiUtils.applyTabularNumbers(mLaunchSpecJre);
+        DragonUiUtils.applyTabularNumbers(mRamHealthText);
         DragonUiUtils.applyTabularNumbers(mBadgeVer);
         DragonUiUtils.applyTabularNumbers(mBoostDeviceDetails);
     }
 
     private void applyStaticBiDiStrings() {
-        // Apply strict BiDi isolation to every Arabic string containing Latin tokens, ranges, or extensions
+        // Strict BiDi isolation + Western digits for every mixed Arabic/English string
         mChipPotatoSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_potato_short)));
         mChipPerformanceSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_perf_short)));
         mChipBalancedSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_bal_short)));
         mChipCustomSub.setText(BiDiUtils.isolate(getString(R.string.dragon_profile_custom_short)));
 
         mSubModsStore.setText(BiDiUtils.isolate(getString(R.string.dragon_mods_hero_sub)));
+        mSubModpacks.setText(BiDiUtils.isolate(getString(R.string.dragon_modpacks_sub)));
         mSubInstallJar.setText(BiDiUtils.isolate(getString(R.string.dragon_run_installer_sub)));
         mSubLoaderQuilt.setText(BiDiUtils.isolate(getString(R.string.dragon_loader_quilt_sub)));
 
@@ -290,6 +324,9 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mCtrlDescLite.setText(BiDiUtils.isolate(getString(R.string.dragon_ctrl_lite_desc)));
         mCtrlDescPvp.setText(BiDiUtils.isolate(getString(R.string.dragon_ctrl_pvp_desc)));
         mCtrlDescJoystick.setText(BiDiUtils.isolate(getString(R.string.dragon_ctrl_joystick_desc)));
+        mBtnGamepadMapper.setText(BiDiUtils.isolate(getString(R.string.dragon_btn_gamepad)));
+        mTitleJreCard.setText(BiDiUtils.isolate(getString(R.string.dragon_jre_card_title)));
+        mTextBootBoostPack.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_pack_btn)));
 
         mJreText8.setText(BiDiUtils.ltr("JRE 8"));
         mJreText17.setText(BiDiUtils.ltr("JRE 17"));
@@ -299,7 +336,10 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
 
     private void setupListeners() {
         mVersionSpinner.setExternalChevron(mInstanceChevron);
-        mVersionSpinner.setOnProfileChangedListener(key -> refreshInstanceMetadata());
+        mVersionSpinner.setOnProfileChangedListener(key -> {
+            refreshInstanceMetadata();
+            refreshAsyncData();
+        });
         mInstanceSelectorBox.setOnClickListener(v -> mVersionSpinner.performClick());
 
         mBtnNewVersion.setOnClickListener(v -> {
@@ -318,9 +358,29 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
                 selectTab(3);
             }
         });
+        mLaunchSpecJre.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            DragonRuntimeDownloader.showQuickRuntimeDialog(requireActivity(), this::refreshAsyncData);
+        });
+        mBtnBootBoostPack.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            DragonBootBoostPack.installForActiveProfile(requireActivity(), null);
+        });
 
         mPlayButton.setOnClickListener(v -> {
             DragonUiUtils.hapticTap(v);
+            // Auto-match JRE right before launch so mismatched runtimes are switched automatically
+            MinecraftProfile prof = getCurrentProfileSafe();
+            if (prof != null) {
+                JreCompatibilityResolver.ResolutionResult res =
+                        JreCompatibilityResolver.resolveAndAutoSwitch(prof, prof.lastVersionId, true);
+                mLastJreResolution = res;
+                if (res.autoSwitched) {
+                    Toast.makeText(requireContext(),
+                            BiDiUtils.isolate(getString(R.string.dragon_jre_selected_toast, BiDiUtils.ltr(res.getDisplayLabel()))),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
             ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true);
         });
 
@@ -427,7 +487,10 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         DragonUiUtils.applyPressScale(mBtnNewVersion);
         DragonUiUtils.applyPressScale(mBtnEditVersion);
         DragonUiUtils.applyPressScale(mBtnChangePerf);
+        DragonUiUtils.applyPressScale(mBtnBootBoostPack);
         DragonUiUtils.applyPressScale(mBtnOpenEditor);
+        DragonUiUtils.applyPressScale(mBtnCtrlSettings);
+        DragonUiUtils.applyPressScale(mBtnGamepadMapper);
         DragonUiUtils.applyPressScale(mCardAutoTune);
         DragonUiUtils.applyPressScale(mCardJre);
     }
@@ -476,6 +539,7 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mTextNewVersion.setTextColor(p.accent);
         mIconNewVersion.setImageTintList(ColorStateList.valueOf(p.accent));
 
+        // Outlined button with clear 1dp border + subtle tint matching "+ New Instance"
         mBtnEditVersion.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 11f));
         mTextEditVersion.setTextColor(p.textPrimary);
         mIconEditVersion.setImageTintList(ColorStateList.valueOf(p.textPrimary));
@@ -492,20 +556,18 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
                 Color.argb(120, Color.red(p.accent), Color.green(p.accent), Color.blue(p.accent))));
         mPerfActiveTag.setTextColor(p.accent);
 
-        mLaunchSpecLoader.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 10f));
-        mLaunchSpecJre.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 10f));
-        mLaunchSpecGpu.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 10f));
+        mLaunchSpecLoader.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 9f));
+        mLaunchSpecJre.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface2, p.hairlineSoft, 9f));
+        mLaunchSpecGpu.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 9f));
+        mRamHealthBox.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairlineSoft, 9f));
+
+        mBtnBootBoostPack.setBackground(DragonUiUtils.makeTonalButton(requireContext(), 9f));
+        mIconBootBoostPack.setImageTintList(ColorStateList.valueOf(p.accent));
+        mTextBootBoostPack.setTextColor(p.accent);
 
         mPlayButton.setBackground(DragonUiUtils.makeGradientPlayButton(requireContext(), 12f));
-        mPlayButton.setTextColor(p.onAccent);
-        Drawable playIcon = ResourcesCompat.getDrawable(getResources(), R.drawable.ic_dragon_play, null);
-        if (playIcon != null) {
-            playIcon = DrawableCompat.wrap(playIcon.mutate());
-            DrawableCompat.setTint(playIcon, p.onAccent);
-            int iconPx = DragonUiUtils.dp(requireContext(), 18f);
-            playIcon.setBounds(0, 0, iconPx, iconPx);
-            mPlayButton.setCompoundDrawablesRelative(playIcon, null, null, null);
-        }
+        mPlayButtonText.setTextColor(p.onAccent);
+        mPlayButtonIcon.setImageTintList(ColorStateList.valueOf(p.onAccent));
 
         // Mods Hub
         mModsHeroCard.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
@@ -517,6 +579,7 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mCardQuilt.setBackground(DragonUiUtils.makeRippleCard(requireContext(), p.surface1, p.hairline, 14f));
 
         mBadgeModrinth.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 16, 185, 129), Color.TRANSPARENT));
+        mBadgeCurseForge.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 249, 115, 22), Color.TRANSPARENT));
         mBadgeJar.setBackground(DragonUiUtils.makePillBadge(requireContext(), p.accentContainer, Color.TRANSPARENT));
         mBadgeJar.setTextColor(p.accent);
         mBadgeFabric.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 16, 185, 129), Color.TRANSPARENT));
@@ -524,13 +587,16 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mBadgeOptiFine.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 34, 211, 238), Color.TRANSPARENT));
         mBadgeQuilt.setBackground(DragonUiUtils.makePillBadge(requireContext(), Color.argb(38, 168, 85, 247), Color.TRANSPARENT));
 
-        // Controls
+        // Controls — 3 Balanced Buttons (Primary Gradient + 2 Identical Outlined Buttons!)
         mCtrlActionsCard.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 14f));
-        mCtrlSelectedName.setTextColor(p.accent);
         mBtnOpenEditor.setBackground(DragonUiUtils.makeGradientPlayButton(requireContext(), 11f));
-        mBtnCtrlSettings.setBackground(DragonUiUtils.makeTonalButton(requireContext(), 11f));
-        mBtnCtrlSettings.setTextColor(p.accent);
+        mTextOpenEditor.setTextColor(p.onAccent);
+        mIconOpenEditor.setImageTintList(ColorStateList.valueOf(p.onAccent));
+
+        mBtnCtrlSettings.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 11f));
+        mBtnCtrlSettings.setTextColor(p.textPrimary);
         mBtnGamepadMapper.setBackground(DragonUiUtils.makeOutlinedButton(requireContext(), 11f));
+        mBtnGamepadMapper.setTextColor(p.textPrimary);
 
         // Performance
         mPerfTelemetryBar.setBackground(DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 12f));
@@ -547,22 +613,26 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         String activeName = active.getDisplayName(requireContext());
         mPerfActiveTag.setText(activeName);
 
-        int resPct = Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f);
+        int resPct = LauncherPreferences.DEFAULT_PREF != null
+                ? LauncherPreferences.DEFAULT_PREF.getInt("resolutionRatio", Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f))
+                : Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100f);
         int rd = LauncherPreferences.DEFAULT_PREF != null
                 ? LauncherPreferences.DEFAULT_PREF.getInt(DragonLowEndEngine.PREF_RENDER_DISTANCE, active.renderDistance)
                 : active.renderDistance;
-        int ram = LauncherPreferences.PREF_RAM_ALLOCATION;
+        int ram = LauncherPreferences.DEFAULT_PREF != null
+                ? LauncherPreferences.DEFAULT_PREF.getInt("allocation", LauncherPreferences.PREF_RAM_ALLOCATION)
+                : LauncherPreferences.PREF_RAM_ALLOCATION;
         int gpuSaved = DragonLowEndEngine.estimateGpuSavingsPercent(resPct);
 
-        mPlayPerfSummary.setText(BiDiUtils.isolate(getString(
-                R.string.dragon_perf_summary_short_fmt,
+        mPlayPerfSummary.setText(BiDiUtils.isolate(String.format(Locale.US,
+                getString(R.string.dragon_perf_summary_short_fmt),
                 BiDiUtils.formatPercent(resPct),
                 rd,
                 BiDiUtils.formatMb(ram)
         )));
 
-        mPerfTelemetry.setText(BiDiUtils.isolate(getString(
-                R.string.dragon_perf_telemetry_fmt,
+        mPerfTelemetry.setText(BiDiUtils.isolate(String.format(Locale.US,
+                getString(R.string.dragon_perf_telemetry_fmt),
                 BiDiUtils.formatPercent(resPct),
                 rd,
                 BiDiUtils.formatMb(ram),
@@ -573,6 +643,24 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
                 R.string.dragon_launch_gpu_fmt,
                 BiDiUtils.formatGpuSavings(gpuSaved)
         )));
+
+        // Live RAM Health Indicator (Green: Safe | Orange: High | Red: OOM Crash Risk)
+        int health = DragonLowEndEngine.evaluateRamHealth(requireContext(), ram);
+        int dotColor;
+        int labelRes;
+        if (health == 2) {
+            dotColor = Color.parseColor("#EF4444");
+            labelRes = R.string.dragon_ram_health_risk;
+        } else if (health == 1) {
+            dotColor = Color.parseColor("#F59E0B");
+            labelRes = R.string.dragon_ram_health_high;
+        } else {
+            dotColor = Color.parseColor("#10B981");
+            labelRes = R.string.dragon_ram_health_safe;
+        }
+        mRamHealthDot.setBackground(DragonUiUtils.makeSwatchCircle(requireContext(), dotColor, Color.TRANSPARENT));
+        mRamHealthText.setText(BiDiUtils.isolate(getString(labelRes, BiDiUtils.formatMb(ram))));
+        mRamHealthText.setTextColor(dotColor);
 
         stylePerfModeCard(mChipPotato, mChipPotatoTitle, mChipPotatoIcon, mChipPotatoBadge, active == DragonPerformanceProfile.POTATO, p);
         stylePerfModeCard(mChipPerformance, mChipPerformanceTitle, mChipPerformanceIcon, mChipPerformanceBadge, active == DragonPerformanceProfile.PERFORMANCE, p);
@@ -585,29 +673,24 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         styleCtrlCard(mCtrlCardPvp, mCtrlTitlePvp, mCtrlIconPvp, mCtrlBadgePvp, DragonControlsManager.PRESET_PVP.equals(activeCtrl), p);
         styleCtrlCard(mCtrlCardJoystick, mCtrlTitleJoystick, mCtrlIconJoystick, mCtrlBadgeJoystick, DragonControlsManager.PRESET_JOYSTICK.equals(activeCtrl), p);
 
-        mCtrlSelectedName.setText(BiDiUtils.isolate(DragonControlsManager.getPresetDisplayName(requireContext(), activeCtrl)));
-        mCtrlSelectedDesc.setText(BiDiUtils.isolate(getControlDescForId(activeCtrl)));
-
         refreshInstanceMetadata();
         renderJrePills(p);
     }
 
-    private String getControlDescForId(String id) {
-        if (DragonControlsManager.PRESET_LITE.equals(id)) return getString(R.string.dragon_ctrl_lite_desc);
-        if (DragonControlsManager.PRESET_PVP.equals(id)) return getString(R.string.dragon_ctrl_pvp_desc);
-        if (DragonControlsManager.PRESET_JOYSTICK.equals(id)) return getString(R.string.dragon_ctrl_joystick_desc);
-        return getString(R.string.dragon_ctrl_default_desc);
-    }
-
-    private void refreshInstanceMetadata() {
-        if (!isAdded() || getContext() == null) return;
-        MinecraftProfile prof = null;
+    @Nullable
+    private MinecraftProfile getCurrentProfileSafe() {
         if (LauncherProfiles.mainProfileJson != null && LauncherProfiles.mainProfileJson.profiles != null) {
             String key = LauncherPreferences.DEFAULT_PREF != null
                     ? LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, "")
                     : "";
-            prof = LauncherProfiles.mainProfileJson.profiles.get(key);
+            return LauncherProfiles.mainProfileJson.profiles.get(key);
         }
+        return null;
+    }
+
+    private void refreshInstanceMetadata() {
+        if (!isAdded() || getContext() == null) return;
+        MinecraftProfile prof = getCurrentProfileSafe();
         String verId = (prof != null && prof.lastVersionId != null) ? prof.lastVersionId : "";
         String lower = verId.toLowerCase(Locale.US);
         String loader;
@@ -630,7 +713,41 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
         mBadgeVer.setText(BiDiUtils.ltr(mcVer));
 
         mLaunchSpecLoader.setText(BiDiUtils.isolate(getString(R.string.dragon_launch_loader_fmt, BiDiUtils.ltr(loader + " " + mcVer))));
-        mLaunchSpecJre.setText(BiDiUtils.isolate(getString(R.string.dragon_launch_jre_fmt, BiDiUtils.ltr(mActiveJreLabel))));
+
+        // Show 1-click Boot Boost Pack CTA for Fabric/Forge/Quilt instances
+        if (mBtnBootBoostPack != null) {
+            mBtnBootBoostPack.setVisibility(DragonBootBoostPack.isSupportedLoader(verId) ? View.VISIBLE : View.GONE);
+        }
+
+        renderResolvedJreLabel(verId);
+    }
+
+    private void renderResolvedJreLabel(@NonNull String verId) {
+        if (!isAdded() || getContext() == null || mLaunchSpecJre == null) return;
+        DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+        JreCompatibilityResolver.ResolutionResult res = mLastJreResolution;
+        int req = JreCompatibilityResolver.requiredJavaForMcVersion(verId);
+        if (res != null && res.requiredJavaMajor == req) {
+            if (res.compatibleInstalled) {
+                mLaunchSpecJre.setText(BiDiUtils.isolate(getString(
+                        R.string.dragon_launch_jre_fmt,
+                        BiDiUtils.ltr(res.getDisplayLabel())
+                )));
+                mLaunchSpecJre.setTextColor(p.textPrimary);
+            } else {
+                mLaunchSpecJre.setText(BiDiUtils.isolate(getString(
+                        R.string.dragon_launch_jre_missing_fmt,
+                        BiDiUtils.ltr("JRE " + req)
+                )));
+                mLaunchSpecJre.setTextColor(Color.parseColor("#F59E0B"));
+            }
+        } else {
+            mLaunchSpecJre.setText(BiDiUtils.isolate(getString(
+                    R.string.dragon_launch_jre_fmt,
+                    BiDiUtils.ltr("JRE " + req)
+            )));
+            mLaunchSpecJre.setTextColor(p.textPrimary);
+        }
     }
 
     private void refreshAsyncData() {
@@ -641,7 +758,6 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
             mCachedDeviceInfo = dev;
 
             boolean j8 = false, j17 = false, j21 = false, j25 = false;
-            String activeJre = "Auto (JRE 8/17/21)";
             try {
                 List<Runtime> runtimes = MultiRTUtils.getRuntimes();
                 for (Runtime rt : runtimes) {
@@ -650,40 +766,30 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
                     else if (rt.javaVersion == 17) j17 = true;
                     else if (rt.javaVersion == 21) j21 = true;
                     else if (rt.javaVersion >= 25) j25 = true;
-
-                    if (rt.name != null && rt.name.equals(LauncherPreferences.PREF_DEFAULT_RUNTIME)) {
-                        activeJre = "JRE " + rt.javaVersion;
-                    }
-                }
-                if (activeJre.startsWith("Auto") && !runtimes.isEmpty()) {
-                    for (Runtime rt : runtimes) {
-                        if (rt.versionString != null && rt.javaVersion > 0) {
-                            activeJre = "JRE " + rt.javaVersion;
-                            break;
-                        }
-                    }
                 }
             } catch (Throwable ignored) {}
+
+            // Auto-resolve compatible JRE for active profile without blocking UI thread
+            MinecraftProfile prof = getCurrentProfileSafe();
+            String verId = (prof != null && prof.lastVersionId != null) ? prof.lastVersionId : "";
+            JreCompatibilityResolver.ResolutionResult jreRes =
+                    JreCompatibilityResolver.resolveAndAutoSwitch(prof, verId, true);
 
             mHasJre8 = j8;
             mHasJre17 = j17;
             mHasJre21 = j21;
             mHasJre25 = j25;
-            mActiveJreLabel = activeJre;
+            mLastJreResolution = jreRes;
 
             Tools.runOnUiThread(() -> {
                 if (!isAdded() || getContext() == null) return;
-                String ramTotal = BiDiUtils.ltr(dev.totalRamMb + " MB");
-                mBoostDeviceDetails.setText(BiDiUtils.isolate(getString(
-                        R.string.dragon_autotune_rec_fmt,
-                        dev.recommendedProfile.getDisplayName(requireContext()),
-                        ramTotal,
-                        dev.cpuCores
+                mBoostDeviceDetails.setText(BiDiUtils.isolate(String.format(Locale.US,
+                        getString(R.string.dragon_autotune_rec_fmt),
+                        BiDiUtils.formatMb(dev.totalRamMb),
+                        dev.cpuCores,
+                        dev.recommendedProfile.getDisplayName(requireContext())
                 )));
-                mLaunchSpecJre.setText(BiDiUtils.isolate(getString(
-                        R.string.dragon_launch_jre_fmt,
-                        BiDiUtils.ltr(mActiveJreLabel)
-                )));
+                renderResolvedJreLabel(verId);
                 renderJrePills(DragonThemeManager.getPalette());
             });
         });
@@ -738,6 +844,9 @@ public class MainMenuFragment extends Fragment implements DragonThemeManager.The
     @Override
     public void onResume() {
         super.onResume();
+        if (getContext() != null) {
+            DragonLowEndEngine.ensureProfileConsistency(requireContext());
+        }
         if (mVersionSpinner != null) mVersionSpinner.reloadProfiles();
         applyTheme(DragonThemeManager.getPalette());
         refreshQuickUiState();

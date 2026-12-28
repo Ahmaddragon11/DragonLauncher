@@ -151,13 +151,13 @@ public class ProgressLayout extends ConstraintLayout implements View.OnClickList
                 textView.setProgress(progress);
                 if(resid != -1) {
                     try {
-                        textView.setText(getContext().getString(resid, va));
+                        textView.setText(com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(getContext().getString(resid, va)));
                     } catch (java.util.IllegalFormatException e) {
                         Log.w("ProgressLayout", "Format error in string resId=" + resid, e);
-                        textView.setText(getContext().getString(resid));
+                        textView.setText(com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(getContext().getString(resid)));
                     }
                 }
-                else if(va.length > 0 && va[0] != null)textView.setText((String)va[0]);
+                else if(va.length > 0 && va[0] != null)textView.setText(com.ahmaddragon.dragonlauncher.BiDiUtils.isolate((String)va[0]));
                 else textView.setText("");
             });
         }

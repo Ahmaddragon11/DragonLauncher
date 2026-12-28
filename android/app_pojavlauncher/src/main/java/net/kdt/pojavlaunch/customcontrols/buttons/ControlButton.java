@@ -49,14 +49,16 @@ public class ControlButton extends TextView implements ControlInterface {
         mControlLayout = layout;
         setGravity(Gravity.CENTER);
         setAllCaps(LauncherPreferences.PREF_BUTTON_ALL_CAPS);
-        setTextColor(Color.argb(235, 248, 250, 252));
-        setSingleLine(true);
+        setTextColor(Color.argb(242, 248, 250, 252));
+        setMaxLines(1);
         setIncludeFontPadding(false);
         int pad = Math.max(2, (int) Tools.dpToPx(3));
         setPadding(pad, 0, pad, 0);
         setOutlineProvider(null); // Disable shadow casting, removing one drawing pass
+        setElevation(Tools.dpToPx(12));
+        setTranslationZ(Tools.dpToPx(12));
 
-        // Auto-size text so no label like MENU/MOUSE/JUMP ever clips on any DPI
+        // Auto-size text safely with maxLines(1) so no label ever clips on any DPI
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                 this, 8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
 

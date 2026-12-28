@@ -75,7 +75,34 @@ public abstract class FabriclikeInstallFragment extends Fragment implements Modl
         mOnlyStableCheckbox = view.findViewById(R.id.fabric_installer_only_stable_checkbox);
         mOnlyStableCheckbox.setOnCheckedChangeListener(this);
         view.findViewById(R.id.fabric_installer_retry_button).setOnClickListener(this::onClickRetry);
-        ((TextView)view.findViewById(R.id.fabric_installer_label_loader_ver)).setText(getString(R.string.fabric_dl_loader_version, mFabriclikeUtils.getName()));
+
+        // Apply DragonLauncher unified styling & wire RTL Start Back button
+        com.ahmaddragon.dragonlauncher.DragonThemeManager.Palette p =
+                com.ahmaddragon.dragonlauncher.DragonThemeManager.getPalette();
+        view.setBackgroundColor(p.surface0);
+        View backBtn = view.findViewById(R.id.fabric_back_button);
+        if (backBtn != null) {
+            backBtn.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeRippleCard(requireContext(), p.surface2, p.hairline, 999f));
+            backBtn.setOnClickListener(v -> {
+                com.ahmaddragon.dragonlauncher.DragonUiUtils.hapticTap(v);
+                requireActivity().onBackPressed();
+            });
+        }
+        View versionsCard = view.findViewById(R.id.fabric_versions_card);
+        View actionsCard = view.findViewById(R.id.fabric_actions_card);
+        View gameBox = view.findViewById(R.id.fabric_game_ver_box);
+        View loaderBox = view.findViewById(R.id.fabric_loader_ver_box);
+        if (versionsCard != null) versionsCard.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 14f));
+        if (actionsCard != null) actionsCard.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 14f));
+        if (gameBox != null) gameBox.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 12f));
+        if (loaderBox != null) loaderBox.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface2, p.hairline, 12f));
+        mStartButton.setBackground(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeGradientPlayButton(requireContext(), 12f));
+        mStartButton.setTextColor(p.onAccent);
+        mGameVersionSpinner.setPopupBackgroundDrawable(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 12f));
+        mLoaderVersionSpinner.setPopupBackgroundDrawable(com.ahmaddragon.dragonlauncher.DragonUiUtils.makeSurfaceCard(requireContext(), p.surface1, p.hairline, 12f));
+
+        ((TextView)view.findViewById(R.id.fabric_installer_label_loader_ver)).setText(
+                com.ahmaddragon.dragonlauncher.BiDiUtils.isolate(getString(R.string.fabric_dl_loader_version, mFabriclikeUtils.getName())));
         ModloaderListenerProxy proxy = getListenerProxy();
         if(proxy != null) {
             mStartButton.setEnabled(false);
