@@ -20,13 +20,13 @@ import java.util.Locale;
 
 /**
  * Ultra-lightweight floating in-game Dragon HUD pill showing live Free RAM,
- * resolution scale, and active renderer. Updates once every 1.5s to ensure
- * virtually zero CPU/GPU overhead on weak devices.
+ * resolution scale, and active renderer using tabular numerals ("tnum") and
+ * unified dark translucent HUD styling (#660B0F17 + 1dp hairline).
+ * Updates every 2s to guarantee virtually zero CPU/GPU overhead on weak devices.
  */
 public class DragonHudOverlay {
-    private static final long POLL_INTERVAL_MS = 1500L;
+    private static final long POLL_INTERVAL_MS = 2000L;
 
-    private final Context mContext;
     private final TextView mHudView;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final ActivityManager mActivityManager;
@@ -43,7 +43,6 @@ public class DragonHudOverlay {
     };
 
     public DragonHudOverlay(Context context, FrameLayout parent, View.OnClickListener onClick) {
-        mContext = context;
         mActivityManager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
 
         float d = context.getResources().getDisplayMetrics().density;
@@ -51,15 +50,17 @@ public class DragonHudOverlay {
         mHudView.setTextColor(Color.parseColor("#E2E8F0"));
         mHudView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         mHudView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        mHudView.setPadding(Math.round(9 * d), Math.round(4 * d), Math.round(9 * d), Math.round(4 * d));
+        DragonUiUtils.applyTabularNumbers(mHudView);
+        mHudView.setPadding(Math.round(10 * d), Math.round(4 * d), Math.round(10 * d), Math.round(4 * d));
         mHudView.setSingleLine(true);
+        mHudView.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         mHudView.setElevation(12 * d);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(12 * d);
-        bg.setColor(Color.argb(175, 7, 11, 20));
-        bg.setStroke(Math.max(1, Math.round(1 * d)), Color.argb(160, 34, 211, 238));
+        bg.setCornerRadius(999 * d);
+        bg.setColor(Color.parseColor("#660B0F17"));
+        bg.setStroke(Math.max(1, Math.round(1 * d)), Color.argb(64, 255, 255, 255));
         mHudView.setBackground(bg);
 
         if (onClick != null) {
@@ -70,9 +71,8 @@ public class DragonHudOverlay {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
         );
-        lp.gravity = Gravity.TOP | Gravity.END;
-        lp.topMargin = Math.round(6 * d);
-        lp.rightMargin = Math.round(8 * d);
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = Math.round(8 * d);
         parent.addView(mHudView, lp);
 
         boolean enabled = LauncherPreferences.DEFAULT_PREF != null
@@ -126,17 +126,17 @@ public class DragonHudOverlay {
         String rdr = Tools.LOCAL_RENDERER != null ? Tools.LOCAL_RENDERER : LauncherPreferences.PREF_RENDERER;
         String shortRdr;
         if ("opengles3_ltw".equals(rdr)) shortRdr = "LTW";
-        else if ("vulkan_zink".equals(rdr)) shortRdr = "Zink";
+        else if ("vulkan_zink".equals(rdr)) shortRdr = "ZINK";
         else shortRdr = "GL4ES";
 
         if (freeMb > 0 && freeMb < 250) {
-            mHudView.setTextColor(Color.parseColor("#F87171")); // Red warning
+            mHudView.setTextColor(Color.parseColor("#F87171"));
         } else if (freeMb > 0 && freeMb < 450) {
-            mHudView.setTextColor(Color.parseColor("#FBBF24")); // Amber caution
+            mHudView.setTextColor(Color.parseColor("#FBBF24"));
         } else {
-            mHudView.setTextColor(Color.parseColor("#67E8F9")); // Aurora cyan healthy
+            mHudView.setTextColor(Color.parseColor("#E2E8F0"));
         }
 
-        mHudView.setText(String.format(Locale.US, "DRAGON • %dMB FREE • %d%% • %s", freeMb, resPct, shortRdr));
+        mHudView.setText(String.format(Locale.US, "DRAGON • %dMB FREE • RES %d%% • %s", freeMb, resPct, shortRdr));
     }
 }

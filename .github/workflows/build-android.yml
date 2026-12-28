@@ -55,7 +55,7 @@ jobs:
             echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=v0.9.0-mobile" >> "$GITHUB_OUTPUT"
+            echo "tag=v1.0.0-mobile" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -94,13 +94,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — إصلاح شامل وتصميم جديد)"
+          name: "DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — الواجهة الأفقية الاحترافية وتسريع الإقلاع)"
           make_latest: false
           files: android/out/*
           body: |
-            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Android — تحديث وإصلاح شامل)
+            ## 🐉 DragonLauncher Mobile ${{ steps.meta.outputs.tag }} (Landscape-First Console UI + Speed Overhaul)
 
-            تحديث جذري يحل جميع مشاكل التشغيل والمودات والواجهة من الإصدار السابق، ويقدم تجربة لعب مستقرة وسلسة لماينكرافت جافا الحقيقية على هواتف الأندرويد الضعيفة والمتوسطة!
+            إعادة تصميم جذرية شاملة بواجهة ألعاب أفقية (`Landscape-First Console UI`) مع تسريع حقيقي لاستجابة التطبيق واللعب وحل مشكلة الشاشة السوداء الطويلة عند الدخول للعبة!
 
             ### 📦 اختر النسخة المناسبة لهاتفك (Signed APKs)
 
@@ -110,13 +110,14 @@ jobs:
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm64-lite.apk`** | أخف نسخة لهواتف 64-bit الحديثة (~18 MB) |
             | **`DragonLauncher-Mobile-${{ steps.meta.outputs.tag }}-arm32-legacy.apk`** | مخصصة للهواتف الضعيفة والقديمة 32-bit (~16 MB، Android 5.0+ / 2GB RAM) |
 
-            ### 🔧 أهم الإصلاحات والمميزات الجديدة في v0.9.0
-            - **✅ إصلاح تشغيل الفانيلا وجميع مشغلات المودات (Fabric / Forge / OptiFine / Quilt / Modpacks)**: إزالة حظر الحسابات المحلية (`Offline / Local`) مع دعم كامل لحسابات Microsoft، وتوليد UUID محلي قياسي.
-            - **✅ إصلاح مثبّت Forge و OptiFine**: يقوم `JavaGUILauncherActivity` الآن بتحميل بيئة `JRE 17 / JRE 8` تلقائياً عند الحاجة بدلاً من إظهار خطأ عدم وجود الجافا.
-            - **✅ إصلاح استقرار التشغيل والرسوميات (GL4ES + JVM)**: إزالة متغير `LIBGL_FB=3` الذي كان يكسر ماينكرافت 1.15+، استبعاد `libawt_headless.so` الوهمي، إصلاح إعادة ضبط مسار مكتبات Java 8/17/21، ومنع تعارض خيارات GC مع Forge/Fabric، وحل مشكلة سباق فك الملفات عند أول تشغيل.
-            - **🧩 متجر ومدير مودات Modrinth حقيقي**: ابحث وحمّل مودات رفع الفريمات (`Sodium` و `Lithium` و `FerriteCore` و `EntityCulling`) بضغطة واحدة مباشرة إلى مجلد `mods/`، مع استيراد ملفات `.jar` من هاتفك وتفعيل/تعطيل أو حذف المودات المثبتة.
-            - **🎨 إعادة تصميم شاملة وواسعة بـ 4 تبويبات منظمة**:
-              - **اللعب** • **المودات والإصدارات** • **التحكم (4 قوالب جاهزة + محرر مرئي)** • **الأداء والأدوات (ضبط تلقائي + مدير الجافا + 4 ثيمات)** مع واجهات مريحة وغير مكدسة ودعم كامل للعربية (RTL).
+            ### ✨ أبرز التحديثات الجذرية في ${{ steps.meta.outputs.tag }}
+            - **🎮 هيكل ألعاب أفقي (`sensorLandscape`) وحماية النوتش**: شريط تنقل جانبي أنيق (`Navigation Rail`) على اليمين + شريط حالة علوي نحيف (`42dp`) مع كبسولة الحساب وتليميتري الرام بأرقام جدولية (`tnum`) وحماية `shortEdges` / `WindowInsetsCompat`.
+            - **⚡ شاشة اللعب بدون تمرير (Zero-Scroll Two-Pane)**: إدارة النسخة وملخص الأداء يميناً، وبطاقة الإطلاق مع زر **تشغيل اللعبة** الثابت يساراً.
+            - **⚙️ شاشة إعدادات Master-Detail أفقية**: إلغاء مظهر Pojav القديم بالكامل واستبداله بعمودين متناسقين مع هوية DragonLauncher، ومعاينة ألوان حية للثيمات الأربعة (`دراجون إمبر`، `دراجون أورورا`، `دراجون اليشم`، `أسود OLED`) ومجلد `.minecraft`.
+            - **🧩 متجر Modrinth عريض بعمودين مع الأيقونات**: تحميل غير متزامن لأيقونات المودات بذاكرة آمنة لأجهزة 2GB (`inSampleSize <= 96px` + `LruCache`)، واستبعاد `Iris Shaders` والشيدرز من فلتر رفع الفريمات، وحالات Skeleton وإعادة المحاولة.
+            - **🔤 دعم عربي RTL/BiDi محكم (`BiDiUtils`)**: منع انقلاب النسب والأرقام والامتدادات (`-70%`، `3-4GB`، `.jar`، `.minecraft`) وتصحيح الإملاء (`المكتبات`، `إعدادات`) وتوحيد 41 أيقونة فيكتور نظيفة.
+            - **🕹️ إصلاح أزرار HUD داخل اللعبة**: استبدال `MENU`/`KB`/`MOUSE`/`INV` بأيقونات فيكتور شفافة دون أي اقتصاص (`MEN`/`MOUS`) وتأمين هوامش النوتش وإيماءات الحافة عبر `${safe_edge}`.
+            - **🚀 تسريع استجابة التطبيق والإقلاع واللعب**: تفعيل `SurfaceView` افتراضياً لتقليل تأخير الإطارات، إزالة `System.gc()` وطباعة اللمس من الخيط الرئيسي، تقليل تحميل مكتبات JRE المكررة وإضافة أوامر إقلاع JVM سريعة، مع **غطاء إقلاع حي (`DragonLaunchOverlay`)** يلغي الشاشة السوداء الصامتة ويعرض مراحل التشغيل حتى لحظة ظهور اللعبة.
 
             *Built with DragonLauncher (GPL-3.0) by AHMADDRAGON. Native Java execution engine derived from [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) (LGPL-3.0); Android OpenJDK builds from [AngelAuraMC/angelauramc-openjdk-build](https://github.com/AngelAuraMC/angelauramc-openjdk-build).*
         env:

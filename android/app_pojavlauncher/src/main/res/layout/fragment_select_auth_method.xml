@@ -2,65 +2,80 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background_app"
-    android:fillViewport="true">
+    android:background="@color/surface_0"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:paddingBottom="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:id="@+id/login_menu"
-            android:layout_width="match_parent"
+            android:layout_width="460dp"
             android:layout_height="wrap_content"
             android:background="@drawable/dragon_card_bg"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="22dp">
+            android:padding="18dp">
 
             <ImageView
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:contentDescription="@string/app_short_name"
                 android:src="@drawable/dragon_logo" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:text="@string/dragon_auth_title"
-                android:textColor="@color/primary_text"
-                android:textSize="18sp"
+                android:textColor="@color/text_primary_95"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="@string/dragon_auth_subtitle"
-                android:textColor="@color/secondary_text"
-                android:textSize="12.5sp" />
+                android:textColor="@color/text_secondary_65"
+                android:textSize="12sp" />
 
-            <com.kdt.mcgui.MineButton
-                android:id="@+id/button_microsoft_authentication"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="22dp"
-                android:text="@string/dragon_auth_microsoft"
-                android:textSize="14sp" />
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
 
-            <com.kdt.mcgui.MineButton
-                android:id="@+id/button_local_authentication"
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_marginTop="12dp"
-                android:text="@string/dragon_auth_local"
-                android:textSize="14sp" />
+                <com.kdt.mcgui.MineButton
+                    android:id="@+id/button_microsoft_authentication"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/dragon_auth_microsoft"
+                    android:textColor="#04131C"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <com.kdt.mcgui.MineButton
+                    android:id="@+id/button_local_authentication"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/dragon_auth_local"
+                    android:textColor="#04131C"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
     </LinearLayout>

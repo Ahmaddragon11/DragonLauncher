@@ -16,11 +16,14 @@ import java.io.IOException;
 
 /**
  * Manages DragonLauncher Mobile's custom built-in touch control presets
- * (Dragon Default, Weak-Phone Ultra-Lite, PvP Turbo, Analog Joystick).
+ * (Standard, Weak-Phone Lite, Fast PvP, Analog Joystick) with automatic schema refresh
+ * for safe cutout margins and unclipped vector HUD buttons.
  */
 public final class DragonControlsManager {
     private static final String TAG = "DragonControlsManager";
     public static final String PREF_CONTROL_PRESET = "dragon_control_preset";
+    private static final String PREF_PRESET_SCHEMA_VER = "dragon_control_schema_ver";
+    private static final int CURRENT_SCHEMA_VER = 2;
 
     public static final String PRESET_DEFAULT = "dragon_default";
     public static final String PRESET_LITE = "dragon_lite";
@@ -37,20 +40,33 @@ public final class DragonControlsManager {
     private DragonControlsManager() {}
 
     /**
-     * Unpacks all built-in Dragon control preset JSON layouts into the controls directory
-     * without overwriting any user-modified files.
+     * Unpacks all built-in Dragon control preset JSON layouts into the controls directory.
+     * Automatically updates older v1 presets to v2 cutout-safe, unclipped HUD layouts once.
      */
     public static void unpackPresets(Context ctx) {
         if (Tools.CTRLMAP_PATH == null) return;
         File dir = new File(Tools.CTRLMAP_PATH);
         if (!dir.exists()) dir.mkdirs();
 
+        SharedPreferences prefs = LauncherPreferences.DEFAULT_PREF;
+        boolean forceUpgrade = prefs == null || prefs.getInt(PREF_PRESET_SCHEMA_VER, 1) < CURRENT_SCHEMA_VER;
+
         for (String id : ALL_PRESETS) {
             String fileName = id + ".json";
             try {
-                Tools.copyAssetFile(ctx, "dragon_controls/" + fileName, Tools.CTRLMAP_PATH, false);
+                Tools.copyAssetFile(ctx, "dragon_controls/" + fileName, Tools.CTRLMAP_PATH, forceUpgrade);
             } catch (IOException e) {
                 Log.w(TAG, "Could not unpack control preset " + fileName, e);
+            }
+        }
+        if (forceUpgrade) {
+            try {
+                Tools.copyAssetFile(ctx, "default.json", Tools.CTRLMAP_PATH, true);
+            } catch (IOException e) {
+                Log.w(TAG, "Could not upgrade default.json control layout", e);
+            }
+            if (prefs != null) {
+                prefs.edit().putInt(PREF_PRESET_SCHEMA_VER, CURRENT_SCHEMA_VER).apply();
             }
         }
     }
@@ -98,7 +114,7 @@ public final class DragonControlsManager {
         int checkedIndex = 0;
         String[] labels = new String[ALL_PRESETS.length];
         for (int i = 0; i < ALL_PRESETS.length; i++) {
-            labels[i] = getPresetDisplayName(activity, ALL_PRESETS[i]);
+            labels[i] = BiDiUtils.isolate(getPresetDisplayName(activity, ALL_PRESETS[i]));
             if (ALL_PRESETS[i].equals(activeId)) checkedIndex = i;
         }
 
@@ -108,7 +124,7 @@ public final class DragonControlsManager {
                     String chosen = ALL_PRESETS[which];
                     applyPreset(activity, chosen);
                     Toast.makeText(activity,
-                            activity.getString(R.string.dragon_ctrl_applied_toast, labels[which]),
+                            BiDiUtils.isolate(activity.getString(R.string.dragon_ctrl_applied_toast, labels[which])),
                             Toast.LENGTH_SHORT).show();
                     if (listener != null) {
                         listener.onPresetSelected(chosen, getPresetFilePath(chosen));

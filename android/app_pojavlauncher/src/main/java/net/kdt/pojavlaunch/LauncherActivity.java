@@ -1,14 +1,18 @@
 package net.kdt.pojavlaunch;
 
-import static android.content.res.Configuration.ORIENTATION_PORTRAIT;
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -21,6 +25,12 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentContainerView;
 import androidx.fragment.app.FragmentManager;
 
+import com.ahmaddragon.dragonlauncher.BiDiUtils;
+import com.ahmaddragon.dragonlauncher.DragonLowEndEngine;
+import com.ahmaddragon.dragonlauncher.DragonModsFragment;
+import com.ahmaddragon.dragonlauncher.DragonSettingsFragment;
+import com.ahmaddragon.dragonlauncher.DragonThemeManager;
+import com.ahmaddragon.dragonlauncher.DragonUiUtils;
 import com.kdt.mcgui.ProgressLayout;
 import com.kdt.mcgui.mcAccountSpinner;
 
@@ -36,7 +46,6 @@ import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
 import net.kdt.pojavlaunch.modloaders.modpacks.ModloaderInstallTracker;
 import net.kdt.pojavlaunch.modloaders.modpacks.imagecache.IconCacheJanitor;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
-import net.kdt.pojavlaunch.prefs.screens.LauncherPreferenceFragment;
 import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
 import net.kdt.pojavlaunch.progresskeeper.TaskCountListener;
 import net.kdt.pojavlaunch.services.ProgressServiceKeeper;
@@ -51,15 +60,31 @@ import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 import java.lang.ref.WeakReference;
 import java.text.ParseException;
 
-public class LauncherActivity extends BaseActivity {
+public class LauncherActivity extends BaseActivity implements DragonThemeManager.ThemeChangeListener {
     public static final String SETTING_FRAGMENT_TAG = "SETTINGS_FRAGMENT";
 
     public final ActivityResultLauncher<Object> modInstallerLauncher =
-            registerForActivityResult(new OpenDocumentWithExtension("jar"), (data)->{
-                if(data != null) Tools.launchModInstaller(this, data);
+            registerForActivityResult(new OpenDocumentWithExtension("jar"), (data) -> {
+                if (data != null) Tools.launchModInstaller(this, data);
             });
 
+    private View mRootView;
+    private View mNavRail;
+    private View mRailDivider;
+    private View mSlimHeader;
+    private View mHeaderDivider;
+    private View mAccountPill;
     private mcAccountSpinner mAccountSpinner;
+    private TextView mTelemetryPill;
+    private View mHeaderBackBtn;
+    private ImageView mHeaderBackIcon;
+    private TextView mHeaderBackText;
+
+    private View mRailItemPlay, mRailItemMods, mRailItemControls, mRailItemBoost;
+    private View mRailPillPlay, mRailPillMods, mRailPillControls, mRailPillBoost;
+    private ImageView mRailIconPlay, mRailIconMods, mRailIconControls, mRailIconBoost;
+    private TextView mRailLabelPlay, mRailLabelMods, mRailLabelControls, mRailLabelBoost;
+
     private FragmentContainerView mFragmentView;
     private ImageButton mSettingsButton;
     private ProgressLayout mProgressLayout;
@@ -67,56 +92,60 @@ public class LauncherActivity extends BaseActivity {
     private ModloaderInstallTracker mInstallTracker;
     private NotificationManager mNotificationManager;
 
-    /* Allows to switch from one button "type" to another */
-    private final FragmentManager.FragmentLifecycleCallbacks mFragmentCallbackListener = new FragmentManager.FragmentLifecycleCallbacks() {
+    private int mActiveRailTab = 0;
+    private boolean mInSettings = false;
+    private final Handler mTelemetryHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mTelemetryUpdater = new Runnable() {
         @Override
-        public void onFragmentResumed(@NonNull FragmentManager fm, @NonNull Fragment f) {
-            mSettingsButton.setImageDrawable(ContextCompat.getDrawable(getBaseContext(), f instanceof MainMenuFragment
-                    ? R.drawable.ic_menu_settings : R.drawable.ic_menu_home));
+        public void run() {
+            refreshTelemetryAsync();
+            mTelemetryHandler.postDelayed(this, 3500L);
         }
     };
 
-    /* Listener for the back button in settings */
+    private final FragmentManager.FragmentLifecycleCallbacks mFragmentCallbackListener = new FragmentManager.FragmentLifecycleCallbacks() {
+        @Override
+        public void onFragmentResumed(@NonNull FragmentManager fm, @NonNull Fragment f) {
+            syncShellForFragment(f);
+        }
+    };
+
     private final ExtraListener<String> mBackPreferenceListener = (key, value) -> {
-        if(value.equals("true")) onBackPressed();
+        if ("true".equals(value)) onBackPressed();
         return false;
     };
 
-    /* Listener for the auth method selection screen */
     private final ExtraListener<Boolean> mSelectAuthMethod = (key, value) -> {
         Fragment fragment = getSupportFragmentManager().findFragmentById(mFragmentView.getId());
-        // Allow starting the add account only from the main menu, should it be moved to fragment itself ?
-        if(!(fragment instanceof MainMenuFragment)) return false;
-
+        if (!(fragment instanceof MainMenuFragment)) return false;
         Tools.swapFragment(this, SelectAuthFragment.class, SelectAuthFragment.TAG, null);
         return false;
     };
 
-    /* Listener for the settings fragment */
     private final View.OnClickListener mSettingButtonListener = v -> {
-        Fragment fragment = getSupportFragmentManager().findFragmentById(mFragmentView.getId());
-        if(fragment instanceof MainMenuFragment){
-            Tools.swapFragment(this, LauncherPreferenceFragment.class, SETTING_FRAGMENT_TAG, null);
-        } else{
-            // The setting button doubles as a home button now
+        DragonUiUtils.hapticTap(v);
+        Fragment current = getSupportFragmentManager().findFragmentById(mFragmentView.getId());
+        if (current instanceof DragonSettingsFragment) {
             Tools.backToMainMenu(this);
+        } else {
+            Tools.swapFragment(this, DragonSettingsFragment.class, SETTING_FRAGMENT_TAG, null);
         }
     };
 
     private final ExtraListener<Boolean> mLaunchGameListener = (key, value) -> {
-        if(mProgressLayout.hasProcesses()){
+        if (mProgressLayout.hasProcesses()) {
             Toast.makeText(this, R.string.tasks_ongoing, Toast.LENGTH_LONG).show();
             return false;
         }
 
         LauncherProfiles.load();
         MinecraftProfile prof = LauncherProfiles.getCurrentProfile();
-        if (prof.lastVersionId == null || "Unknown".equals(prof.lastVersionId)){
+        if (prof.lastVersionId == null || "Unknown".equals(prof.lastVersionId)) {
             Toast.makeText(this, R.string.error_no_version, Toast.LENGTH_LONG).show();
             return false;
         }
 
-        if(mAccountSpinner.getSelectedAccount() == null){
+        if (mAccountSpinner.getSelectedAccount() == null) {
             Toast.makeText(this, R.string.no_saved_accounts, Toast.LENGTH_LONG).show();
             ExtraCore.setValue(ExtraConstants.SELECT_AUTH_METHOD, true);
             return false;
@@ -124,16 +153,13 @@ public class LauncherActivity extends BaseActivity {
         String normalizedVersionId = AsyncMinecraftDownloader.normalizeVersionId(prof.lastVersionId);
         JMinecraftVersionList.Version mcVersion = AsyncMinecraftDownloader.getListedVersion(normalizedVersionId);
 
-        // Do not load when is a modded version or older than minecraft 1.3 on demo account
         if (mAccountSpinner.getSelectedAccount().isDemo()) {
             boolean isOlderThan13 = true;
-
             if (mcVersion != null) {
                 try {
                     isOlderThan13 = DateUtils.dateBefore(DateUtils.parseReleaseDate(mcVersion.releaseTime), 2012, 6, 22);
                 } catch (ParseException ignored) {}
             }
-
             if (isOlderThan13) {
                 Toast.makeText(this, R.string.toast_not_available_demo, Toast.LENGTH_LONG).show();
                 return false;
@@ -150,12 +176,12 @@ public class LauncherActivity extends BaseActivity {
     };
 
     private final TaskCountListener mDoubleLaunchPreventionListener = taskCount -> {
-        // Hide the notification that starts the game if there are tasks executing.
-        // Prevents the user from trying to launch the game with tasks ongoing.
-        if(taskCount > 0) {
-            Tools.runOnUiThread(() ->
-                    mNotificationManager.cancel(NotificationUtils.NOTIFICATION_ID_GAME_START)
-            );
+        if (taskCount > 0) {
+            Tools.runOnUiThread(() -> {
+                if (mNotificationManager != null) {
+                    mNotificationManager.cancel(NotificationUtils.NOTIFICATION_ID_GAME_START);
+                }
+            });
         }
     };
 
@@ -164,7 +190,7 @@ public class LauncherActivity extends BaseActivity {
 
     @Override
     protected boolean shouldIgnoreNotch() {
-        return getResources().getConfiguration().orientation == ORIENTATION_PORTRAIT;
+        return false;
     }
 
     @Override
@@ -175,45 +201,47 @@ public class LauncherActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        com.ahmaddragon.dragonlauncher.DragonLowEndEngine.ensureInitialAutoTune(this);
-        com.ahmaddragon.dragonlauncher.DragonThemeManager.applyToWindow(this);
+        DragonLowEndEngine.ensureInitialAutoTune(this);
+        DragonThemeManager.applyToWindow(this);
         setContentView(R.layout.activity_pojav_launcher);
+
+        bindViews();
+        applyDragonWindowInsets(mRootView);
+        setupNavigationRail();
+
         FragmentManager fragmentManager = getSupportFragmentManager();
-        // If we don't have a back stack root yet...
-        if(fragmentManager.getBackStackEntryCount() < 1) {
-            // Manually add the first fragment to the backstack to get easily back to it
-            // There must be a better way to handle the root though...
-            // (artDev: No, there is not. I've spent days researching this for another unrelated project.)
+        if (fragmentManager.getBackStackEntryCount() < 1) {
             fragmentManager.beginTransaction()
                     .setReorderingAllowed(true)
                     .addToBackStack("ROOT")
-                    .add(R.id.container_fragment, MainMenuFragment.class, null, "ROOT").commit();
+                    .add(R.id.container_fragment, MainMenuFragment.class, null, "ROOT")
+                    .commit();
         }
 
-
-        IconCacheJanitor.runJanitor();
+        PojavApplication.sExecutorService.execute(IconCacheJanitor::runJanitor);
         mRequestNotificationPermissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(),
                 isAllowed -> {
-                    if(!isAllowed) handleNoNotificationPermission();
+                    if (!isAllowed) handleNoNotificationPermission();
                     else {
                         Runnable runnable = Tools.getWeakReference(mRequestNotificationPermissionRunnable);
-                        if(runnable != null) runnable.run();
+                        if (runnable != null) runnable.run();
                     }
                 }
         );
+
         getWindow().setBackgroundDrawable(null);
-        bindViews();
         checkNotificationPermission();
         mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         ProgressKeeper.addTaskCountListener(mDoubleLaunchPreventionListener);
         ProgressKeeper.addTaskCountListener((mProgressServiceKeeper = new ProgressServiceKeeper(this)));
 
         mSettingsButton.setOnClickListener(mSettingButtonListener);
+        DragonUiUtils.applyPressScale(mSettingsButton);
+
         ProgressKeeper.addTaskCountListener(mProgressLayout);
         ExtraCore.addExtraListener(ExtraConstants.BACK_PREFERENCE, mBackPreferenceListener);
         ExtraCore.addExtraListener(ExtraConstants.SELECT_AUTH_METHOD, mSelectAuthMethod);
-
         ExtraCore.addExtraListener(ExtraConstants.LAUNCH_GAME, mLaunchGameListener);
 
         new AsyncVersionList().getVersionList(versions -> ExtraCore.setValue(ExtraConstants.RELEASE_TABLE, versions), false);
@@ -225,19 +253,170 @@ public class LauncherActivity extends BaseActivity {
         mProgressLayout.observe(ProgressLayout.INSTALL_MODPACK);
         mProgressLayout.observe(ProgressLayout.AUTHENTICATE_MICROSOFT);
         mProgressLayout.observe(ProgressLayout.DOWNLOAD_VERSION_LIST);
+
+        DragonThemeManager.addThemeChangeListener(this);
+        applyThemeToShell(DragonThemeManager.getPalette());
+        refreshTelemetryAsync();
+    }
+
+    private void setupNavigationRail() {
+        mRailItemPlay.setOnClickListener(v -> onRailTabClicked(0, v));
+        mRailItemMods.setOnClickListener(v -> onRailTabClicked(1, v));
+        mRailItemControls.setOnClickListener(v -> onRailTabClicked(2, v));
+        mRailItemBoost.setOnClickListener(v -> onRailTabClicked(3, v));
+
+        DragonUiUtils.applyPressScale(mRailItemPlay);
+        DragonUiUtils.applyPressScale(mRailItemMods);
+        DragonUiUtils.applyPressScale(mRailItemControls);
+        DragonUiUtils.applyPressScale(mRailItemBoost);
+
+        mHeaderBackBtn.setOnClickListener(v -> {
+            DragonUiUtils.hapticTap(v);
+            onBackPressed();
+        });
+        DragonUiUtils.applyPressScale(mHeaderBackBtn);
+        DragonUiUtils.applyTabularNumbers(mTelemetryPill);
+    }
+
+    public void selectRailTab(int index) {
+        mActiveRailTab = Math.max(0, Math.min(3, index));
+        mInSettings = false;
+        Fragment current = getSupportFragmentManager().findFragmentById(mFragmentView.getId());
+        if (!(current instanceof MainMenuFragment)) {
+            Tools.backToMainMenu(this);
+            mFragmentView.post(() -> {
+                Fragment root = getSupportFragmentManager().findFragmentById(mFragmentView.getId());
+                if (root instanceof MainMenuFragment) {
+                    ((MainMenuFragment) root).selectTab(mActiveRailTab);
+                }
+            });
+        } else {
+            ((MainMenuFragment) current).selectTab(mActiveRailTab);
+        }
+        updateRailVisuals(DragonThemeManager.getPalette());
+    }
+
+    private void onRailTabClicked(int index, View view) {
+        DragonUiUtils.hapticTap(view);
+        selectRailTab(index);
+    }
+
+    public void notifyMainTabChanged(int index) {
+        mActiveRailTab = Math.max(0, Math.min(3, index));
+        mInSettings = false;
+        updateRailVisuals(DragonThemeManager.getPalette());
+    }
+
+    private void syncShellForFragment(@NonNull Fragment f) {
+        boolean isRoot = (f instanceof MainMenuFragment);
+        boolean hideSlimHeader = (f instanceof DragonModsFragment || f instanceof DragonSettingsFragment);
+        mInSettings = (f instanceof DragonSettingsFragment);
+
+        if (mSlimHeader != null) {
+            mSlimHeader.setVisibility(hideSlimHeader ? View.GONE : View.VISIBLE);
+        }
+        if (mHeaderDivider != null) {
+            mHeaderDivider.setVisibility(hideSlimHeader ? View.GONE : View.VISIBLE);
+        }
+
+        if (!hideSlimHeader) {
+            if (mTelemetryPill != null) mTelemetryPill.setVisibility(isRoot ? View.VISIBLE : View.GONE);
+            if (mHeaderBackBtn != null) mHeaderBackBtn.setVisibility(isRoot ? View.GONE : View.VISIBLE);
+            if (mHeaderBackText != null) {
+                mHeaderBackText.setText(R.string.dragon_back_label);
+            }
+        }
+        updateRailVisuals(DragonThemeManager.getPalette());
+    }
+
+    private void updateRailVisuals(@NonNull DragonThemeManager.Palette p) {
+        View[] pills = new View[]{mRailPillPlay, mRailPillMods, mRailPillControls, mRailPillBoost};
+        ImageView[] icons = new ImageView[]{mRailIconPlay, mRailIconMods, mRailIconControls, mRailIconBoost};
+        TextView[] labels = new TextView[]{mRailLabelPlay, mRailLabelMods, mRailLabelControls, mRailLabelBoost};
+
+        for (int i = 0; i < pills.length; i++) {
+            boolean selected = !mInSettings && (i == mActiveRailTab);
+            if (pills[i] != null) {
+                pills[i].setBackground(selected ? DragonUiUtils.makeActiveRailPill(this) : null);
+            }
+            if (icons[i] != null) {
+                icons[i].setImageTintList(ColorStateList.valueOf(selected ? p.accent : p.textSecondary));
+            }
+            if (labels[i] != null) {
+                labels[i].setTextColor(selected ? p.textPrimary : p.textSecondary);
+                labels[i].setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }
+        }
+
+        if (mSettingsButton != null) {
+            mSettingsButton.setBackground(mInSettings
+                    ? DragonUiUtils.makeActiveRailPill(this)
+                    : DragonUiUtils.makeRippleCard(this, android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT, 999f));
+            mSettingsButton.setImageTintList(ColorStateList.valueOf(mInSettings ? p.accent : p.textSecondary));
+        }
+    }
+
+    private void applyThemeToShell(@NonNull DragonThemeManager.Palette p) {
+        DragonThemeManager.applyToWindow(this);
+        if (mRootView != null) mRootView.setBackgroundColor(p.surface0);
+        if (mNavRail != null) mNavRail.setBackgroundColor(p.railSurface);
+        if (mRailDivider != null) mRailDivider.setBackgroundColor(p.hairlineSoft);
+        if (mSlimHeader != null) mSlimHeader.setBackgroundColor(p.surface0);
+        if (mHeaderDivider != null) mHeaderDivider.setBackgroundColor(p.hairlineSoft);
+        if (mAccountPill != null) {
+            mAccountPill.setBackground(DragonUiUtils.makePillBadge(this, p.surface2, p.hairline));
+        }
+        if (mAccountSpinner != null) {
+            mAccountSpinner.applyDragonStyling();
+        }
+        if (mTelemetryPill != null) {
+            mTelemetryPill.setBackground(DragonUiUtils.makePillBadge(this, p.surface1, p.hairline));
+            mTelemetryPill.setTextColor(p.textSecondary);
+        }
+        if (mHeaderBackBtn != null) {
+            mHeaderBackBtn.setBackground(DragonUiUtils.makeRippleCard(this, p.surface2, p.hairline, 999f));
+        }
+        if (mHeaderBackIcon != null) {
+            mHeaderBackIcon.setImageTintList(ColorStateList.valueOf(p.accent));
+        }
+        if (mHeaderBackText != null) {
+            mHeaderBackText.setTextColor(p.textPrimary);
+        }
+        updateRailVisuals(p);
+    }
+
+    @Override
+    public void onDragonThemeChanged(@NonNull DragonThemeManager.Palette palette) {
+        runOnUiThread(() -> applyThemeToShell(palette));
+    }
+
+    private void refreshTelemetryAsync() {
+        PojavApplication.sExecutorService.execute(() -> {
+            DragonLowEndEngine.DeviceInfo dev = DragonLowEndEngine.analyzeDevice(getApplicationContext());
+            String ratio = BiDiUtils.formatMemoryRatio(dev.availRamMb, dev.totalRamMb);
+            String formatted = BiDiUtils.isolate(getString(R.string.dragon_ram_badge_fmt, ratio, dev.cpuCores));
+            runOnUiThread(() -> {
+                if (mTelemetryPill != null && !isDestroyed()) {
+                    mTelemetryPill.setText(formatted);
+                }
+            });
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        com.ahmaddragon.dragonlauncher.DragonThemeManager.applyToWindow(this);
+        applyThemeToShell(DragonThemeManager.getPalette());
         ContextExecutor.setActivity(this);
         mInstallTracker.attach();
+        mTelemetryHandler.removeCallbacks(mTelemetryUpdater);
+        mTelemetryHandler.post(mTelemetryUpdater);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        mTelemetryHandler.removeCallbacks(mTelemetryUpdater);
         ContextExecutor.clearActivity();
         mInstallTracker.detach();
     }
@@ -251,6 +430,8 @@ public class LauncherActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        mTelemetryHandler.removeCallbacks(mTelemetryUpdater);
+        DragonThemeManager.removeThemeChangeListener(this);
         mProgressLayout.cleanUpObservers();
         ProgressKeeper.removeTaskCountListener(mProgressLayout);
         ProgressKeeper.removeTaskCountListener(mProgressServiceKeeper);
@@ -261,19 +442,17 @@ public class LauncherActivity extends BaseActivity {
         getSupportFragmentManager().unregisterFragmentLifecycleCallbacks(mFragmentCallbackListener);
     }
 
-    /** Custom implementation to feel more natural when a backstack isn't present */
     @Override
     public void onBackPressed() {
         MicrosoftLoginFragment fragment = (MicrosoftLoginFragment) getVisibleFragment(MicrosoftLoginFragment.TAG);
-        if(fragment != null){
-            if(fragment.canGoBack()){
+        if (fragment != null) {
+            if (fragment.canGoBack()) {
                 fragment.goBack();
                 return;
             }
         }
 
-        // Check if we are at the root then
-        if(getVisibleFragment("ROOT") != null){
+        if (getVisibleFragment("ROOT") != null) {
             finish();
         }
 
@@ -286,30 +465,21 @@ public class LauncherActivity extends BaseActivity {
     }
 
     @SuppressWarnings("SameParameterValue")
-    private Fragment getVisibleFragment(String tag){
+    private Fragment getVisibleFragment(String tag) {
         Fragment fragment = getSupportFragmentManager().findFragmentByTag(tag);
-        if(fragment != null && fragment.isVisible()) {
-            return fragment;
-        }
-        return null;
-    }
-
-    @SuppressWarnings("unused")
-    private Fragment getVisibleFragment(int id){
-        Fragment fragment = getSupportFragmentManager().findFragmentById(id);
-        if(fragment != null && fragment.isVisible()) {
+        if (fragment != null && fragment.isVisible()) {
             return fragment;
         }
         return null;
     }
 
     private void checkNotificationPermission() {
-        if(LauncherPreferences.PREF_SKIP_NOTIFICATION_PERMISSION_CHECK ||
-            checkForNotificationPermission()) {
+        if (LauncherPreferences.PREF_SKIP_NOTIFICATION_PERMISSION_CHECK ||
+                checkForNotificationPermission()) {
             return;
         }
 
-        if(ActivityCompat.shouldShowRequestPermissionRationale(
+        if (ActivityCompat.shouldShowRequestPermissionRationale(
                 this,
                 Manifest.permission.POST_NOTIFICATIONS)) {
             showNotificationPermissionReasoning();
@@ -323,7 +493,7 @@ public class LauncherActivity extends BaseActivity {
                 .setTitle(R.string.notification_permission_dialog_title)
                 .setMessage(R.string.notification_permission_dialog_text)
                 .setPositiveButton(android.R.string.ok, (d, w) -> askForNotificationPermission(null))
-                .setNegativeButton(android.R.string.cancel, (d, w)-> handleNoNotificationPermission())
+                .setNegativeButton(android.R.string.cancel, (d, w) -> handleNoNotificationPermission())
                 .show();
     }
 
@@ -342,18 +512,48 @@ public class LauncherActivity extends BaseActivity {
     }
 
     public void askForNotificationPermission(Runnable onSuccessRunnable) {
-        if(Build.VERSION.SDK_INT < 33) return;
-        if(onSuccessRunnable != null) {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (onSuccessRunnable != null) {
             mRequestNotificationPermissionRunnable = new WeakReference<>(onSuccessRunnable);
         }
         mRequestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
     }
 
-    /** Stuff all the view boilerplate here */
-    private void bindViews(){
+    private void bindViews() {
+        mRootView = findViewById(R.id.dragon_root_launcher);
+        mNavRail = findViewById(R.id.dragon_nav_rail);
+        mRailDivider = findViewById(R.id.dragon_rail_divider);
+        mSlimHeader = findViewById(R.id.dragon_slim_header);
+        mHeaderDivider = findViewById(R.id.top_accent_line);
+        mAccountPill = findViewById(R.id.dragon_account_pill);
+        mAccountSpinner = findViewById(R.id.account_spinner);
+        mTelemetryPill = findViewById(R.id.dragon_header_telemetry);
+        mHeaderBackBtn = findViewById(R.id.dragon_header_back_btn);
+        mHeaderBackIcon = findViewById(R.id.dragon_header_back_icon);
+        mHeaderBackText = findViewById(R.id.dragon_header_back_text);
+
+        mRailItemPlay = findViewById(R.id.rail_item_play);
+        mRailItemMods = findViewById(R.id.rail_item_mods);
+        mRailItemControls = findViewById(R.id.rail_item_controls);
+        mRailItemBoost = findViewById(R.id.rail_item_boost);
+
+        mRailPillPlay = findViewById(R.id.rail_pill_play);
+        mRailPillMods = findViewById(R.id.rail_pill_mods);
+        mRailPillControls = findViewById(R.id.rail_pill_controls);
+        mRailPillBoost = findViewById(R.id.rail_pill_boost);
+
+        mRailIconPlay = findViewById(R.id.rail_icon_play);
+        mRailIconMods = findViewById(R.id.rail_icon_mods);
+        mRailIconControls = findViewById(R.id.rail_icon_controls);
+        mRailIconBoost = findViewById(R.id.rail_icon_boost);
+
+        mRailLabelPlay = findViewById(R.id.rail_label_play);
+        mRailLabelMods = findViewById(R.id.rail_label_mods);
+        mRailLabelControls = findViewById(R.id.rail_label_controls);
+        mRailLabelBoost = findViewById(R.id.rail_label_boost);
+
         mFragmentView = findViewById(R.id.container_fragment);
         mSettingsButton = findViewById(R.id.setting_button);
-        mAccountSpinner = findViewById(R.id.account_spinner);
         mProgressLayout = findViewById(R.id.progress_layout);
     }
 }

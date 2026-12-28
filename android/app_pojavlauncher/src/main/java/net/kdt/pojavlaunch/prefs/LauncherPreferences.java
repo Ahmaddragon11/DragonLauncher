@@ -90,7 +90,7 @@ public class LauncherPreferences {
         PREF_SUSTAINED_PERFORMANCE = DEFAULT_PREF.getBoolean("sustainedPerformance", isDevicePowerful);
         PREF_VIRTUAL_MOUSE_START = DEFAULT_PREF.getBoolean("mouse_start", false);
         PREF_ARC_CAPES = DEFAULT_PREF.getBoolean("arc_capes",false);
-        PREF_USE_ALTERNATE_SURFACE = DEFAULT_PREF.getBoolean("alternate_surface", isDevicePowerful);
+        PREF_USE_ALTERNATE_SURFACE = DEFAULT_PREF.getBoolean("alternate_surface", true);
         PREF_JAVA_SANDBOX = DEFAULT_PREF.getBoolean("java_sandbox", true);
         PREF_SCALE_FACTOR = DEFAULT_PREF.getInt("resolutionRatio", findBestResolution(ctx, isDevicePowerful))/100f;
         PREF_ENABLE_GYRO = DEFAULT_PREF.getBoolean("enableGyro", false);
@@ -99,7 +99,7 @@ public class LauncherPreferences {
         PREF_GYRO_SMOOTHING = DEFAULT_PREF.getBoolean("gyroSmoothing", true);
         PREF_GYRO_INVERT_X = DEFAULT_PREF.getBoolean("gyroInvertX", false);
         PREF_GYRO_INVERT_Y = DEFAULT_PREF.getBoolean("gyroInvertY", false);
-        PREF_FORCE_VSYNC = DEFAULT_PREF.getBoolean("force_vsync", isDevicePowerful);
+        PREF_FORCE_VSYNC = DEFAULT_PREF.getBoolean("force_vsync", false);
         PREF_BUTTON_ALL_CAPS = DEFAULT_PREF.getBoolean("buttonAllCaps", true);
         PREF_DUMP_SHADERS = DEFAULT_PREF.getBoolean("dump_shaders", false);
         PREF_DEADZONE_SCALE = ((float) DEFAULT_PREF.getInt("gamepad_deadzone_scale", 100))/100f;
@@ -169,16 +169,18 @@ public class LauncherPreferences {
         return (int) (Math.ceil(ratio / increment) * increment);
     }
 
-    /// Check if the device is considered powerful.
-    /// Powerful devices will have some energy saving tweaks enabled by default
+    private static Boolean sCachedDevicePowerful = null;
+
+    /// Check if the device is considered powerful (cached to avoid repeated sysfs file I/O on UI thread).
     private static boolean isDevicePowerful(Context context) {
-        if (SDK_INT < Build.VERSION_CODES.Q) return false;
-        if (Tools.getTotalDeviceMemory(context) <= 4096) return false;
+        if (sCachedDevicePowerful != null) return sCachedDevicePowerful;
+        if (SDK_INT < Build.VERSION_CODES.Q) return (sCachedDevicePowerful = false);
+        if (Tools.getTotalDeviceMemory(context) <= 4096) return (sCachedDevicePowerful = false);
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        if (Math.min(metrics.widthPixels, metrics.heightPixels) < 1080) return false;
-        if (Runtime.getRuntime().availableProcessors() <= 4) return false;
-        if (hasAllCoreSameFreq()) return false;
-        return true;
+        if (Math.min(metrics.widthPixels, metrics.heightPixels) < 1080) return (sCachedDevicePowerful = false);
+        if (Runtime.getRuntime().availableProcessors() <= 4) return (sCachedDevicePowerful = false);
+        if (hasAllCoreSameFreq()) return (sCachedDevicePowerful = false);
+        return (sCachedDevicePowerful = true);
     }
 
     private static boolean hasAllCoreSameFreq() {

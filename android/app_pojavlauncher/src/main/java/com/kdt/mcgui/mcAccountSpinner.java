@@ -27,7 +27,10 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.AppCompatSpinner;
 import androidx.core.content.res.ResourcesCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
 
+import com.ahmaddragon.dragonlauncher.DragonThemeManager;
+import com.ahmaddragon.dragonlauncher.DragonUiUtils;
 
 import net.kdt.pojavlaunch.PojavProfile;
 import net.kdt.pojavlaunch.R;
@@ -35,8 +38,8 @@ import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.authenticator.listener.DoneListener;
 import net.kdt.pojavlaunch.authenticator.listener.ErrorListener;
 import net.kdt.pojavlaunch.authenticator.listener.ProgressListener;
-import net.kdt.pojavlaunch.authenticator.microsoft.PresentedException;
 import net.kdt.pojavlaunch.authenticator.microsoft.MicrosoftBackgroundLogin;
+import net.kdt.pojavlaunch.authenticator.microsoft.PresentedException;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
 import net.kdt.pojavlaunch.extra.ExtraCore;
 import net.kdt.pojavlaunch.extra.ExtraListener;
@@ -54,6 +57,7 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
     public mcAccountSpinner(@NonNull Context context) {
         this(context, null);
     }
+
     public mcAccountSpinner(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         init();
@@ -62,76 +66,75 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
     private final List<String> mAccountList = new ArrayList<>(2);
     private MinecraftAccount mSelectecAccount = null;
 
-    /* Display the head of the current profile, here just to allow bitmap recycling */
     private BitmapDrawable mHeadDrawable;
-
-    /* Current animator to for the login bar, is swapped when changing step */
     private ObjectAnimator mLoginBarAnimator;
-    private float mLoginBarWidth = -1;
+    private float mLoginBarWidth = 0f;
+    private boolean mShowLoginProgress = false;
 
-    /* Paint used to display the bottom bar, to show the login progress. */
-    private final Paint mLoginBarPaint = new Paint();
+    private final Paint mLoginBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /* When a login is performed in the background, we need to know where we are */
-    private final static int MAX_LOGIN_STEP = 5;
+    private static final int MAX_LOGIN_STEP = 5;
     private int mLoginStep = 0;
 
-    /* Login listeners */
     private final ProgressListener mProgressListener = step -> {
-        // Animate the login bar, cosmetic purposes only
         mLoginStep = step;
-        if(mLoginBarAnimator != null){
+        mShowLoginProgress = step > 0 && step < MAX_LOGIN_STEP;
+        float targetWidth = (getWidth() / (float) MAX_LOGIN_STEP) * mLoginStep;
+        if (mLoginBarAnimator != null) {
             mLoginBarAnimator.cancel();
-            mLoginBarAnimator.setFloatValues( mLoginBarWidth, (getWidth()/MAX_LOGIN_STEP * mLoginStep));
-        }else{
-            mLoginBarAnimator = ObjectAnimator.ofFloat(this, "LoginBarWidth", mLoginBarWidth, (getWidth()/MAX_LOGIN_STEP * mLoginStep));
+            mLoginBarAnimator.setFloatValues(mLoginBarWidth, targetWidth);
+        } else {
+            mLoginBarAnimator = ObjectAnimator.ofFloat(this, "LoginBarWidth", mLoginBarWidth, targetWidth);
         }
         mLoginBarAnimator.start();
     };
 
     private final DoneListener mDoneListener = account -> {
+        mShowLoginProgress = false;
+        mLoginBarWidth = 0f;
         Toast.makeText(getContext(), R.string.main_login_done, Toast.LENGTH_SHORT).show();
 
-        // Check if the account being added is not one that is already existing
-        // Like login twice on the same mc account...
-        for(String mcAccountName : mAccountList){
-            if(mcAccountName.equals(account.username)) return;
+        for (String mcAccountName : mAccountList) {
+            if (mcAccountName.equals(account.username)) {
+                invalidate();
+                return;
+            }
         }
 
         mSelectecAccount = account;
         invalidate();
         mAccountList.add(account.username);
-        reloadAccounts(false, mAccountList.size() -1);
+        reloadAccounts(false, mAccountList.size() - 1);
     };
 
     private final ErrorListener mErrorListener = errorMessage -> {
+        mShowLoginProgress = false;
         mLoginBarPaint.setColor(Color.RED);
         Context context = getContext();
-        if(errorMessage instanceof PresentedException) {
+        if (errorMessage instanceof PresentedException) {
             PresentedException exception = (PresentedException) errorMessage;
             Throwable cause = exception.getCause();
-            if(cause == null) {
+            if (cause == null) {
                 Tools.dialog(context, context.getString(R.string.global_error), exception.toString(context));
-            }else {
+            } else {
                 Tools.showError(context, exception.toString(context), exception.getCause());
             }
-        }else {
+        } else {
             Tools.showError(getContext(), errorMessage);
         }
         invalidate();
     };
 
-    /* Triggered when we need to do microsoft login */
     private final ExtraListener<Uri> mMicrosoftLoginListener = (key, value) -> {
-        mLoginBarPaint.setColor(getResources().getColor(R.color.minebutton_color));
+        mShowLoginProgress = true;
+        mLoginBarPaint.setColor(DragonThemeManager.getPalette().accent);
         new MicrosoftBackgroundLogin(false, value.getQueryParameter("code")).performLogin(
                 mProgressListener, mDoneListener, mErrorListener);
         return false;
     };
 
-    /* Triggered when we need to perform mojang login */
     private final ExtraListener<String[]> mMojangLoginListener = (key, value) -> {
-        if(value[1].isEmpty()){ // Offline / Local account
+        if (value[1].isEmpty()) { // Offline / Local account
             MinecraftAccount account = new MinecraftAccount();
             account.username = value[0];
             account.profileId = java.util.UUID.nameUUIDFromBytes(
@@ -139,7 +142,7 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
             ).toString();
             try {
                 account.save();
-            }catch (IOException e){
+            } catch (IOException e) {
                 Log.e("McAccountSpinner", "Failed to save the account : " + e);
             }
 
@@ -148,15 +151,11 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
         return false;
     };
 
-
     @SuppressLint("ClickableViewAccessibility")
-    private void init(){
-        // Set visual properties
-        setBackgroundColor(getResources().getColor(R.color.background_status_bar));
-        mLoginBarPaint.setColor(getResources().getColor(R.color.minebutton_color));
-        mLoginBarPaint.setStrokeWidth(getResources().getDimensionPixelOffset(R.dimen._2sdp));
+    private void init() {
+        applyDragonStyling();
+        mLoginBarPaint.setStrokeWidth(DragonUiUtils.dpF(getContext(), 2f));
 
-        // Set behavior
         reloadAccounts(true, 0);
         setOnItemSelectedListener(this);
 
@@ -164,101 +163,108 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
         ExtraCore.addExtraListener(ExtraConstants.MICROSOFT_LOGIN_TODO, mMicrosoftLoginListener);
     }
 
+    public void applyDragonStyling() {
+        DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+        setBackground(null);
+        setPopupBackgroundDrawable(DragonUiUtils.makeSurfaceCard(getContext(), p.surface1, p.hairline, 12f));
+        mLoginBarPaint.setColor(p.accent);
+        if (getAdapter() instanceof AccountAdapter) {
+            ((AccountAdapter) getAdapter()).notifyDataSetChanged();
+        }
+        invalidate();
+    }
 
     @Override
     public final void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-        if(position == 0){  // Add account button
-            if(mAccountList.size() > 1){
+        if (position == 0) {
+            if (mAccountList.size() > 1) {
                 ExtraCore.setValue(ExtraConstants.SELECT_AUTH_METHOD, true);
             }
             return;
         }
 
         pickAccount(position);
-        if(mSelectecAccount != null)
+        if (mSelectecAccount != null) {
             performLogin(mSelectecAccount);
+        }
     }
 
     @Override
     public final void onNothingSelected(AdapterView<?> parent) {}
 
-
     @Override
     protected void onDraw(Canvas canvas) {
-        if(mLoginBarWidth == -1) mLoginBarWidth = getWidth(); // Initial draw
-
-        float bottom = getHeight() - mLoginBarPaint.getStrokeWidth()/2;
-        canvas.drawLine(0, bottom, mLoginBarWidth, bottom, mLoginBarPaint);
+        super.onDraw(canvas);
+        // Only draw a subtle progress line while Microsoft authentication is actively running.
+        // Never draw the old permanent broken cyan line under the Account Pill.
+        if (mShowLoginProgress && mLoginBarWidth > 0f) {
+            float bottom = getHeight() - mLoginBarPaint.getStrokeWidth() / 2f;
+            canvas.drawLine(0, bottom, mLoginBarWidth, bottom, mLoginBarPaint);
+        }
     }
 
-    public void removeCurrentAccount(){
+    public void removeCurrentAccount() {
         removeAccount(getSelectedItemPosition());
     }
 
     private void removeAccount(int position) {
-        if(position == 0) return;
-        File accountFile = new File(Tools.DIR_ACCOUNT_NEW, mAccountList.get(position)+".json");
-        if(accountFile.exists()) accountFile.delete();
+        if (position == 0 || position >= mAccountList.size()) return;
+        File accountFile = new File(Tools.DIR_ACCOUNT_NEW, mAccountList.get(position) + ".json");
+        if (accountFile.exists()) accountFile.delete();
         mAccountList.remove(position);
 
         reloadAccounts(false, 0);
     }
 
     @Keep
-    public void setLoginBarWidth(float value){
+    public void setLoginBarWidth(float value) {
         mLoginBarWidth = value;
-        invalidate(); // Need to redraw each time this is changed
+        invalidate();
     }
 
-    /** Allows checking whether we have an online account */
-    public boolean isAccountOnline(){
+    public boolean isAccountOnline() {
         return mSelectecAccount != null && !mSelectecAccount.accessToken.equals("0");
     }
 
-    public MinecraftAccount getSelectedAccount(){
+    public MinecraftAccount getSelectedAccount() {
         return mSelectecAccount;
     }
 
-    public int getLoginState(){
+    public int getLoginState() {
         return mLoginStep;
     }
 
-    public boolean isLoginDone(){
+    public boolean isLoginDone() {
         return mLoginStep >= MAX_LOGIN_STEP;
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void setNoAccountBehavior(){
-        // Set custom behavior when no account are present, to make it act as a button
-        if(mAccountList.size() != 1){
-            // Remove any touch listener
+    private void setNoAccountBehavior() {
+        if (mAccountList.size() != 1) {
             setOnTouchListener(null);
             return;
         }
 
-        // Make the spinner act like a button, since there is no item to really select
         setOnTouchListener((v, event) -> {
-            if(event.getAction() != MotionEvent.ACTION_UP) return false;
-            // The activity should intercept this and spawn another fragment
+            if (event.getAction() != MotionEvent.ACTION_UP) return false;
             ExtraCore.setValue(ExtraConstants.SELECT_AUTH_METHOD, true);
             return true;
         });
     }
 
-    /**
-     * Reload the spinner, from memory or from scratch. A default account can be selected
-     * @param fromFiles Whether we use files as the source of truth
-     * @param overridePosition Force the spinner to be at this position, if not 0
-     */
-    private void reloadAccounts(boolean fromFiles, int overridePosition){
-        if(fromFiles){
+    private void reloadAccounts(boolean fromFiles, int overridePosition) {
+        if (fromFiles) {
             mAccountList.clear();
-
             mAccountList.add(getContext().getString(R.string.main_add_account));
             File accountFolder = new File(Tools.DIR_ACCOUNT_NEW);
-            if(accountFolder.exists()){
-                for (String fileName : accountFolder.list()) {
-                    mAccountList.add(fileName.substring(0, fileName.length() - 5));
+            if (accountFolder.exists()) {
+                String[] files = accountFolder.list();
+                if (files != null) {
+                    for (String fileName : files) {
+                        if (fileName != null && fileName.endsWith(".json") && fileName.length() > 5) {
+                            mAccountList.add(fileName.substring(0, fileName.length() - 5));
+                        }
+                    }
                 }
             }
         }
@@ -268,53 +274,46 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
         accountAdapter.setDropDownViewResource(R.layout.item_minecraft_account);
         setAdapter(accountAdapter);
 
-        // Pick what's available, might just be the the add account "button"
         pickAccount(overridePosition == 0 ? -1 : overridePosition);
-        if(mSelectecAccount != null)
+        if (mSelectecAccount != null) {
             performLogin(mSelectecAccount);
+        }
 
-        // Remove or add the behavior if needed
         setNoAccountBehavior();
-
     }
 
-    private void performLogin(MinecraftAccount minecraftAccount){
-        if(minecraftAccount.isLocal()) return;
+    private void performLogin(MinecraftAccount minecraftAccount) {
+        if (minecraftAccount.isLocal()) return;
 
-        mLoginBarPaint.setColor(getResources().getColor(R.color.minebutton_color));
-        if(minecraftAccount.isMicrosoft){
-            if(System.currentTimeMillis() > minecraftAccount.expiresAt){
-                // Perform login only if needed
+        mLoginBarPaint.setColor(DragonThemeManager.getPalette().accent);
+        if (minecraftAccount.isMicrosoft) {
+            if (System.currentTimeMillis() > minecraftAccount.expiresAt) {
+                mShowLoginProgress = true;
                 new MicrosoftBackgroundLogin(true, minecraftAccount.msaRefreshToken)
                         .performLogin(mProgressListener, mDoneListener, mErrorListener);
             }
-            return;
         }
     }
 
-    /** Pick the selected account, the one in settings if 0 is passed */
-    private void pickAccount(int position){
+    private void pickAccount(int position) {
         MinecraftAccount selectedAccount;
-        if(position != -1){
+        if (position != -1 && position < mAccountList.size()) {
             PojavProfile.setCurrentProfile(getContext(), mAccountList.get(position));
             selectedAccount = PojavProfile.getCurrentProfileContent(getContext(), mAccountList.get(position));
 
-
-            // WORKAROUND
-            // Account file corrupted due to previous versions having improper encoding
-            if (selectedAccount == null){
+            if (selectedAccount == null) {
                 removeCurrentAccount();
                 pickAccount(-1);
                 setSelection(0);
                 return;
             }
             setSelection(position);
-        }else {
-            // Get the current profile, or the first available profile if the wanted one is unavailable
+        } else {
             selectedAccount = PojavProfile.getCurrentProfileContent(getContext(), null);
             int spinnerPosition = selectedAccount == null
-                    ? mAccountList.size() <= 1 ? 0 : 1
+                    ? (mAccountList.size() <= 1 ? 0 : 1)
                     : mAccountList.indexOf(selectedAccount.username);
+            if (spinnerPosition < 0) spinnerPosition = mAccountList.size() > 1 ? 1 : 0;
             setSelection(spinnerPosition, false);
         }
 
@@ -322,77 +321,100 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
         setImageFromSelectedAccount();
     }
 
-    @Deprecated()
-    /* Legacy behavior, update the head image manually for the selected account */
-    private void setImageFromSelectedAccount(){
+    private void setImageFromSelectedAccount() {
         BitmapDrawable oldBitmapDrawable = mHeadDrawable;
 
-        if(mSelectecAccount != null){
+        if (mSelectecAccount != null) {
             View layout = getSelectedView();
-            if(layout != null){
+            if (layout != null) {
                 ExtendedTextView view = layout.findViewById(R.id.account_item);
-                Bitmap bitmap = mSelectecAccount.getSkinFace();
-                if(bitmap != null) {
-                    mHeadDrawable = new BitmapDrawable(getResources(), bitmap);
-                    view.setCompoundDrawables(mHeadDrawable, null, null, null);
-                }else{
-                    view.setCompoundDrawables(null, null, null, null);
+                if (view != null) {
+                    Bitmap bitmap = mSelectecAccount.getSkinFace();
+                    Drawable chevron = makeTintedChevron();
+                    if (bitmap != null) {
+                        mHeadDrawable = new BitmapDrawable(getResources(), bitmap);
+                        view.setCompoundDrawablesRelative(mHeadDrawable, null, chevron, null);
+                    } else {
+                        view.setCompoundDrawablesRelative(null, null, chevron, null);
+                    }
+                    view.postProcessDrawables();
                 }
-                view.postProcessDrawables();
             }
         }
 
-        if(oldBitmapDrawable != null){
+        if (oldBitmapDrawable != null && oldBitmapDrawable.getBitmap() != null && !oldBitmapDrawable.getBitmap().isRecycled()) {
             oldBitmapDrawable.getBitmap().recycle();
         }
     }
 
-    private class AccountAdapter extends ArrayAdapter<String> {
+    private Drawable makeTintedChevron() {
+        Drawable d = ResourcesCompat.getDrawable(getResources(), R.drawable.ic_dragon_chevron_down, null);
+        if (d == null) return null;
+        Drawable wrapped = DrawableCompat.wrap(d.mutate());
+        DrawableCompat.setTint(wrapped, DragonThemeManager.getPalette().textSecondary);
+        int size = DragonUiUtils.dp(getContext(), 14f);
+        wrapped.setBounds(0, 0, size, size);
+        return wrapped;
+    }
 
+    private class AccountAdapter extends ArrayAdapter<String> {
         private final HashMap<String, Drawable> mImageCache = new HashMap<>();
+
         public AccountAdapter(@NonNull Context context, int resource, @NonNull String[] objects) {
             super(context, resource, objects);
         }
 
         @Override
         public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-            if(convertView == null){
+            if (convertView == null) {
                 convertView = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_minecraft_account, parent, false);
             }
+
+            DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+            convertView.setBackgroundColor(Color.TRANSPARENT);
 
             ExtendedTextView textview = convertView.findViewById(R.id.account_item);
             ImageView deleteButton = convertView.findViewById(R.id.delete_account_button);
             textview.setText(super.getItem(position));
+            textview.setTextColor(position == 0 ? p.accent : p.textPrimary);
 
-            // Handle the "Add account section"
-            if(position == 0) {
-                textview.setCompoundDrawables(ResourcesCompat.getDrawable(parent.getResources(), R.drawable.ic_add, null), null, null, null);
+            if (position == 0) {
+                Drawable addIcon = ResourcesCompat.getDrawable(parent.getResources(), R.drawable.ic_dragon_plus, null);
+                if (addIcon != null) {
+                    addIcon = DrawableCompat.wrap(addIcon.mutate());
+                    DrawableCompat.setTint(addIcon, p.accent);
+                }
+                textview.setCompoundDrawablesRelative(addIcon, null, null, null);
                 deleteButton.setVisibility(View.GONE);
-            }
-            else {
+            } else {
                 String username = super.getItem(position);
                 Drawable accountHead = mImageCache.get(username);
-                if (accountHead == null){
-                    accountHead = new BitmapDrawable(parent.getResources(), MinecraftAccount.getSkinFace(username));
-                    mImageCache.put(username, accountHead);
+                if (accountHead == null) {
+                    Bitmap face = MinecraftAccount.getSkinFace(username);
+                    if (face != null) {
+                        accountHead = new BitmapDrawable(parent.getResources(), face);
+                        mImageCache.put(username, accountHead);
+                    }
                 }
-                textview.setCompoundDrawables(accountHead, null, null, null);
-
+                textview.setCompoundDrawablesRelative(accountHead, null, null, null);
                 deleteButton.setVisibility(View.VISIBLE);
-                deleteButton.setOnClickListener(v -> {
-                    showDeleteDialog(getContext(), position);
-                });
+                deleteButton.setOnClickListener(v -> showDeleteDialog(getContext(), position));
             }
+            textview.postProcessDrawables();
             return convertView;
         }
-
-
 
         @NonNull
         @Override
         public View getView(int position, View convertView, @NonNull ViewGroup parent) {
             View view = getDropDownView(position, convertView, parent);
             view.findViewById(R.id.delete_account_button).setVisibility(View.GONE);
+            ExtendedTextView textview = view.findViewById(R.id.account_item);
+            if (textview != null) {
+                Drawable[] current = textview.getCompoundDrawablesRelative();
+                textview.setCompoundDrawablesRelative(current[0], null, makeTintedChevron(), null);
+                textview.postProcessDrawables();
+            }
             return view;
         }
 
@@ -407,7 +429,4 @@ public class mcAccountSpinner extends AppCompatSpinner implements AdapterView.On
                     .show();
         }
     }
-
-
-
 }

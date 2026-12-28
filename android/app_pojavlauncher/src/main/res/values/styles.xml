@@ -4,51 +4,61 @@
         <item name="windowNoTitle">true</item>
         <item name="windowActionBar">false</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowBackground">@color/background_app</item>
-        <item name="android:statusBarColor">@color/background_status_bar</item>
-        <item name="android:navigationBarColor">@color/background_app</item>
-        <item name="colorPrimary">@color/dragon_cyan</item>
-        <item name="colorPrimaryDark">@color/background_status_bar</item>
-        <item name="colorAccent">@color/dragon_cyan</item>
+        <item name="android:windowBackground">@color/surface_0</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">@color/accent_primary</item>
+        <item name="colorPrimaryDark">@color/surface_0</item>
+        <item name="colorAccent">@color/accent_primary</item>
         <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Material</item>
-        <item name="android:textSize">@dimen/_12ssp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColorPrimary">@color/text_primary_95</item>
+        <item name="android:textColorSecondary">@color/text_secondary_65</item>
+        <item name="alertDialogTheme">@style/DragonAlertDialogTheme</item>
+    </style>
+
+    <style name="DragonAlertDialogTheme" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:background">@color/surface_1</item>
+        <item name="android:windowBackground">@drawable/dragon_card_bg</item>
+        <item name="colorAccent">@color/accent_primary</item>
+        <item name="android:textColorPrimary">@color/text_primary_95</item>
+        <item name="android:textColorSecondary">@color/text_secondary_65</item>
     </style>
 
     <style name="LauncherFragment_Divider">
-        <item name="android:layout_width">@dimen/padding_tiny</item>
+        <item name="android:layout_width">1dp</item>
         <item name="android:layout_height">0dp</item>
-        <item name="android:background">@color/divider</item>
+        <item name="android:background">@color/surface_hairline_soft</item>
     </style>
 
     <style name="LauncherMenuButton" parent="Widget.AppCompat.Button">
         <item name="android:background">?android:attr/selectableItemBackground</item>
-        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textColor">@color/text_primary_95</item>
     </style>
 
     <style name="LauncherMenuButton.Universal" parent="LauncherMenuButton">
-        <item name="android:layout_height">@dimen/_58sdp</item>
+        <item name="android:layout_height">48dp</item>
     </style>
 
     <style name="DragonChipButton">
-        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingTop">8dp</item>
-        <item name="android:paddingBottom">8dp</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
-        <item name="android:textSize">11.5sp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:textSize">11sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textColor">@color/text_primary_95</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
     </style>
 
     <style name="ThickDivider">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">@dimen/_1sdp</item>
-        <item name="android:background">@color/divider</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@color/surface_hairline_soft</item>
     </style>
 
     <item name="dimension_tracker" type="id" />

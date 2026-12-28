@@ -8,16 +8,22 @@ import android.annotation.SuppressLint;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.util.Log;
+import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
+import androidx.core.widget.TextViewCompat;
+
 import net.kdt.pojavlaunch.LwjglGlfwKeycode;
 import net.kdt.pojavlaunch.MainActivity;
 import net.kdt.pojavlaunch.R;
+import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.customcontrols.ControlData;
 import net.kdt.pojavlaunch.customcontrols.ControlLayout;
 import net.kdt.pojavlaunch.customcontrols.handleview.EditControlSideDialog;
@@ -27,12 +33,13 @@ import org.lwjgl.glfw.CallbackBridge;
 
 @SuppressLint({"ViewConstructor", "AppCompatCustomView"})
 public class ControlButton extends TextView implements ControlInterface {
-    private final Paint mRectPaint = new Paint();
+    private final Paint mRectPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     protected ControlData mProperties;
     private final ControlLayout mControlLayout;
 
     /* Cache value from the ControlData radius for drawing purposes */
     private float mComputedRadius;
+    private Drawable mCenterIcon;
 
     protected boolean mIsToggled = false;
     protected boolean mIsPointerOutOfBounds = false;
@@ -42,21 +49,25 @@ public class ControlButton extends TextView implements ControlInterface {
         mControlLayout = layout;
         setGravity(Gravity.CENTER);
         setAllCaps(LauncherPreferences.PREF_BUTTON_ALL_CAPS);
-        setTextColor(Color.WHITE);
-        setPadding(4, 4, 4, 4);
-        setTextSize(14); // Nullify the default size setting
+        setTextColor(Color.argb(235, 248, 250, 252));
+        setSingleLine(true);
+        setIncludeFontPadding(false);
+        int pad = Math.max(2, (int) Tools.dpToPx(3));
+        setPadding(pad, 0, pad, 0);
         setOutlineProvider(null); // Disable shadow casting, removing one drawing pass
 
-        //setOnLongClickListener(this);
+        // Auto-size text so no label like MENU/MOUSE/JUMP ever clips on any DPI
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 8, 12, 1, TypedValue.COMPLEX_UNIT_SP);
 
-        //When a button is created, the width/height has yet to be processed to fit the scaling.
         setProperties(preProcessProperties(properties, layout));
-
         injectBehaviors();
     }
 
     @Override
-    public View getControlView() {return this;}
+    public View getControlView() {
+        return this;
+    }
 
     public ControlData getProperties() {
         return mProperties;
@@ -68,63 +79,96 @@ public class ControlButton extends TextView implements ControlInterface {
         mComputedRadius = ControlInterface.super.computeCornerRadius(mProperties.cornerRadius);
 
         if (mProperties.isToggle) {
-            //For the toggle layer
             final TypedValue value = new TypedValue();
             getContext().getTheme().resolveAttribute(R.attr.colorAccent, value, true);
             mRectPaint.setColor(value.data);
-            mRectPaint.setAlpha(128);
+            mRectPaint.setAlpha(118);
         } else {
             mRectPaint.setColor(Color.WHITE);
-            mRectPaint.setAlpha(60);
+            mRectPaint.setAlpha(56);
         }
 
+        // Replace auxiliary HUD labels (MENU, KB, MOUSE, INV) with crisp translucent VectorDrawables
+        // so clipped abbreviations like "MEN" or "MOUS" never appear.
+        int iconRes = resolveAuxiliaryIcon(properties);
+        if (iconRes != 0) {
+            Drawable d = ContextCompat.getDrawable(getContext(), iconRes);
+            if (d != null) {
+                d = DrawableCompat.wrap(d.mutate());
+                DrawableCompat.setTint(d, Color.argb(235, 248, 250, 252));
+                mCenterIcon = d;
+                setText("");
+                return;
+            }
+        }
+        mCenterIcon = null;
         setText(properties.name);
+    }
+
+    @DrawableRes
+    private int resolveAuxiliaryIcon(ControlData props) {
+        if (props == null) return 0;
+        if (props.containsKeycode(ControlData.SPECIALBTN_MENU)) {
+            return R.drawable.ic_dragon_hud_menu;
+        }
+        if (props.containsKeycode(ControlData.SPECIALBTN_KEYBOARD)) {
+            return R.drawable.ic_dragon_hud_kb;
+        }
+        if (props.containsKeycode(ControlData.SPECIALBTN_VIRTUALMOUSE)) {
+            return R.drawable.ic_dragon_hud_mouse;
+        }
+        if (props.containsKeycode(69) && props.name != null && "INV".equalsIgnoreCase(props.name.trim())) {
+            return R.drawable.ic_dragon_hud_inv;
+        }
+        return 0;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (mIsToggled || (!mProperties.isToggle && isActivated()))
+        if (mCenterIcon != null && getWidth() > 0 && getHeight() > 0) {
+            int side = Math.min(getWidth(), getHeight());
+            int iconSize = Math.max((int) Tools.dpToPx(14), Math.round(side * 0.54f));
+            int left = (getWidth() - iconSize) / 2;
+            int top = (getHeight() - iconSize) / 2;
+            mCenterIcon.setBounds(left, top, left + iconSize, top + iconSize);
+            mCenterIcon.draw(canvas);
+        }
+        if (mIsToggled || (!mProperties.isToggle && isActivated())) {
             canvas.drawRoundRect(0, 0, getWidth(), getHeight(), mComputedRadius, mComputedRadius, mRectPaint);
+        }
     }
 
-
-    public void loadEditValues(EditControlSideDialog editControlPopup){
+    public void loadEditValues(EditControlSideDialog editControlPopup) {
         editControlPopup.loadValues(getProperties());
     }
 
-    /** Add another instance of the ControlButton to the parent layout */
-    public void cloneButton(){
+    public void cloneButton() {
         ControlData cloneData = new ControlData(getProperties());
         cloneData.dynamicX = "0.5 * ${screen_width}";
         cloneData.dynamicY = "0.5 * ${screen_height}";
         ((ControlLayout) getParent()).addControlButton(cloneData);
     }
 
-    /** Remove any trace of this button from the layout */
     public void removeButton() {
         getControlLayoutParent().getLayout().mControlDataList.remove(getProperties());
         getControlLayoutParent().removeView(this);
     }
 
-
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        switch (event.getActionMasked()){
+        switch (event.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
-                //Send the event to be taken as a mouse action
-                if(getProperties().passThruEnabled && CallbackBridge.isGrabbing()){
+                if (getProperties().passThruEnabled && CallbackBridge.isGrabbing()) {
                     View gameSurface = getControlLayoutParent().getGameSurface();
-                    if(gameSurface != null) gameSurface.dispatchTouchEvent(event);
+                    if (gameSurface != null) gameSurface.dispatchTouchEvent(event);
                 }
 
-                //If out of bounds
-                if(event.getX() < getControlView().getLeft() || event.getX() > getControlView().getRight() ||
-                        event.getY() < getControlView().getTop()  || event.getY() > getControlView().getBottom()){
-                    if(getProperties().isSwipeable && !mIsPointerOutOfBounds){
-                        //Remove keys
-                        if(!triggerToggle()) {
+                if (event.getX() < 0 || event.getX() > getWidth() ||
+                        event.getY() < 0 || event.getY() > getHeight()) {
+                    if (getProperties().isSwipeable && !mIsPointerOutOfBounds) {
+                        if (!triggerToggle()) {
                             sendKeyPresses(false);
                         }
                     }
@@ -133,35 +177,33 @@ public class ControlButton extends TextView implements ControlInterface {
                     break;
                 }
 
-                //Else if we now are in bounds
-                if(mIsPointerOutOfBounds) {
+                if (mIsPointerOutOfBounds) {
                     getControlLayoutParent().onTouch(this, event);
-                    //RE-press the button
-                    if(getProperties().isSwipeable && !getProperties().isToggle){
+                    if (getProperties().isSwipeable && !getProperties().isToggle) {
                         sendKeyPresses(true);
                     }
                 }
                 mIsPointerOutOfBounds = false;
                 break;
 
-            case MotionEvent.ACTION_DOWN: // 0
-            case MotionEvent.ACTION_POINTER_DOWN: // 5
-                if(!getProperties().isToggle){
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (!getProperties().isToggle) {
                     sendKeyPresses(true);
                 }
                 break;
 
-            case MotionEvent.ACTION_UP: // 1
-            case MotionEvent.ACTION_CANCEL: // 3
-            case MotionEvent.ACTION_POINTER_UP: // 6
-                if(getProperties().passThruEnabled){
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (getProperties().passThruEnabled) {
                     View gameSurface = getControlLayoutParent().getGameSurface();
-                    if(gameSurface != null) gameSurface.dispatchTouchEvent(event);
+                    if (gameSurface != null) gameSurface.dispatchTouchEvent(event);
                 }
-                if(mIsPointerOutOfBounds) getControlLayoutParent().onTouch(this, event);
+                if (mIsPointerOutOfBounds) getControlLayoutParent().onTouch(this, event);
                 mIsPointerOutOfBounds = false;
 
-                if(!triggerToggle()) {
+                if (!triggerToggle()) {
                     sendKeyPresses(false);
                 }
                 break;
@@ -173,12 +215,9 @@ public class ControlButton extends TextView implements ControlInterface {
         return super.onTouchEvent(event);
     }
 
-
-
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-    public boolean triggerToggle(){
-        //returns true a the toggle system is triggered
-        if(mProperties.isToggle){
+    public boolean triggerToggle() {
+        if (mProperties.isToggle) {
             mIsToggled = !mIsToggled;
             invalidate();
             sendKeyPresses(mIsToggled);
@@ -187,31 +226,30 @@ public class ControlButton extends TextView implements ControlInterface {
         return false;
     }
 
-    public void sendKeyPresses(boolean isDown){
+    public void sendKeyPresses(boolean isDown) {
         setActivated(isDown);
-        for(int keycode : mProperties.keycodes){
-            if(keycode >= GLFW_KEY_UNKNOWN){
+        for (int keycode : mProperties.keycodes) {
+            if (keycode >= GLFW_KEY_UNKNOWN) {
                 sendKeyPress(keycode, CallbackBridge.getCurrentMods(), isDown);
                 CallbackBridge.setModifiers(keycode, isDown);
-            }else{
-                Log.i("punjabilauncher", "sendSpecialKey("+keycode+","+isDown+")");
+            } else {
                 sendSpecialKey(keycode, isDown);
             }
         }
     }
 
-    private void sendSpecialKey(int keycode, boolean isDown){
+    private void sendSpecialKey(int keycode, boolean isDown) {
         switch (keycode) {
             case ControlData.SPECIALBTN_KEYBOARD:
-                if(isDown) MainActivity.switchKeyboardState();
+                if (isDown) MainActivity.switchKeyboardState();
                 break;
 
             case ControlData.SPECIALBTN_TOGGLECTRL:
-                if(isDown)getControlLayoutParent().toggleControlVisible();
+                if (isDown) getControlLayoutParent().toggleControlVisible();
                 break;
 
             case ControlData.SPECIALBTN_VIRTUALMOUSE:
-                if(isDown) MainActivity.toggleMouse(getContext());
+                if (isDown) MainActivity.toggleMouse(getContext());
                 break;
 
             case ControlData.SPECIALBTN_MOUSEPRI:
@@ -233,8 +271,9 @@ public class ControlButton extends TextView implements ControlInterface {
             case ControlData.SPECIALBTN_SCROLLUP:
                 if (!isDown) CallbackBridge.sendScroll(0, -1d);
                 break;
+
             case ControlData.SPECIALBTN_MENU:
-                mControlLayout.notifyAppMenu();
+                if (isDown) mControlLayout.notifyAppMenu();
                 break;
         }
     }

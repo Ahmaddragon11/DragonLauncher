@@ -153,6 +153,7 @@ public final class DragonLowEndEngine {
             ed.putBoolean(PREF_MEMORY_GUARD, true);
             ed.putBoolean("force_vsync", false);
             ed.putBoolean("vsync_in_zink", false);
+            ed.putBoolean("alternate_surface", true); // Hardware SurfaceView eliminates TextureView double-compositing lag!
             ed.putBoolean("sustainedPerformance", profile == DragonPerformanceProfile.POTATO);
             ed.putBoolean("bigCoreAffinity", profile == DragonPerformanceProfile.PERFORMANCE);
             ed.putBoolean(PREF_ANTI_OVERHEAT, profile == DragonPerformanceProfile.POTATO);
@@ -205,7 +206,7 @@ public final class DragonLowEndEngine {
     }
 
     /**
-     * Appends safe, version-verified JVM GC and JIT flags tuned for low-RAM ARM phones.
+     * Appends safe, version-verified JVM GC, fast-startup, and JIT flags tuned for low-RAM ARM phones.
      * Inspects BOTH userArgs and version/modloader JVMArgs so we never trigger conflicting GC errors.
      */
     public static void appendLowEndJvmArgs(List<String> userArgs, List<String> loaderJvmArgs, int javaMajorVersion, int ramMb) {
@@ -227,16 +228,33 @@ public final class DragonLowEndEngine {
                 userArgs.add("-XX:+UnlockExperimentalVMOptions");
                 userArgs.add("-XX:G1NewSizePercent=20");
                 userArgs.add("-XX:G1ReservePercent=15");
-                userArgs.add("-XX:MaxGCPauseMillis=50");
+                userArgs.add("-XX:MaxGCPauseMillis=45");
                 userArgs.add("-XX:G1HeapRegionSize=" + (ramMb >= 768 ? "16M" : "8M"));
                 Logger.appendToLog("[DragonBoost] JVM GC: Tuned Low-Pause G1GC");
             }
         }
 
+        // Fast startup & low CPU contention during Minecraft launch
         if (!tieredAlreadySpecified && profile == DragonPerformanceProfile.POTATO) {
             userArgs.add("-XX:+TieredCompilation");
             userArgs.add("-XX:TieredStopAtLevel=1");
-            Logger.appendToLog("[DragonBoost] JVM JIT: C1 Fast Tiered Mode (Potato)");
+            if (!hasArgPrefix(userArgs, "-XX:CICompilerCount")) {
+                userArgs.add("-XX:CICompilerCount=1");
+            }
+            Logger.appendToLog("[DragonBoost] JVM JIT: Fast C1 Mode (Potato)");
+        } else if (!hasArgPrefix(userArgs, "-XX:CICompilerCount") && profile != DragonPerformanceProfile.CUSTOM) {
+            // Limit JIT compiler threads to 2 so startup & render thread aren't starved on weak CPUs
+            userArgs.add("-XX:CICompilerCount=2");
+        }
+
+        // Java 8 class verification skip speeds up Vanilla/Forge 1.7–1.16 boot significantly
+        if (javaMajorVersion == 8 && !hasArgPrefix(userArgs, "-Xverify:") && !hasArgPrefix(userArgs, "-noverify")) {
+            userArgs.add("-Xverify:none");
+        }
+
+        // Avoid IPv6 DNS resolution stalls on mobile networks during launch
+        if (!hasArgPrefix(userArgs, "-Djava.net.preferIPv4Stack")) {
+            userArgs.add("-Djava.net.preferIPv4Stack=true");
         }
 
         if (!hasArgPrefix(userArgs, "-XX:-UsePerfData") && !hasArgPrefix(userArgs, "-XX:+UsePerfData")) {
@@ -262,7 +280,7 @@ public final class DragonLowEndEngine {
 
     private static boolean hasArgPrefix(List<String> args, String prefix) {
         for (String a : args) {
-            if (a.startsWith(prefix)) return true;
+            if (a != null && a.startsWith(prefix)) return true;
         }
         return false;
     }
@@ -369,12 +387,16 @@ public final class DragonLowEndEngine {
     }
 
     /**
-     * Frees launcher-side cached objects right before spawning the Minecraft JVM.
+     * Non-blocking pre-launch cleanup: avoids System.gc()/runFinalization() pauses that caused
+     * 1-2s startup stalls on weak phones.
      */
     public static void trimMemoryBeforeLaunch() {
+        // Intentionally non-blocking on launch; manual in-game clean uses requestManualRamTrim()
+    }
+
+    public static void requestManualRamTrim() {
         try {
-            System.gc();
-            System.runFinalization();
+            Runtime.getRuntime().gc();
         } catch (Throwable ignored) {}
     }
 

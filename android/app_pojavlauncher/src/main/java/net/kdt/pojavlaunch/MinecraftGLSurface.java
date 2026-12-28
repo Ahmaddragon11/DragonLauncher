@@ -167,7 +167,10 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
                 }
 
                 @Override
-                public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) {}
+                public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) {
+                    com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyStage(
+                            com.ahmaddragon.dragonlauncher.DragonLaunchProgress.STAGE_READY);
+                }
             });
 
             ((ViewGroup)getParent()).addView(textureView);

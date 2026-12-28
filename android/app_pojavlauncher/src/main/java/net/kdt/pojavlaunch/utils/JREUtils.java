@@ -73,23 +73,48 @@ public class JREUtils {
         return returnValue;
     }
 
+    private static final Set<String> SKIPPED_UNUSED_JRE_LIBS = new HashSet<>(Arrays.asList(
+            "libjdwp.so",
+            "libdt_socket.so",
+            "libattach.so",
+            "libj2gss.so",
+            "libj2pcsc.so",
+            "libjaas.so",
+            "libsctp.so",
+            "libsaproc.so",
+            "librmi.so"
+    ));
+
     public static void initJavaRuntime(String jreHome) {
+        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyStage(
+                com.ahmaddragon.dragonlauncher.DragonLaunchProgress.STAGE_JRE);
+        HashSet<String> loadedNames = new HashSet<>(32);
+
+        String[] coreLibs = new String[]{
+                "libjli.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so",
+                "libawt.so", "libawt_headless.so", "libfreetype.so", "libfontmanager.so"
+        };
         dlopen(findInLdLibPath("libjli.so"));
-        if(!dlopen("libjvm.so")){
-            Log.w("DynamicLoader","Failed to load with no path, trying with full path");
-            dlopen(jvmLibraryPath+"/libjvm.so");
+        loadedNames.add("libjli.so");
+
+        if (!dlopen("libjvm.so")) {
+            Log.w("DynamicLoader", "Failed to load with no path, trying with full path");
+            dlopen(jvmLibraryPath + "/libjvm.so");
         }
-        dlopen(findInLdLibPath("libverify.so"));
-        dlopen(findInLdLibPath("libjava.so"));
-        // dlopen(findInLdLibPath("libjsig.so"));
-        dlopen(findInLdLibPath("libnet.so"));
-        dlopen(findInLdLibPath("libnio.so"));
-        dlopen(findInLdLibPath("libawt.so"));
-        dlopen(findInLdLibPath("libawt_headless.so"));
-        dlopen(findInLdLibPath("libfreetype.so"));
-        dlopen(findInLdLibPath("libfontmanager.so"));
-        for(File f : locateLibs(new File(jreHome, Tools.DIRNAME_HOME_JRE))) {
+        loadedNames.add("libjvm.so");
+
+        for (int i = 1; i < coreLibs.length; i++) {
+            String lib = coreLibs[i];
+            dlopen(findInLdLibPath(lib));
+            loadedNames.add(lib);
+        }
+        for (File f : locateLibs(new File(jreHome, Tools.DIRNAME_HOME_JRE))) {
+            String name = f.getName();
+            if (loadedNames.contains(name) || SKIPPED_UNUSED_JRE_LIBS.contains(name)) {
+                continue;
+            }
             dlopen(f.getAbsolutePath());
+            loadedNames.add(name);
         }
         dlopen(NATIVE_LIB_DIR + "/libopenal.so");
     }
@@ -118,6 +143,7 @@ public class JREUtils {
                     while ((len = p.getInputStream().read(buf)) != -1) {
                         String currStr = new String(buf, 0, len);
                         Logger.appendToLog(currStr);
+                        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.inspectLogChunk(currStr);
                     }
 
                     if (p.waitFor() != 0) {
@@ -289,6 +315,8 @@ public class JREUtils {
         setJavaEnvironment(activity, runtimeHome);
 
         final String graphicsLib = loadGraphicsLibrary();
+        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyStage(
+                com.ahmaddragon.dragonlauncher.DragonLaunchProgress.STAGE_GL);
         List<String> userArgs = getJavaArgs(activity, runtimeHome, userArgsString);
 
         //Remove arguments that can interfere with the good working of the launcher
@@ -309,8 +337,9 @@ public class JREUtils {
         int safeRamAllocation = com.ahmaddragon.dragonlauncher.DragonLowEndEngine
                 .guardRamAllocation(activity, LauncherPreferences.PREF_RAM_ALLOCATION);
 
-        //Add automatically generated args
-        userArgs.add("-Xms" + Math.max(256, safeRamAllocation / 2) + "M");
+        // Smaller initial heap (-Xms) allows HotSpot to boot noticeably faster on low-RAM eMMC phones
+        int initialHeap = Math.min(256, Math.max(128, safeRamAllocation / 2));
+        userArgs.add("-Xms" + initialHeap + "M");
         userArgs.add("-Xmx" + safeRamAllocation + "M");
         if(LOCAL_RENDERER != null) userArgs.add("-Dorg.lwjgl.opengl.libname=" + graphicsLib);
 
@@ -326,7 +355,6 @@ public class JREUtils {
 
         userArgs.addAll(JVMArgs);
         activity.runOnUiThread(() -> Toast.makeText(activity, activity.getString(R.string.autoram_info_msg, safeRamAllocation), Toast.LENGTH_SHORT).show());
-        System.out.println(JVMArgs);
 
         initJavaRuntime(runtimeHome);
         JREUtils.setupExitMethod(activity.getApplication());
@@ -334,6 +362,8 @@ public class JREUtils {
         chdir(gameDirectory == null ? Tools.DIR_GAME_NEW : gameDirectory.getAbsolutePath());
         userArgs.add(0,"java"); //argv[0] is the program name according to C standard.
 
+        com.ahmaddragon.dragonlauncher.DragonLaunchProgress.notifyStage(
+                com.ahmaddragon.dragonlauncher.DragonLaunchProgress.STAGE_MC);
         final int exitCode = VMLauncher.launchJVM(userArgs.toArray(new String[0]));
         Logger.appendToLog("Java Exit code: " + exitCode);
         if (exitCode != 0) {

@@ -18,23 +18,27 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
-import android.provider.DocumentsContract;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.webkit.MimeTypeMap;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Keep;
@@ -43,6 +47,13 @@ import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 
+import com.ahmaddragon.dragonlauncher.BiDiUtils;
+import com.ahmaddragon.dragonlauncher.DragonControlsManager;
+import com.ahmaddragon.dragonlauncher.DragonHudOverlay;
+import com.ahmaddragon.dragonlauncher.DragonLaunchProgress;
+import com.ahmaddragon.dragonlauncher.DragonLowEndEngine;
+import com.ahmaddragon.dragonlauncher.DragonThemeManager;
+import com.ahmaddragon.dragonlauncher.DragonUiUtils;
 import com.kdt.LoggerView;
 
 import net.kdt.pojavlaunch.customcontrols.ControlButtonMenuListener;
@@ -71,8 +82,9 @@ import org.lwjgl.glfw.CallbackBridge;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Locale;
 
-public class MainActivity extends BaseActivity implements ControlButtonMenuListener, EditorExitable, ServiceConnection {
+public class MainActivity extends BaseActivity implements ControlButtonMenuListener, EditorExitable, ServiceConnection, DragonLaunchProgress.Listener {
     public static volatile ClipboardManager GLOBAL_CLIPBOARD;
     public static final String INTENT_MINECRAFT_VERSION = "intent_version";
 
@@ -89,6 +101,31 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private ControlLayout mControlLayout;
     private HotbarView mHotbarView;
 
+    // Lightweight native boot splash overlay (eliminates dead black-screen wait)
+    private View mBootOverlay;
+    private View mBootCard;
+    private TextView mBootVersionText;
+    private TextView mBootStageText;
+    private TextView mBootTimerText;
+    private TextView mBootHideBtn;
+    private ProgressBar mBootProgressBar;
+    private long mBootStartMs;
+    private boolean mBootDismissed = false;
+    private final Handler mBootHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mBootTimerTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mBootDismissed || mBootTimerText == null) return;
+            long sec = Math.max(0L, (SystemClock.elapsedRealtime() - mBootStartMs) / 1000L);
+            mBootTimerText.setText(String.format(Locale.US, "%ds", sec));
+            if (sec >= 24L || CallbackBridge.isGrabbing()) {
+                dismissBootOverlay();
+                return;
+            }
+            mBootHandler.postDelayed(this, 1000L);
+        }
+    };
+
     MinecraftProfile minecraftProfile;
 
     private ArrayAdapter<String> gameActionArrayAdapter;
@@ -98,7 +135,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private GameService.LocalBinder mServiceBinder;
 
     private QuickSettingSideDialog mQuickSettingSideDialog;
-    private com.ahmaddragon.dragonlauncher.DragonHudOverlay mDragonHud;
+    private DragonHudOverlay mDragonHud;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -107,7 +144,6 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         MCOptionUtils.load(Tools.getGameDirPath(minecraftProfile).getAbsolutePath());
 
         Intent gameServiceIntent = new Intent(this, GameService.class);
-        // Start the service a bit early
         ContextCompat.startForegroundService(this, gameServiceIntent);
         initLayout(R.layout.activity_basemain);
         CallbackBridge.addGrabListener(touchpad);
@@ -115,48 +151,44 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
         mGyroControl = new GyroControl(this);
 
-        // Enabling this on TextureView results in a broken white result
-        if(PREF_USE_ALTERNATE_SURFACE) getWindow().setBackgroundDrawable(null);
+        if (PREF_USE_ALTERNATE_SURFACE) getWindow().setBackgroundDrawable(null);
         else getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
 
-        // Set the sustained performance mode for available APIs
-        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             getWindow().setSustainedPerformanceMode(PREF_SUSTAINED_PERFORMANCE);
+        }
 
         ingameControlsEditorArrayAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_list_item_1, getResources().getStringArray(R.array.menu_customcontrol));
         ingameControlsEditorListener = (parent, view, position, id) -> {
-            switch(position) {
+            switch (position) {
                 case 0: mControlLayout.addControlButton(new ControlData("New")); break;
                 case 1: mControlLayout.addDrawer(new ControlDrawerData()); break;
                 case 2: mControlLayout.addJoystickButton(new ControlJoystickData()); break;
                 case 3: mControlLayout.openLoadDialog(); break;
                 case 4: mControlLayout.openSaveDialog(this); break;
                 case 5: mControlLayout.openSetDefaultDialog(); break;
-                case 6: mControlLayout.openExitDialog(this);
+                case 6: mControlLayout.openExitDialog(this); break;
             }
         };
 
-        // Recompute the gui scale when options are changed
         MCOptionUtils.MCOptionListener optionListener = MCOptionUtils::getMcScale;
         MCOptionUtils.addMCOptionListener(optionListener);
         mControlLayout.setModifiable(false);
 
-        // Set the activity for the executor. Must do this here, or else Tools.showErrorRemote() may not
-        // execute the correct method
         ContextExecutor.setActivity(this);
-        //Now, attach to the service. The game will only start when this happens, to make sure that we know the right state.
         bindService(gameServiceIntent, this, 0);
     }
 
     protected void initLayout(int resId) {
         setContentView(resId);
         bindValues();
+        setupBootOverlay();
         mControlLayout.setMenuListener(this);
 
         android.widget.FrameLayout contentFrame = findViewById(R.id.content_frame);
         if (contentFrame != null) {
-            mDragonHud = new com.ahmaddragon.dragonlauncher.DragonHudOverlay(this, contentFrame, v -> openQuickSettings());
+            mDragonHud = new DragonHudOverlay(this, contentFrame, v -> openQuickSettings());
         }
 
         mDrawerPullButton.setOnClickListener(v -> onClickedMenu());
@@ -164,24 +196,24 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
         try {
             File latestLogFile = new File(Tools.DIR_GAME_HOME, "latestlog.txt");
-            if(!latestLogFile.exists() && !latestLogFile.createNewFile())
+            if (!latestLogFile.exists() && !latestLogFile.createNewFile()) {
                 throw new IOException("Failed to create a new log file");
+            }
             Logger.begin(latestLogFile.getAbsolutePath());
-            // FIXME: is it safe for multi thread?
             GLOBAL_CLIPBOARD = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             touchCharInput.setCharacterSender(new LwjglCharSender());
 
-            if(minecraftProfile.pojavRendererName != null) {
-                Log.i("RdrDebug","__P_renderer="+minecraftProfile.pojavRendererName);
+            if (minecraftProfile.pojavRendererName != null) {
+                Log.i("RdrDebug", "__P_renderer=" + minecraftProfile.pojavRendererName);
                 Tools.LOCAL_RENDERER = minecraftProfile.pojavRendererName;
             }
 
-            setTitle("DragonLauncher • Minecraft " + minecraftProfile.lastVersionId);
-
-            // Minecraft 1.13+
-
             String version = getIntent().getStringExtra(INTENT_MINECRAFT_VERSION);
             version = version == null ? minecraftProfile.lastVersionId : version;
+            setTitle("DragonLauncher • Minecraft " + version);
+            if (mBootVersionText != null) {
+                mBootVersionText.setText(BiDiUtils.ltr("Minecraft " + version));
+            }
 
             JMinecraftVersionList.Version mVersionInfo = Tools.getVersionInfo(version);
             isInputStackCall = mVersionInfo.arguments != null;
@@ -191,12 +223,10 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             windowWidth = Tools.getDisplayFriendlyRes(currentDisplayMetrics.widthPixels, 1f);
             windowHeight = Tools.getDisplayFriendlyRes(currentDisplayMetrics.heightPixels, 1f);
 
-
-            // Menu
             gameActionArrayAdapter = new ArrayAdapter<>(this,
                     android.R.layout.simple_list_item_1, getResources().getStringArray(R.array.menu_ingame));
             gameActionClickListener = (parent, view, position, id) -> {
-                switch(position) {
+                switch (position) {
                     case 0: dialogForceClose(MainActivity.this); break;
                     case 1: openLogOutput(); break;
                     case 2: dialogSendCustomKey(); break;
@@ -215,13 +245,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             final String finalVersion = version;
             minecraftGLView.setSurfaceReadyListener(() -> {
                 try {
-                    // Setup virtual mouse right before launching
                     if (PREF_VIRTUAL_MOUSE_START) {
                         touchpad.post(() -> touchpad.switchState());
                     }
-
                     runCraft(finalVersion, mVersionInfo);
-                }catch (Throwable e){
+                } catch (Throwable e) {
                     Tools.showErrorRemote(e);
                 }
             });
@@ -230,8 +258,83 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         }
     }
 
+    private void setupBootOverlay() {
+        if (mBootOverlay == null) return;
+        DragonThemeManager.Palette p = DragonThemeManager.getPalette();
+        mBootOverlay.setBackgroundColor(p.surface0);
+        if (mBootCard != null) {
+            mBootCard.setBackground(DragonUiUtils.makeSurfaceCard(this, p.surface1, p.hairline, 16f));
+        }
+        if (mBootVersionText != null) mBootVersionText.setTextColor(p.accent);
+        if (mBootProgressBar != null) {
+            mBootProgressBar.setProgressTintList(ColorStateList.valueOf(p.accent));
+        }
+        if (mBootTimerText != null) {
+            DragonUiUtils.applyTabularNumbers(mBootTimerText);
+        }
+        if (mBootHideBtn != null) {
+            mBootHideBtn.setBackground(DragonUiUtils.makeRippleCard(this, p.surface2, p.hairline, 999f));
+            mBootHideBtn.setOnClickListener(v -> dismissBootOverlay());
+        }
+
+        mBootDismissed = false;
+        mBootStartMs = SystemClock.elapsedRealtime();
+        DragonLaunchProgress.setListener(this);
+        mBootHandler.removeCallbacks(mBootTimerTick);
+        mBootHandler.post(mBootTimerTick);
+    }
+
+    @Override
+    public void onLaunchStageChanged(int stage) {
+        runOnUiThread(() -> {
+            if (mBootDismissed || isDestroyed()) return;
+            switch (stage) {
+                case DragonLaunchProgress.STAGE_INIT:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(15);
+                    if (mBootStageText != null) mBootStageText.setText(R.string.dragon_boot_stage_init);
+                    break;
+                case DragonLaunchProgress.STAGE_JRE:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(35);
+                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_jre)));
+                    break;
+                case DragonLaunchProgress.STAGE_GL:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(55);
+                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_gl)));
+                    break;
+                case DragonLaunchProgress.STAGE_MC:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(75);
+                    if (mBootStageText != null) mBootStageText.setText(BiDiUtils.isolate(getString(R.string.dragon_boot_stage_mc)));
+                    break;
+                case DragonLaunchProgress.STAGE_ASSETS:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(92);
+                    if (mBootStageText != null) mBootStageText.setText(R.string.dragon_boot_stage_assets);
+                    break;
+                case DragonLaunchProgress.STAGE_READY:
+                    if (mBootProgressBar != null) mBootProgressBar.setProgress(100);
+                    mBootHandler.postDelayed(this::dismissBootOverlay, 450L);
+                    break;
+            }
+        });
+    }
+
+    private void dismissBootOverlay() {
+        if (mBootDismissed) return;
+        mBootDismissed = true;
+        mBootHandler.removeCallbacks(mBootTimerTick);
+        DragonLaunchProgress.clearListener();
+        if (mBootOverlay != null && mBootOverlay.getVisibility() == View.VISIBLE) {
+            mBootOverlay.animate()
+                    .alpha(0f)
+                    .setDuration(220L)
+                    .withEndAction(() -> {
+                        if (mBootOverlay != null) mBootOverlay.setVisibility(View.GONE);
+                    })
+                    .start();
+        }
+    }
+
     private void switchControlPresetInGame() {
-        com.ahmaddragon.dragonlauncher.DragonControlsManager.showPresetPickerDialog(this, (presetId, layoutPath) -> {
+        DragonControlsManager.showPresetPickerDialog(this, (presetId, layoutPath) -> {
             try {
                 mControlLayout.loadLayout(layoutPath);
                 mDrawerPullButton.setVisibility(mControlLayout.hasMenuButton() ? View.GONE : View.VISIBLE);
@@ -249,19 +352,18 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     private void quickTrimMemoryInGame() {
-        com.ahmaddragon.dragonlauncher.DragonLowEndEngine.trimMemoryBeforeLaunch();
-        Toast.makeText(this, getString(R.string.dragon_ram_cleaned_toast,
-                com.ahmaddragon.dragonlauncher.DragonLowEndEngine.getRamSummary(this)), Toast.LENGTH_SHORT).show();
+        DragonLowEndEngine.requestManualRamTrim();
+        Toast.makeText(this, BiDiUtils.isolate(getString(R.string.dragon_ram_cleaned_toast,
+                DragonLowEndEngine.getRamSummary(this))), Toast.LENGTH_SHORT).show();
     }
 
     private void loadControls() {
         try {
-            // Load keys
             mControlLayout.loadLayout(
                     minecraftProfile.controlFile == null
                             ? LauncherPreferences.PREF_DEFAULTCTRL_PATH
                             : Tools.CTRLMAP_PATH + "/" + minecraftProfile.controlFile);
-        } catch(IOException e) {
+        } catch (IOException e) {
             try {
                 Log.w("MainActivity", "Unable to load the control file, loading the default now", e);
                 mControlLayout.loadLayout(Tools.CTRLDEF_FILE);
@@ -277,44 +379,49 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Override
     public void onAttachedToWindow() {
-        // Post to get the correct display dimensions after layout.
         LauncherPreferences.computeNotchSize(this);
-        mControlLayout.post(()->{
+        mControlLayout.post(() -> {
             Tools.getDisplayMetrics(this);
             loadControls();
         });
     }
 
-    /** Boilerplate binding */
-    private void bindValues(){
+    private void bindValues() {
         mControlLayout = findViewById(R.id.main_control_layout);
         minecraftGLView = findViewById(R.id.main_game_render_view);
         touchpad = findViewById(R.id.main_touchpad);
         drawerLayout = findViewById(R.id.main_drawer_options);
         navDrawer = findViewById(R.id.main_navigation_view);
         loggerView = findViewById(R.id.mainLoggerView);
-        mControlLayout = findViewById(R.id.main_control_layout);
         touchCharInput = findViewById(R.id.mainTouchCharInput);
         mDrawerPullButton = findViewById(R.id.drawer_button);
         mHotbarView = findViewById(R.id.hotbar_view);
+
+        mBootOverlay = findViewById(R.id.dragon_boot_overlay);
+        mBootCard = findViewById(R.id.dragon_boot_card);
+        mBootVersionText = findViewById(R.id.dragon_boot_version);
+        mBootStageText = findViewById(R.id.dragon_boot_stage);
+        mBootTimerText = findViewById(R.id.dragon_boot_timer);
+        mBootHideBtn = findViewById(R.id.dragon_boot_hide_btn);
+        mBootProgressBar = findViewById(R.id.dragon_boot_progress);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if(PREF_ENABLE_GYRO) mGyroControl.enable();
-        if(mDragonHud != null) mDragonHud.start();
+        if (PREF_ENABLE_GYRO) mGyroControl.enable();
+        if (mDragonHud != null) mDragonHud.start();
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 1);
     }
 
     @Override
     protected void onPause() {
         mGyroControl.disable();
-        if(mDragonHud != null) mDragonHud.stop();
-        if (CallbackBridge.isGrabbing()){
+        if (mDragonHud != null) mDragonHud.stop();
+        if (CallbackBridge.isGrabbing()) {
             sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
         }
-        if(mQuickSettingSideDialog != null) {
+        if (mQuickSettingSideDialog != null) {
             mQuickSettingSideDialog.cancel();
         }
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 0);
@@ -336,7 +443,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if(mDragonHud != null) mDragonHud.stop();
+        mBootHandler.removeCallbacks(mBootTimerTick);
+        DragonLaunchProgress.clearListener();
+        if (mDragonHud != null) mDragonHud.stop();
         CallbackBridge.removeGrabListener(touchpad);
         CallbackBridge.removeGrabListener(minecraftGLView);
         ContextExecutor.clearActivity();
@@ -346,13 +455,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
-        if(mGyroControl != null) mGyroControl.updateOrientation();
-        // Layout resize is practically guaranteed on a configuration change, and `onConfigurationChanged`
-        // does not implicitly start a layout. So, request a layout and expect the screen dimensions to be valid after the]
-        // post.
+        if (mGyroControl != null) mGyroControl.updateOrientation();
         mControlLayout.requestLayout();
-        mControlLayout.post(()->{
-            // Child of mControlLayout, so refreshing size here is correct
+        mControlLayout.post(() -> {
             minecraftGLView.refreshSize();
             Tools.updateWindowSize(this);
             mControlLayout.refreshControlButtonPositions();
@@ -362,8 +467,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     protected void onPostResume() {
         super.onPostResume();
-        if(minecraftGLView != null)  // Useful when backing out of the app
+        if (minecraftGLView != null) {
             Tools.MAIN_HANDLER.postDelayed(() -> minecraftGLView.refreshSize(), 500);
+        }
     }
 
     @Override
@@ -371,10 +477,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == 1 && resultCode == Activity.RESULT_OK) {
-            // Reload PREF_DEFAULTCTRL_PATH
-            // If the storage root got unmounted/unreadable we won't be able to load the file anyway,
-            // and MissingStorageActivity will be started.
-            if(!Tools.checkStorageRoot(this)) return;
+            if (!Tools.checkStorageRoot(this)) return;
             LauncherPreferences.loadPreferences(getApplicationContext());
             try {
                 mControlLayout.loadLayout(LauncherPreferences.PREF_DEFAULTCTRL_PATH);
@@ -385,26 +488,27 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     private void runCraft(String versionId, JMinecraftVersionList.Version version) throws Throwable {
-        if(Tools.LOCAL_RENDERER == null) {
+        if (Tools.LOCAL_RENDERER == null) {
             Tools.LOCAL_RENDERER = LauncherPreferences.PREF_RENDERER;
         }
-        if(!Tools.checkRendererCompatible(this, Tools.LOCAL_RENDERER)) {
+        if (!Tools.checkRendererCompatible(this, Tools.LOCAL_RENDERER)) {
             Tools.RenderersList renderersList = Tools.getCompatibleRenderers(this);
             String firstCompatibleRenderer = renderersList.rendererIds.get(0);
-            Log.w("runCraft","Incompatible renderer "+Tools.LOCAL_RENDERER+ " will be replaced with "+firstCompatibleRenderer);
+            Log.w("runCraft", "Incompatible renderer " + Tools.LOCAL_RENDERER + " will be replaced with " + firstCompatibleRenderer);
             Tools.LOCAL_RENDERER = firstCompatibleRenderer;
             Tools.releaseRenderersCache();
         }
         MinecraftAccount minecraftAccount = PojavProfile.getCurrentProfileContent(this, null);
-        Logger.appendToLog("--------- Starting game with Launcher Debug!");
+        Logger.appendToLog("--------- Starting game with DragonLauncher Engine!");
         Tools.printLauncherInfo(versionId, Tools.isValidString(minecraftProfile.javaArgs) ? minecraftProfile.javaArgs : LauncherPreferences.PREF_CUSTOM_JAVA_ARGS);
         JREUtils.redirectAndPrintJRELog();
         LauncherProfiles.load();
         int requiredJavaVersion = 8;
-        if(version.javaVersion != null) requiredJavaVersion = version.javaVersion.majorVersion;
+        if (version.javaVersion != null) requiredJavaVersion = version.javaVersion.majorVersion;
         Tools.launchMinecraft(this, minecraftAccount, minecraftProfile, versionId, requiredJavaVersion);
-        //Note that we actually stall in the above function, even if the game crashes. But let's be safe.
-        Tools.runOnUiThread(()-> mServiceBinder.isActive = false);
+        Tools.runOnUiThread(() -> {
+            if (mServiceBinder != null) mServiceBinder.isActive = false;
+        });
     }
 
     private void dialogSendCustomKey() {
@@ -415,8 +519,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     boolean isInEditor;
+
     private void openCustomControls() {
-        if(ingameControlsEditorListener == null || ingameControlsEditorArrayAdapter == null) return;
+        if (ingameControlsEditorListener == null || ingameControlsEditorArrayAdapter == null) return;
 
         mControlLayout.setModifiable(true);
         navDrawer.setAdapter(ingameControlsEditorArrayAdapter);
@@ -430,7 +535,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     private void openQuickSettings() {
-        if(mQuickSettingSideDialog == null) {
+        if (mQuickSettingSideDialog == null) {
             mQuickSettingSideDialog = new QuickSettingSideDialog(this, mControlLayout) {
                 @Override
                 public void onResolutionChanged() {
@@ -462,17 +567,17 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if(isInEditor) {
-            if(event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                if(event.getAction() == KeyEvent.ACTION_DOWN) mControlLayout.askToExit(this);
+        if (isInEditor) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) mControlLayout.askToExit(this);
                 return true;
             }
             return super.dispatchKeyEvent(event);
         }
         boolean handleEvent;
-        if(!(handleEvent = minecraftGLView.processKeyEvent(event))) {
+        if (!(handleEvent = minecraftGLView.processKeyEvent(event))) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !touchCharInput.isEnabled()) {
-                if(event.getAction() != KeyEvent.ACTION_UP) return true; // We eat it anyway
+                if (event.getAction() != KeyEvent.ACTION_UP) return true;
                 sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
                 return true;
             }
@@ -481,20 +586,20 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     }
 
     public static void switchKeyboardState() {
-        if(touchCharInput != null) touchCharInput.switchKeyboardState();
+        if (touchCharInput != null) touchCharInput.switchKeyboardState();
     }
 
     @Keep
     public static void openLink(String link) {
-        Context ctx = touchpad.getContext(); // no more better way to obtain a context statically
-        ((Activity)ctx).runOnUiThread(() -> {
+        Context ctx = touchpad.getContext();
+        ((Activity) ctx).runOnUiThread(() -> {
             try {
-                if(link.startsWith("file:")) {
+                if (link.startsWith("file:")) {
                     int truncLength = 5;
-                    if(link.startsWith("file://")) truncLength = 7;
+                    if (link.startsWith("file://")) truncLength = 7;
                     String path = link.substring(truncLength);
                     Tools.openPath(ctx, new File(path), false);
-                }else {
+                } else {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.setDataAndType(Uri.parse(link), "*/*");
                     ctx.startActivity(intent);
@@ -505,10 +610,10 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         });
     }
 
-    @SuppressWarnings("unused") //TODO: actually use it
+    @SuppressWarnings("unused")
     public static void openPath(String path) {
-        Context ctx = touchpad.getContext(); // no more better way to obtain a context statically
-        ((Activity)ctx).runOnUiThread(() -> {
+        Context ctx = touchpad.getContext();
+        ((Activity) ctx).runOnUiThread(() -> {
             try {
                 Tools.openPath(ctx, new File(path), false);
             } catch (Throwable th) {
@@ -519,16 +624,15 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Keep
     public static void querySystemClipboard() {
-        Tools.runOnUiThread(()->{
+        Tools.runOnUiThread(() -> {
             ClipData clipData = GLOBAL_CLIPBOARD.getPrimaryClip();
-            if(clipData == null) {
+            if (clipData == null) {
                 AWTInputBridge.nativeClipboardReceived(null, null);
                 return;
             }
             ClipData.Item firstClipItem = clipData.getItemAt(0);
-            //TODO: coerce to HTML if the clip item is styled
             CharSequence clipItemText = firstClipItem.getText();
-            if(clipItemText == null) {
+            if (clipItemText == null) {
                 AWTInputBridge.nativeClipboardReceived(null, null);
                 return;
             }
@@ -538,16 +642,17 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Keep
     public static void putClipboardData(String data, String mimeType) {
-        Tools.runOnUiThread(()-> {
+        Tools.runOnUiThread(() -> {
             ClipData clipData = null;
-            switch(mimeType) {
+            switch (mimeType) {
                 case "text/plain":
                     clipData = ClipData.newPlainText("AWT Paste", data);
                     break;
                 case "text/html":
                     clipData = ClipData.newHtmlText("AWT Paste", data, data);
+                    break;
             }
-            if(clipData != null) GLOBAL_CLIPBOARD.setPrimaryClip(clipData);
+            if (clipData != null) GLOBAL_CLIPBOARD.setPrimaryClip(clipData);
         });
     }
 
@@ -560,16 +665,15 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     public void exitEditor() {
         try {
-            mControlLayout.loadLayout((CustomControls)null);
+            mControlLayout.loadLayout((CustomControls) null);
             mControlLayout.setModifiable(false);
-            System.gc();
             mControlLayout.loadLayout(
                     minecraftProfile.controlFile == null
                             ? LauncherPreferences.PREF_DEFAULTCTRL_PATH
                             : Tools.CTRLMAP_PATH + "/" + minecraftProfile.controlFile);
             mDrawerPullButton.setVisibility(mControlLayout.hasMenuButton() ? View.GONE : View.VISIBLE);
         } catch (IOException e) {
-            Tools.showError(this,e);
+            Tools.showError(this, e);
         }
 
         navDrawer.setAdapter(gameActionArrayAdapter);
@@ -581,34 +685,29 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     public void onServiceConnected(ComponentName name, IBinder service) {
         GameService.LocalBinder localBinder = (GameService.LocalBinder) service;
         mServiceBinder = localBinder;
+        if (localBinder.isActive) {
+            dismissBootOverlay();
+        }
         minecraftGLView.start(localBinder.isActive, touchpad);
         localBinder.isActive = true;
     }
 
     @Override
-    public void onServiceDisconnected(ComponentName name) {
+    public void onServiceDisconnected(ComponentName name) {}
 
-    }
-
-    /*
-     * Android 14 (or some devices, at least) seems to dispatch the the captured mouse events as trackball events
-     * due to a bug(?) somewhere(????)
-     */
     @RequiresApi(api = Build.VERSION_CODES.O)
     private boolean checkCaptureDispatchConditions(MotionEvent event) {
         int eventSource = event.getSource();
-        // On my device, the mouse sends events as a relative mouse device.
-        // Not comparing with == here because apparently `eventSource` is a mask that can
-        // sometimes indicate multiple sources, like in the case of InputDevice.SOURCE_TOUCHPAD
-        // (which is *also* an InputDevice.SOURCE_MOUSE when controlling a cursor)
         return (eventSource & InputDevice.SOURCE_MOUSE_RELATIVE) != 0 ||
                 (eventSource & InputDevice.SOURCE_MOUSE) != 0;
     }
 
     @Override
     public boolean dispatchTrackballEvent(MotionEvent ev) {
-        if(Tools.isAndroid8OrHigher() && checkCaptureDispatchConditions(ev))
+        if (Tools.isAndroid8OrHigher() && checkCaptureDispatchConditions(ev)) {
             return minecraftGLView.dispatchCapturedPointerEvent(ev);
-        else return super.dispatchTrackballEvent(ev);
+        } else {
+            return super.dispatchTrackballEvent(ev);
+        }
     }
 }

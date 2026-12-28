@@ -242,6 +242,7 @@ public class ControlData {
         keyValueMap.put("screen_width", "DUMMY_DATA");
         keyValueMap.put("screen_height", "DUMMY_DATA");
         keyValueMap.put("margin", Integer.toString((int) ControlInterface.getMarginDistance()));
+        keyValueMap.put("safe_edge", "DUMMY_DATA");
         keyValueMap.put("preferred_scale", "DUMMY_DATA");
 
         conversionMap = new WeakReference<>(keyValueMap);
@@ -294,12 +295,15 @@ public class ControlData {
             valueMap = conversionMap.get();
         }
 
+        float safeEdgePx = Tools.dpToPx(18) + Math.max(0, LauncherPreferences.PREF_NOTCH_SIZE);
+
         valueMap.put("right", Float.toString(CallbackBridge.physicalWidth - getWidth()));
         valueMap.put("bottom", Float.toString(CallbackBridge.physicalHeight - getHeight()));
         valueMap.put("width", Float.toString(getWidth()));
         valueMap.put("height", Float.toString(getHeight()));
         valueMap.put("screen_width", Integer.toString(CallbackBridge.physicalWidth));
         valueMap.put("screen_height", Integer.toString(CallbackBridge.physicalHeight));
+        valueMap.put("safe_edge", Float.toString(safeEdgePx));
         valueMap.put("preferred_scale", Float.toString(LauncherPreferences.PREF_BUTTONSIZE));
 
         return valueMap;

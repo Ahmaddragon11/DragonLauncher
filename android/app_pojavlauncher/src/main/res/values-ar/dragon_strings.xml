@@ -1,58 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- الهوية ولوحة التحكم -->
-    <string name="dragon_subtitle">إصدار الجافا الحقيقي • محرك الأجهزة الضعيفة</string>
-    <string name="dragon_ram_badge_fmt">الرام المتاح: %1$d / %2$d ميجا • %3$d أنوية</string>
+    <string name="dragon_subtitle">محرك الجافا للأجهزة الضعيفة</string>
+    <string name="dragon_ram_badge_fmt">الرام المتاح: %1$s • %2$d أنوية</string>
     <string name="dragon_perf_card_title">وضع أداء الأجهزة الضعيفة</string>
-    <string name="dragon_perf_telemetry_fmt">الدقة %1$d%% • مدى %2$d • رام %3$dM • تخفيف كرت -%4$d%%</string>
+    <string name="dragon_perf_telemetry_fmt">الدقة %1$s • مدى %2$d • الرام %3$s • تخفيف GPU %4$s</string>
+    <string name="dragon_perf_summary_short_fmt">دقة %1$s • مدى %2$d • %3$s</string>
+    <string name="dragon_perf_mode_label">وضع الأداء:</string>
+    <string name="dragon_btn_change">تغيير</string>
+    <string name="dragon_active_badge">✓ مُفعّل</string>
+    <string name="dragon_back_label">رجوع</string>
 
-    <!-- التبويبات الأربعة السفلية -->
+    <!-- شريط التنقل الجانبي -->
     <string name="dragon_nav_play">اللعب</string>
     <string name="dragon_nav_mods">المودات</string>
     <string name="dragon_nav_controls">التحكم</string>
     <string name="dragon_nav_boost">الأداء</string>
+    <string name="dragon_nav_settings">الإعدادات</string>
 
     <!-- تبويب اللعب -->
-    <string name="dragon_section_instance">النسخة / الإصدار النشط</string>
-    <string name="dragon_btn_new_version">+ نسخة / محمّل جديد</string>
+    <string name="dragon_section_instance">النسخة النشطة</string>
+    <string name="dragon_btn_new_version">+ نسخة جديدة</string>
     <string name="dragon_btn_edit_version">تعديل النسخة</string>
-    <string name="dragon_profile_potato_short">دقة 55% • رام 2GB</string>
-    <string name="dragon_profile_perf_short">دقة 70% • رام 3-4GB</string>
-    <string name="dragon_profile_bal_short">دقة 85% • رام 4GB+</string>
+    <string name="dragon_launch_ready_title">جاهز للتشغيل</string>
+    <string name="dragon_launch_loader_fmt">المحمّل: %1$s</string>
+    <string name="dragon_launch_jre_fmt">البيئة: %1$s</string>
+    <string name="dragon_launch_gpu_fmt">تخفيف GPU: %1$s</string>
+    <string name="dragon_btn_play_main">تشغيل اللعبة</string>
+    <string name="dragon_btn_play_busy">جاري التجهيز…</string>
+
+    <!-- أوضاع الأداء للأجهزة الضعيفة -->
+    <string name="dragon_profile_potato">بطاطا خارق</string>
+    <string name="dragon_profile_potato_short">دقة 55% • لأجهزة 2GB</string>
+    <string name="dragon_profile_potato_desc">أعلى فريمات لأجهزة 2GB (دقة 55%، SerialGC، مدى 2)</string>
+    <string name="dragon_profile_performance">أداء عالي</string>
+    <string name="dragon_profile_perf_short">دقة 70% • لأجهزة 3-4GB</string>
+    <string name="dragon_profile_performance_desc">سريع وسلس لأجهزة 3-4GB (دقة 70%، G1GC محسن، مدى 4)</string>
+    <string name="dragon_profile_balanced">متوازن</string>
+    <string name="dragon_profile_bal_short">دقة 85% • لأجهزة 4GB+</string>
+    <string name="dragon_profile_balanced_desc">جودة واضحة وفريمات ثابتة لأجهزة 4GB+ (دقة 85%، مدى 6)</string>
+    <string name="dragon_profile_custom">مخصص</string>
     <string name="dragon_profile_custom_short">إعداداتك اليدوية</string>
+    <string name="dragon_profile_custom_desc">تحكم يدوي كامل دون تعديل options.txt أو الرام</string>
+    <string name="dragon_profile_applied_toast">تم تفعيل وضع التنين: %1$s</string>
+    <string name="dragon_auto_tuned_toast">تم ضبط الجهاز تلقائياً على: %1$s</string>
 
     <!-- تبويب المودات والإصدارات -->
-    <string name="dragon_mods_hero_title">متجر ومدير المودات (Modrinth + JAR)</string>
-    <string name="dragon_mods_hero_sub">حمّل مودات الفريمات (Sodium و Lithium و FerriteCore)، استورد ملفات .jar، وفعّلها أو عطّلها</string>
+    <string name="dragon_mods_hero_title">متجر ومدير المودات</string>
+    <string name="dragon_mods_hero_sub">حمّل مودات الأداء، استورد ملفات .jar، وفعّلها أو عطّلها بسهولة</string>
     <string name="dragon_section_loaders">تثبيت مشغّلات المودات بضغطة واحدة</string>
-    <string name="dragon_loader_fabric_sub">الأسرع للأجهزة الضعيفة</string>
-    <string name="dragon_loader_forge_sub">أكبر مكتبة مودات</string>
-    <string name="dragon_loader_optifine_sub">زيادة الفريمات والزوم</string>
-    <string name="dragon_loader_quilt_sub">بديل خفيف لـ Fabric</string>
+    <string name="dragon_loader_fabric_sub">الأسرع والأخف للأجهزة الضعيفة</string>
+    <string name="dragon_loader_forge_sub">أكبر مكتبة مودات كلاسيكية</string>
+    <string name="dragon_loader_optifine_sub">زيادة الفريمات والتكبير</string>
+    <string name="dragon_loader_quilt_sub">بديل حديث وخفيف لـ Fabric</string>
     <string name="dragon_modpacks_title">متجر المودباكات (Modpacks)</string>
-    <string name="dragon_modpacks_sub">تحميل وتثبيت حزم مودات كاملة جاهزة من Modrinth</string>
-    <string name="dragon_run_installer_title">تشغيل مثبّت خارجي (.jar)</string>
-    <string name="dragon_run_installer_sub">تشغيل مثبّتات Forge أو OptiFine أو ملفات JAR</string>
+    <string name="dragon_modpacks_sub">تحميل حزم مودات كاملة جاهزة من Modrinth</string>
+    <string name="dragon_run_installer_title">تثبيت ملف JAR خارجي</string>
+    <string name="dragon_run_installer_sub">استيراد مود أو تشغيل مثبّت محلي (.jar)</string>
 
     <!-- شاشة متجر ومدير المودات -->
     <string name="dragon_mods_screen_title">متجر ومدير المودات</string>
-    <string name="dragon_mods_active_profile_fmt">النسخة النشطة: %1$s (%2$s • %3$s)</string>
-    <string name="dragon_mods_vanilla_hint">النسخة النشطة Vanilla — لتشغيل المودات ثبّت Fabric أو Forge أولاً</string>
-    <string name="dragon_mods_tab_store">متجر Modrinth</string>
-    <string name="dragon_mods_tab_installed">المودات المثبتة</string>
-    <string name="dragon_mods_search_hint">ابحث عن مود (Sodium, Lithium, JEI…)</string>
+    <string name="dragon_mods_active_profile_fmt">النسخة: %1$s (%2$s • %3$s)</string>
+    <string name="dragon_mods_vanilla_hint">النسخة النشطة Vanilla — لتشغيل المودات ثبّت Fabric أو Forge</string>
+    <string name="dragon_mods_install_fabric_btn">تثبيت Fabric</string>
+    <string name="dragon_mods_tab_store">المتجر</string>
+    <string name="dragon_mods_tab_installed">المثبتة</string>
+    <string name="dragon_mods_search_hint">ابحث عن مود…</string>
     <string name="dragon_mods_search_btn">بحث</string>
-    <string name="dragon_mods_filter_fps">مودات رفع الفريمات</string>
-    <string name="dragon_mods_filter_popular">أشهر المودات</string>
+    <string name="dragon_mods_filter_fps">رفع الفريمات</string>
+    <string name="dragon_mods_filter_popular">الأشهر</string>
     <string name="dragon_mods_loading">جاري جلب المودات من Modrinth…</string>
     <string name="dragon_mods_no_results">لا توجد نتائج مطابقة. جرّب كلمة بحث أخرى.</string>
-    <string name="dragon_mods_error_fmt">حدث خطأ: %1$s</string>
+    <string name="dragon_mods_error_fmt">تعذر الاتصال بـ Modrinth: %1$s</string>
+    <string name="dragon_mods_retry_btn">إعادة المحاولة</string>
     <string name="dragon_mods_install_btn">تثبيت</string>
-    <string name="dragon_mods_installed_ok">تم ✓</string>
+    <string name="dragon_mods_installed_ok">مثبّت ✓</string>
     <string name="dragon_mods_installed_toast">تم تثبيت المود بنجاح: %1$s</string>
-    <string name="dragon_mods_import_jar">+ استيراد مود (.jar) من جهازك</string>
-    <string name="dragon_mods_empty">لا توجد مودات مثبتة في هذه النسخة بعد.\nثبّت من متجر Modrinth أو استورد ملف .jar من الأعلى.</string>
+    <string name="dragon_mods_import_jar">+ استيراد ملف .jar</string>
+    <string name="dragon_mods_empty">لا توجد مودات مثبتة في هذه النسخة بعد.\nثبّت من المتجر أو استورد ملف .jar.</string>
     <string name="dragon_mods_count_fmt">%1$d مود</string>
+    <string name="dragon_mods_count_inactive_fmt">%1$d مود غير نشط</string>
     <string name="dragon_mods_enabled">مفعّل</string>
     <string name="dragon_mods_disabled">معطّل</string>
     <string name="dragon_mods_enable_btn">تفعيل</string>
@@ -61,19 +88,29 @@
 
     <!-- تبويب التحكم -->
     <string name="dragon_section_ctrl_presets">قوالب أزرار التحكم الجاهزة</string>
-    <string name="dragon_ctrl_default_desc">أزرار متوازنة بحواف مضيئة: حركة، جري، تسلل، قفز، هجوم، وضع، مخزون، F3 و F5</string>
-    <string name="dragon_ctrl_lite_desc">أزرار أساسية خفيفة للشاشات الصغيرة ورؤية أوضح على الأجهزة الضعيفة</string>
-    <string name="dragon_ctrl_pvp_desc">أزرار قتال كبيرة مع قفل الجري السريع و F5 و Tab و Q و F للـ PvP</string>
+    <string name="dragon_ctrl_default">التحكم القياسي</string>
+    <string name="dragon_ctrl_default_desc">أزرار متوازنة: حركة، جري، تسلل، قفز، هجوم، مخزون، F3 و F5</string>
+    <string name="dragon_ctrl_lite">تحكم خفيف للأجهزة الضعيفة</string>
+    <string name="dragon_ctrl_lite_desc">أزرار أساسية مريحة للشاشات الصغيرة ورؤية أوضح</string>
+    <string name="dragon_ctrl_pvp">تحكم PvP سريع</string>
+    <string name="dragon_ctrl_pvp_desc">أزرار قتال كبيرة مع قفل الجري و F5 و Tab و F و Q للـ PvP</string>
+    <string name="dragon_ctrl_joystick">عصا تحكم Joystick</string>
     <string name="dragon_ctrl_joystick_desc">عصا تحكم تناظرية سلسة مع قفل الأمام وأزرار قتال سريعة</string>
-    <string name="dragon_btn_open_editor">فتح محرر الأزرار المرئي (تخصيص كامل)</string>
+    <string name="dragon_ctrl_preset_title">قالب أزرار التحكم باللمس</string>
+    <string name="dragon_ctrl_picker_title">اختر تخطيط أزرار التنين</string>
+    <string name="dragon_ctrl_applied_toast">تم تفعيل تخطيط الأزرار: %1$s</string>
+    <string name="dragon_ctrl_selected_summary">القالب النشط حالياً</string>
+    <string name="dragon_btn_open_editor">فتح محرر الأزرار المرئي</string>
     <string name="dragon_btn_ctrl_settings">إعدادات اللمس والماوس والجيروسكوب</string>
     <string name="dragon_btn_gamepad">إعدادات يد التحكم (Gamepad)</string>
 
-    <!-- تبويب الأداء والأدوات -->
+    <!-- تبويب الأداء وبيئات الجافا -->
     <string name="dragon_section_themes">ثيم ومظهر التطبيق</string>
     <string name="dragon_btn_autotune_now">ضبط تلقائي ذكي لهاتفي</string>
-    <string name="dragon_btn_manage_jre">إدارة / تحميل بيئات الجافا (JRE 8/17/21/25)</string>
-    <string name="dragon_btn_adv_boost">إعدادات التنين المتقدمة للأجهزة الضعيفة</string>
+    <string name="dragon_autotune_rec_fmt">الموصى به لهاتفك: %1$s (%2$s • %3$d أنوية)</string>
+    <string name="dragon_jre_card_title">بيئات تشغيل الجافا (JRE)</string>
+    <string name="dragon_btn_manage_jre">إدارة وتحميل بيئات JRE</string>
+    <string name="dragon_btn_adv_boost">إعدادات التنين للأداء</string>
     <string name="dragon_btn_open_mc_folder">فتح مجلد اللعبة (.minecraft)</string>
     <string name="dragon_btn_share_logs">مشاركة سجل الأخطاء (latestlog.txt)</string>
 
@@ -83,19 +120,7 @@
     <string name="dragon_auth_microsoft">حساب Microsoft الرسمي</string>
     <string name="dragon_auth_local">حساب محلي / Offline (لعب فوري)</string>
 
-    <!-- أوضاع الأداء للأجهزة الضعيفة -->
-    <string name="dragon_profile_potato">بطاطا خارق</string>
-    <string name="dragon_profile_potato_desc">أعلى فريمات لهواتف 2GB رام (دقة 55%، SerialGC، مدى 2)</string>
-    <string name="dragon_profile_performance">أداء عالي</string>
-    <string name="dragon_profile_performance_desc">سريع وسلس لهواتف 3-4GB رام (دقة 70%، G1GC محسن، مدى 4)</string>
-    <string name="dragon_profile_balanced">متوازن</string>
-    <string name="dragon_profile_balanced_desc">جودة جميلة وفريمات ثابتة لهواتف 4GB+ (دقة 85%، مدى 6)</string>
-    <string name="dragon_profile_custom">مخصص</string>
-    <string name="dragon_profile_custom_desc">تحكم يدوي كامل دون تعديل ملف options.txt أو الرام</string>
-    <string name="dragon_profile_applied_toast">تم تفعيل وضع التنين: %1$s</string>
-    <string name="dragon_auto_tuned_toast">تم ضبط الجهاز تلقائياً على: %1$s</string>
-
-    <!-- بطاقات الصفحة الرئيسية -->
+    <!-- بطاقات إضافية -->
     <string name="dragon_tile_boost_title">تسريع التنين</string>
     <string name="dragon_tile_boost_sub">إعدادات الأجهزة الضعيفة</string>
     <string name="dragon_tile_presets_title">قوالب التحكم</string>
@@ -105,53 +130,53 @@
     <string name="dragon_tile_jar_title">تثبيت مود / JAR</string>
     <string name="dragon_tile_jar_sub">Forge و OptiFine و Fabric</string>
     <string name="dragon_tile_files_title">الملفات والسجل</string>
-    <string name="dragon_tile_files_sub">ضغطة: ملفات • مطولة: سجل</string>
-
-    <!-- قوالب أزرار التحكم -->
-    <string name="dragon_ctrl_preset_title">قالب أزرار التحكم باللمس</string>
-    <string name="dragon_ctrl_picker_title">اختر تخطيط أزرار التنين</string>
-    <string name="dragon_ctrl_default">التحكم القياسي (متوازن)</string>
-    <string name="dragon_ctrl_lite">تحكم خفيف للأجهزة الضعيفة</string>
-    <string name="dragon_ctrl_pvp">تحكم PvP سريع (احترافي)</string>
-    <string name="dragon_ctrl_joystick">عصا تحكم تناظرية (Joystick)</string>
-    <string name="dragon_ctrl_applied_toast">تم تفعيل تخطيط الأزرار: %1$s</string>
+    <string name="dragon_tile_files_sub">فتح المجلد أو مشاركة السجل</string>
 
     <!-- مدير بيئات الجافا الذكي -->
-    <string name="dragon_jre_manager_title">مدير الجافا (JRE 8 / 17 / 21)</string>
+    <string name="dragon_jre_manager_title">مدير الجافا (JRE 8 / 17 / 21 / 25)</string>
     <string name="dragon_jre_status_installed">مثبتة ✓ (اضغط للاختيار)</string>
-    <string name="dragon_jre_status_download">اضغط للتحميل (~26 ميجا)</string>
+    <string name="dragon_jre_status_download">اضغط للتحميل (~26 MB)</string>
     <string name="dragon_jre_auto_on_play">تحميل تلقائي عند التشغيل</string>
-    <string name="dragon_jre_downloading">جاري تحميل Java %1$d (%2$.1f / %3$.1f ميجا)…</string>
+    <string name="dragon_jre_downloading">جاري تحميل Java %1$d (%2$.1f / %3$.1f MB)…</string>
     <string name="dragon_jre_installing">جاري تثبيت OpenJDK Java %1$d…</string>
     <string name="dragon_jre_starting_download">بدأ تحميل Java %1$d المتوافقة مع معالج هاتفك…</string>
     <string name="dragon_jre_selected_toast">بيئة الجافا النشطة: %1$s</string>
     <string name="dragon_jre_ready_toast">تم تثبيت Java %1$d بنجاح وهي جاهزة لتشغيل ماينكرافت!</string>
     <string name="dragon_jre_failed_toast">فشل تحميل Java %1$d. تأكد من اتصالك بالإنترنت.</string>
 
-    <!-- الثيمات واللغة -->
-    <string name="dragon_theme_title">ثيم وتصميم اللانشر</string>
+    <!-- الثيمات واللغة (تسمية موحدة) -->
+    <string name="dragon_theme_title">المظهر والأدوات</string>
     <string name="dragon_theme_aurora">دراجون أورورا</string>
     <string name="dragon_theme_ember">دراجون إمبر</string>
-    <string name="dragon_theme_jade">تنين اليشم</string>
+    <string name="dragon_theme_jade">دراجون اليشم</string>
     <string name="dragon_theme_oled">أسود OLED</string>
-    <string name="dragon_theme_applied_toast">تم تحديث الثيم بنجاح!</string>
+    <string name="dragon_theme_applied_toast">تم تحديث الثيم فوراً!</string>
 
     <string name="dragon_lang_title">لغة الواجهة</string>
     <string name="dragon_lang_system">حسب لغة الهاتف</string>
     <string name="dragon_lang_restarted_toast">تم تغيير اللغة — جاري تحديث الواجهة…</string>
 
+    <!-- شاشة الإعدادات Master-Detail -->
+    <string name="dragon_settings_title">الإعدادات</string>
+    <string name="dragon_settings_cat_perf">إعدادات التنين للأداء</string>
+    <string name="dragon_settings_cat_video">الفيديو وعارض الرسوميات</string>
+    <string name="dragon_settings_cat_controls">تخصيص أزرار التحكم</string>
+    <string name="dragon_settings_cat_java">تعديلات جافا</string>
+    <string name="dragon_settings_cat_appearance">المظهر والأدوات</string>
+    <string name="dragon_settings_cat_misc">إعدادات متنوعة</string>
+
     <!-- شاشة إعدادات تسريع الأجهزة الضعيفة -->
-    <string name="dragon_boost_pref_title">إعدادات التنين للأجهزة الضعيفة</string>
-    <string name="dragon_boost_pref_summary">أوضاع الفريمات، الدقة، GL4ES Turbo، الرام، الثيمات والأزرار</string>
+    <string name="dragon_boost_pref_title">إعدادات التنين للأداء</string>
+    <string name="dragon_boost_pref_summary">أوضاع الفريمات، الدقة، GL4ES، الرام وحارس الذاكرة</string>
     <string name="dragon_boost_cat_profile">وضع الأداء ومواصفات الهاتف</string>
     <string name="dragon_boost_device_title">مواصفات جهازك المكتشفة</string>
-    <string name="dragon_boost_device_summary_fmt">إجمالي الرام: %1$d ميجا • المتاح: %2$d ميجا • %3$d أنوية • الموصى به: %4$s</string>
+    <string name="dragon_boost_device_summary_fmt">إجمالي الرام: %1$d MB • المتاح: %2$d MB • %3$d أنوية • الموصى به: %4$s</string>
     <string name="dragon_boost_profile_title">وضع الأداء</string>
     <string name="dragon_boost_autotune_title">ضبط تلقائي ذكي لهاتفك</string>
     <string name="dragon_boost_autotune_desc">فحص الرام والمعالج وتطبيق أفضل إعدادات آمنة لأعلى فريمات</string>
 
     <string name="dragon_boost_cat_graphics">محرك الرسوميات للأجهزة الضعيفة (GL4ES)</string>
-    <string name="dragon_boost_resolution_desc">تقليل دقة العرض يقلل الضغط على كرت الشاشة بنسبة كبيرة (55%-70% ممتاز للأجهزة الضعيفة)</string>
+    <string name="dragon_boost_resolution_desc">تقليل دقة العرض يخفف الضغط على كرت الشاشة بنسبة كبيرة (55%-70% مثالي للأجهزة الضعيفة)</string>
     <string name="dragon_boost_rd_title">مدى الرؤية المستهدف (Render Distance)</string>
     <string name="dragon_boost_rd_desc">يتم تطبيقه تلقائياً على options.txt عند تفعيل المحسن التلقائي</string>
     <string name="dragon_boost_patch_options_title">تحسين options.txt تلقائياً</string>
@@ -170,13 +195,21 @@
     <string name="dragon_boost_memguard_title">حارس الذاكرة (منع الإغلاق المفاجئ)</string>
     <string name="dragon_boost_memguard_desc">يضبط حد الرام بأمان حتى لا يغلق نظام أندرويد اللعبة بسبب قلة الذاكرة</string>
     <string name="dragon_boost_serialgc_title">جامع ذاكرة خفيف جداً (SerialGC)</string>
-    <string name="dragon_boost_serialgc_desc">يوفر 60–120 ميجا رام على هواتف 2GB و 3GB بدلاً من GC متعدد الخيوط</string>
+    <string name="dragon_boost_serialgc_desc">يوفر 60–120 MB رام لأجهزة 2GB و 3GB بدلاً من GC متعدد الخيوط</string>
     <string name="dragon_boost_thermal_title">وضع منع السخونة</string>
     <string name="dragon_boost_thermal_desc">يتجنب قفل الأنوية الكبيرة لمنع ارتفاع الحرارة وهبوط الفريمات</string>
     <string name="dragon_boost_hud_title">شريط الأداء أثناء اللعب (Dragon HUD)</string>
     <string name="dragon_boost_hud_desc">يعرض الرام المتاح والدقة والمحرك بشكل خفيف جداً دون استهلاك المعالج</string>
-
     <string name="dragon_boost_cat_personalization">التصميم والأزرار والجافا</string>
+
+    <!-- شاشة التحميل أثناء إقلاع اللعبة (إلغاء الشاشة السوداء الصامتة) -->
+    <string name="dragon_boot_title">جاري تشغيل ماينكرافت…</string>
+    <string name="dragon_boot_stage_init">تجهيز سطح العرض والمحرك السريع…</string>
+    <string name="dragon_boot_stage_jre">تحميل بيئة التشغيل Java (OpenJDK)…</string>
+    <string name="dragon_boot_stage_gl">تهيئة محرك الرسوميات GL4ES…</string>
+    <string name="dragon_boot_stage_mc">تشغيل محرك Minecraft وتحميل الملفات…</string>
+    <string name="dragon_boot_stage_assets">تحميل الأصوات والموارد وفتح الشاشة…</string>
+    <string name="dragon_boot_hide_btn">إخفاء الغطاء</string>
 
     <!-- قائمة اللعب السريعة -->
     <string name="dragon_ingame_switch_controls">تبديل قالب أزرار التحكم</string>

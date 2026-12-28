@@ -5,49 +5,349 @@
     android:id="@+id/dragon_root_launcher"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background_app">
+    android:background="@color/surface_0">
 
-    <com.kdt.mcgui.mcAccountSpinner
-        android:id="@+id/account_spinner"
-        android:layout_width="0dp"
-        android:layout_height="56dp"
+    <!-- ===================== NAVIGATION RAIL (Start: Right in Arabic RTL, 80dp) ===================== -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/dragon_nav_rail"
+        android:layout_width="80dp"
+        android:layout_height="0dp"
         android:background="@color/background_status_bar"
-        android:dropDownWidth="280dp"
-        android:dropDownVerticalOffset="56dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/setting_button"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Hexagonal DragonLauncher Logo (34dp) -->
+        <ImageView
+            android:id="@+id/dragon_rail_logo"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="@string/app_short_name"
+            android:src="@drawable/dragon_logo"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Middle 4 Navigation Items -->
+        <LinearLayout
+            android:id="@+id/dragon_rail_tabs_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toTopOf="@id/setting_button"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/dragon_rail_logo">
+
+            <!-- Tab 1: Play -->
+            <LinearLayout
+                android:id="@+id/rail_item_play"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <FrameLayout
+                    android:id="@+id/rail_pill_play"
+                    android:layout_width="48dp"
+                    android:layout_height="28dp"
+                    android:gravity="center">
+
+                    <ImageView
+                        android:id="@+id/rail_icon_play"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/dragon_nav_play"
+                        android:src="@drawable/ic_dragon_play"
+                        app:tint="@color/accent_primary" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/rail_label_play"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dragon_nav_play"
+                    android:textColor="@color/text_primary_95"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Tab 2: Mods -->
+            <LinearLayout
+                android:id="@+id/rail_item_mods"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <FrameLayout
+                    android:id="@+id/rail_pill_mods"
+                    android:layout_width="48dp"
+                    android:layout_height="28dp"
+                    android:gravity="center">
+
+                    <ImageView
+                        android:id="@+id/rail_icon_mods"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/dragon_nav_mods"
+                        android:src="@drawable/ic_dragon_mods"
+                        app:tint="@color/text_secondary_65" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/rail_label_mods"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dragon_nav_mods"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <!-- Tab 3: Controls -->
+            <LinearLayout
+                android:id="@+id/rail_item_controls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <FrameLayout
+                    android:id="@+id/rail_pill_controls"
+                    android:layout_width="48dp"
+                    android:layout_height="28dp"
+                    android:gravity="center">
+
+                    <ImageView
+                        android:id="@+id/rail_icon_controls"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/dragon_nav_controls"
+                        android:src="@drawable/ic_dragon_controls"
+                        app:tint="@color/text_secondary_65" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/rail_label_controls"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dragon_nav_controls"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <!-- Tab 4: Performance -->
+            <LinearLayout
+                android:id="@+id/rail_item_boost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <FrameLayout
+                    android:id="@+id/rail_pill_boost"
+                    android:layout_width="48dp"
+                    android:layout_height="28dp"
+                    android:gravity="center">
+
+                    <ImageView
+                        android:id="@+id/rail_icon_boost"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/dragon_nav_boost"
+                        android:src="@drawable/ic_dragon_performance"
+                        app:tint="@color/text_secondary_65" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/rail_label_boost"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dragon_nav_boost"
+                    android:textColor="@color/text_secondary_65"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Bottom Settings Button (48x48dp touch target) -->
+        <ImageButton
+            android:id="@+id/setting_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/dragon_nav_settings"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_dragon_settings"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:tint="@color/text_secondary_65" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Soft Vertical Hairline Divider (#14FFFFFF) -->
+    <View
+        android:id="@+id/dragon_rail_divider"
+        android:layout_width="1dp"
+        android:layout_height="0dp"
+        android:background="@color/surface_hairline_soft"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toEndOf="@id/dragon_nav_rail"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <ImageButton
-        android:id="@+id/setting_button"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:background="@color/background_status_bar"
-        android:contentDescription="@string/mcl_options"
-        android:padding="13dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_menu_settings"
+    <!-- ===================== SLIM STATUS HEADER (42dp height) ===================== -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/dragon_slim_header"
+        android:layout_width="0dp"
+        android:layout_height="42dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintStart_toEndOf="@id/dragon_rail_divider"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Start: Compact Account Pill -->
+        <FrameLayout
+            android:id="@+id/dragon_account_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/dragon_badge_bg"
+            android:minWidth="140dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <com.kdt.mcgui.mcAccountSpinner
+                android:id="@+id/account_spinner"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:dropDownWidth="240dp"
+                android:dropDownVerticalOffset="38dp"
+                android:minWidth="136dp" />
+        </FrameLayout>
+
+        <!-- End: Compact Live Telemetry Pill (tnum) -->
+        <TextView
+            android:id="@+id/dragon_header_telemetry"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/dragon_badge_bg"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingHorizontal="11dp"
+            android:textColor="@color/text_secondary_65"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- End: Clear Sub-Screen Back Button (visible when not on root MainMenuFragment) -->
+        <LinearLayout
+            android:id="@+id/dragon_header_back_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/dragon_badge_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="34dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageView
+                android:id="@+id/dragon_header_back_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@string/dragon_back_label"
+                android:src="@drawable/ic_dragon_back"
+                app:tint="@color/accent_primary" />
+
+            <TextView
+                android:id="@+id/dragon_header_back_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="@string/dragon_back_label"
+                android:textColor="@color/text_primary_95"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <View
         android:id="@+id/top_accent_line"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="1dp"
-        android:background="@color/dragon_stroke"
-        app:layout_constraintTop_toBottomOf="@id/account_spinner" />
+        android:background="@color/surface_hairline_soft"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/dragon_rail_divider"
+        app:layout_constraintTop_toBottomOf="@id/dragon_slim_header" />
 
+    <!-- ===================== CONTENT FRAGMENT CONTAINER ===================== -->
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/container_fragment"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@+id/progress_layout"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/dragon_rail_divider"
         app:layout_constraintTop_toBottomOf="@+id/top_accent_line" />
 
+    <!-- Docked Task Progress Bar -->
     <com.kdt.mcgui.ProgressLayout
         android:id="@+id/progress_layout"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        app:layout_constraintBottom_toBottomOf="parent" />
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/dragon_rail_divider" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

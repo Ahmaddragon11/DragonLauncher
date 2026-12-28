@@ -2,62 +2,68 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background_app"
-    android:fillViewport="true">
+    android:background="@color/surface_0"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:paddingBottom="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:id="@+id/login_menu"
-            android:layout_width="match_parent"
+            android:layout_width="420dp"
             android:layout_height="wrap_content"
             android:background="@drawable/dragon_card_bg"
             android:orientation="vertical"
-            android:padding="22dp">
+            android:padding="18dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/dragon_auth_local"
-                android:textColor="@color/dragon_cyan"
-                android:textSize="16sp"
+                android:textAlignment="viewStart"
+                android:textColor="@color/accent_primary"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="10dp"
                 android:text="@string/login_online_username_hint"
-                android:textColor="@color/secondary_text"
-                android:textSize="12.5sp" />
+                android:textAlignment="viewStart"
+                android:textColor="@color/text_secondary_65"
+                android:textSize="12sp" />
 
             <com.kdt.mcgui.MineEditText
                 android:id="@+id/login_edit_email"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="8dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/dragon_action_card_bg"
                 android:hint="Steve"
                 android:imeOptions="flagNoExtractUi"
                 android:inputType="textNoSuggestions"
-                android:paddingHorizontal="14dp"
+                android:paddingHorizontal="12dp"
                 android:singleLine="true"
-                android:textColor="@color/primary_text"
-                android:textColorHint="@color/secondary_text"
-                android:textSize="15sp" />
+                android:textAlignment="viewStart"
+                android:textColor="@color/text_primary_95"
+                android:textColorHint="@color/text_muted_45"
+                android:textSize="14sp" />
 
             <com.kdt.mcgui.MineButton
                 android:id="@+id/login_button"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="18dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="14dp"
                 android:text="@string/login_online_login_label"
-                android:textColor="#04131C" />
+                android:textColor="#04131C"
+                android:textStyle="bold" />
         </LinearLayout>
 
     </LinearLayout>
